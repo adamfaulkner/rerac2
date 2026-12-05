@@ -1,0 +1,176 @@
+--- a/vendor/naga/src/back/glsl/conv.rs
++++ b/vendor/naga/src/back/glsl/conv.rs
+@@ -96,7 +96,7 @@
+         Bi::PrimitiveIndex => "uint(gl_PrimitiveID)",
+         Bi::Barycentric { perspective: true } => "gl_BaryCoordEXT",
+         Bi::Barycentric { perspective: false } => "gl_BaryCoordNoPerspEXT",
+-        Bi::SampleIndex => "gl_SampleID",
++        Bi::SampleIndex => "uint(gl_SampleID)",
+         Bi::SampleMask => {
+             if options.output {
+                 "gl_SampleMask"
+--- a/vendor/wgpu-hal/src/gles/conv.rs
++++ b/vendor/wgpu-hal/src/gles/conv.rs
+@@ -423,7 +423,7 @@
+
+ pub(super) fn is_layered_target(target: u32) -> bool {
+     match target {
+-        glow::TEXTURE_2D | glow::TEXTURE_CUBE_MAP => false,
++        glow::TEXTURE_2D | glow::TEXTURE_2D_MULTISAMPLE | glow::TEXTURE_CUBE_MAP => false,
+         glow::TEXTURE_2D_ARRAY | glow::TEXTURE_CUBE_MAP_ARRAY | glow::TEXTURE_3D => true,
+         _ => unreachable!(),
+     }
+--- a/vendor/wgpu-hal/src/gles/device.rs
++++ b/vendor/wgpu-hal/src/gles/device.rs
+@@ -815,7 +824,7 @@
+                     wgt::TextureSampleType::Float { filterable: false }
+                     | wgt::TextureSampleType::Uint
+                     | wgt::TextureSampleType::Sint,
+-                ) => {
++                ) if desc.sample_count == 1 => {
+                     // reset default filtering mode
+                     unsafe {
+                         gl.tex_parameter_i32(target, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32)
+@@ -1303,7 +1312,7 @@
+                     let sampler = desc.samplers[entry.resource_index as usize];
+                     super::RawBinding::Sampler(sampler.raw)
+                 }
+-                wgt::BindingType::Texture { view_dimension, .. } => {
++                wgt::BindingType::Texture { view_dimension, multisampled, .. } => {
+                     let view = desc.textures[entry.resource_index as usize].view;
+                     if view.array_layers.start != 0 {
+                         log::error!("Unable to create a sampled texture binding for non-zero array layer.\n{}",
+@@ -1311,7 +1320,7 @@
+                     }
+                     let (raw, target) = view.inner.as_native();
+
+-                    super::Texture::log_failing_target_heuristics(view_dimension, target);
++                    super::Texture::log_failing_target_heuristics(view_dimension, target, multisampled);
+
+                     super::RawBinding::Texture {
+                         raw,
+--- a/vendor/wgpu-hal/src/gles/mod.rs
++++ b/vendor/wgpu-hal/src/gles/mod.rs
+@@ -449,6 +452,11 @@
+
+     /// Returns the `target`, whether the image is 3d and whether the image is a cubemap.
+     fn get_info_from_desc(desc: &TextureDescriptor) -> u32 {
++        // Sampled multisample textures use their own target, rather than the
++        // ordinary 2D target used by single-sample textures and cube heuristics.
++        if desc.sample_count > 1 {
++            return glow::TEXTURE_2D_MULTISAMPLE;
++        }
+         match desc.dimension {
+             // WebGL (1 and 2) as well as some GLES versions do not have 1D textures, so we are
+             // doing `TEXTURE_2D` instead
+@@ -467,9 +475,14 @@
+     }
+
+     /// More information can be found in issues #1614 and #1574
+-    fn log_failing_target_heuristics(view_dimension: wgt::TextureViewDimension, target: u32) {
++    fn log_failing_target_heuristics(
++        view_dimension: wgt::TextureViewDimension,
++        target: u32,
++        multisampled: bool,
++    ) {
+         let expected_target = match view_dimension {
+             wgt::TextureViewDimension::D1 => glow::TEXTURE_2D,
++            wgt::TextureViewDimension::D2 if multisampled => glow::TEXTURE_2D_MULTISAMPLE,
+             wgt::TextureViewDimension::D2 => glow::TEXTURE_2D,
+             wgt::TextureViewDimension::D2Array => glow::TEXTURE_2D_ARRAY,
+             wgt::TextureViewDimension::Cube => glow::TEXTURE_CUBE_MAP,
+--- a/vendor/wgpu-hal/src/gles/queue.rs
++++ b/vendor/wgpu-hal/src/gles/queue.rs
+@@ -36,7 +36,7 @@
+     ];
+
+     match target {
+-        glow::TEXTURE_2D => target,
++        glow::TEXTURE_2D | glow::TEXTURE_2D_MULTISAMPLE => target,
+         glow::TEXTURE_CUBE_MAP => CUBEMAP_FACES[array_layer as usize],
+         _ => unreachable!(),
+     }
+@@ -157,7 +157,7 @@
+                 } else {
+                     unsafe {
+                         assert_eq!(view.mip_levels.len(), 1);
+-                        if sample_count != 1 {
++                        if sample_count != 1 && target != glow::TEXTURE_2D_MULTISAMPLE {
+                             gl.framebuffer_texture_2d_multisample(
+                                 fbo_target,
+                                 attachment,
+@@ -1569,34 +1569,37 @@
+                 unsafe { gl.active_texture(glow::TEXTURE0 + slot) };
+                 unsafe { gl.bind_texture(target, Some(texture)) };
+
+-                unsafe {
+-                    gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, mip_levels.start as i32)
+-                };
+-                unsafe {
+-                    gl.tex_parameter_i32(
+-                        target,
+-                        glow::TEXTURE_MAX_LEVEL,
+-                        (mip_levels.end - 1) as i32,
+-                    )
+-                };
+-
+-                let version = gl.version();
+-                let is_min_es_3_1 = version.is_embedded && (version.major, version.minor) >= (3, 1);
+-                let is_min_4_3 = !version.is_embedded && (version.major, version.minor) >= (4, 3);
+-                if is_min_es_3_1 || is_min_4_3 {
+-                    let mode = match aspects {
+-                        crate::FormatAspects::DEPTH => Some(glow::DEPTH_COMPONENT),
+-                        crate::FormatAspects::STENCIL => Some(glow::STENCIL_INDEX),
+-                        _ => None,
++                // Multisample textures have no mip/filter parameters.
++                if target != glow::TEXTURE_2D_MULTISAMPLE {
++                    unsafe {
++                        gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, mip_levels.start as i32)
+                     };
+-                    if let Some(mode) = mode {
+-                        unsafe {
+-                            gl.tex_parameter_i32(
+-                                target,
+-                                glow::DEPTH_STENCIL_TEXTURE_MODE,
+-                                mode as _,
+-                            )
++                    unsafe {
++                        gl.tex_parameter_i32(
++                            target,
++                            glow::TEXTURE_MAX_LEVEL,
++                            (mip_levels.end - 1) as i32,
++                        )
++                    };
++
++                    let version = gl.version();
++                    let is_min_es_3_1 = version.is_embedded && (version.major, version.minor) >= (3, 1);
++                    let is_min_4_3 = !version.is_embedded && (version.major, version.minor) >= (4, 3);
++                    if is_min_es_3_1 || is_min_4_3 {
++                        let mode = match aspects {
++                            crate::FormatAspects::DEPTH => Some(glow::DEPTH_COMPONENT),
++                            crate::FormatAspects::STENCIL => Some(glow::STENCIL_INDEX),
++                            _ => None,
+                         };
++                        if let Some(mode) = mode {
++                            unsafe {
++                                gl.tex_parameter_i32(
++                                    target,
++                                    glow::DEPTH_STENCIL_TEXTURE_MODE,
++                                    mode as _,
++                                )
++                            };
++                        }
+                     }
+                 }
+             }
+--- a/vendor/wgpu-hal/src/gles/adapter.rs
++++ b/vendor/wgpu-hal/src/gles/adapter.rs
+@@ -439,7 +439,7 @@
+         );
+         downlevel_flags.set(
+             wgt::DownlevelFlags::MULTISAMPLED_SHADING,
+-            supported((3, 2), (4, 0)) || extensions.contains("OES_sample_variables"),
++            supported((3, 2), (4, 0)) || extensions.contains("GL_OES_sample_variables"),
+         );
+         let query_buffers = extensions.contains("GL_ARB_query_buffer_object")
+             || extensions.contains("GL_AMD_query_buffer_object");
