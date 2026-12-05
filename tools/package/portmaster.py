@@ -89,19 +89,39 @@ def stage(candidate, bridge, root):
     }, indent=2) + '\n')
 
 
+def stage_device_check(probe, root):
+    check_arm(probe, program=True)
+    source = PORT / 'device-check'
+    port = root / 'rerac2setup'
+    (port / 'licenses').mkdir(parents=True)
+    shutil.copy2(source / 'ReRAC2 Setup.sh', root)
+    for name in ('README.md', 'port.json', 'gameinfo.xml', 'device-check.py'):
+        shutil.copy2(source / name, port)
+    shutil.copy2(probe, port / 'gles31-probe')
+    shutil.copy2(REPO / 'LICENSE', port / 'licenses/rerac2-ISC.txt')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('arm_candidate', type=Path)
-    parser.add_argument('bridge_candidate', type=Path)
+    parser.add_argument('--device-check', action='store_true', help='package the standalone ReRAC2 ARM GLES probe')
+    parser.add_argument('arm_candidate', type=Path, help='ARM game candidate directory, or executable for --device-check')
+    parser.add_argument('bridge_candidate', nargs='?', type=Path, help='frozen ReRAC bridge for the game build')
     parser.add_argument('output_directory', type=Path)
     args = parser.parse_args()
+    if args.device_check and args.bridge_candidate is not None:
+        parser.error('--device-check takes the probe and output directory')
+    if not args.device_check and args.bridge_candidate is None:
+        parser.error('a game build needs a bridge candidate')
     try:
         args.output_directory.mkdir()
-        archive = args.output_directory / 'rerac2.zip'
+        archive = args.output_directory / ('rerac2setup.zip' if args.device_check else 'rerac2.zip')
         with tempfile.TemporaryDirectory(dir=args.output_directory) as temp:
             root = Path(temp) / 'port'
             root.mkdir()
-            stage(args.arm_candidate, args.bridge_candidate, root)
+            if args.device_check:
+                stage_device_check(args.arm_candidate, root)
+            else:
+                stage(args.arm_candidate, args.bridge_candidate, root)
             temporary_zip = Path(temp) / archive.name
             with zipfile.ZipFile(temporary_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as package:
                 for path in sorted(root.rglob('*')):

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gameList>
+  <game>
+    <path>./ReRAC2 Setup.sh</path>
+    <name>ReRAC2 Setup</name>
+    <desc>Tests GLES integer-texture readback for ReRAC2 on muOS.</desc>
+  </game>
+</gameList>
