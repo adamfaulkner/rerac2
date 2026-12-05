@@ -107,6 +107,10 @@ showed readable pause-menu labels. The format and save tests read the v1.01
 menu and font tables and round-trip the native save template.
 These checks ran on the local Radeon with a private Wayland output.
 
-Several level-overlay effects still use the v2.00 layout. The v1.01 Aranos
-run logged unavailable meshes for the nanotech glow, Gravity Bomb shockwave,
-Mini-Nuke cloud and Spiderbot blast.
+The upstream v2.00 disc verified separately against its 96-file manifest.
+It provided the reference for the nanotech glow, Gravity Bomb shockwave,
+Mini-Nuke cloud and Spiderbot blast tables. In Aranos, the 17 table references
+resolve 64 bytes later on v1.01 and the bytes match v2.00 at the relocated
+addresses. The engine applies the revision offset before resolving the
+tables for the active level. The regression test parses all four effects
+on Aranos and Maktar with each extracted disc.
