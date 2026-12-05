@@ -63,9 +63,7 @@ fn gui_sprites_and_movies() {
     let (fill, frame) = (&sprites[&0x73], &sprites[&0x74]);
     assert_eq!((fill.vertices.len(), fill.frames.len(), fill.frames[0].len()), (6, 2, 2));
     assert_eq!(frame.vertices.len(), 28);
-    let mut fill_prims = vec![Prim::Texture(0xff), Prim::Quad([0, 1, 2, 3])];
-    if revision == BootRevision::Us101 { fill_prims.push(Prim::Quad([3, 2, 4, 5])); }
-    assert_eq!(fill.prims, fill_prims);
+    assert_eq!(fill.prims, [Prim::Texture(0xff), Prim::Quad([0, 1, 2, 3]), Prim::Quad([3, 2, 4, 5])]);
     // Bone 1 slides along x between the two keys (the button's width).
     assert_eq!((fill.frames[0][1].translation[0], fill.frames[1][1].translation[0]), (3654.0, 23762.0));
     assert_eq!(fill.frames[0][1].parent, Some(0));

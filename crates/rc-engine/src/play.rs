@@ -504,6 +504,7 @@ fn tick(
             p.game.checkpoint = Some((at, rot));
         }
         let mut m = m;
+        let revision = crate::disc_source::boot_revision();
         m.canopy = canopy_mesh(&crate::level_load::extracted_root(), crate::level_load::level_index()).map(rc_game::canopy::Canopy::new);
         // The nanotech clusters' glow tables (rc_game::moby::classes::nanotech): Aranos's addresses at this level's copy
         // (crate::level_code), on every level (the cluster's class is not in a level's own list: the crates make it).
@@ -511,7 +512,7 @@ fn tick(
             let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), crate::level_load::level_index())
                 .map_err(|e| eprintln!("play: the level's code not read ({e:#}): no nanotech glow"))
                 .ok()?;
-            let t = code.with_reader(|read| rc_game::moby::classes::nanotech::GlowTables::read(read));
+            let t = code.with_effect_reader(revision, |read| rc_game::moby::classes::nanotech::GlowTables::read(read));
             match &t {
                 Some(g) => println!("play: the nanotech glow tables: {} sphere points, {} halo quads", g.verts.len(), g.halo_quads.len()),
                 None => eprintln!("play: the nanotech glow tables not found in the level's overlay: no nanotech glow"),
@@ -527,7 +528,7 @@ fn tick(
             let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), crate::level_load::level_index())
                 .map_err(|e| eprintln!("play: the level's code not read ({e:#}): no shockwave mesh"))
                 .ok()?;
-            let mesh = code.with_reader(|read| rc_game::moby::classes::gravity_bomb::DomeMesh::read(read));
+            let mesh = code.with_effect_reader(revision, |read| rc_game::moby::classes::gravity_bomb::DomeMesh::read(read));
             match &mesh {
                 Some(d) => println!("play: the Gravity Bomb's shockwave mesh: {} quads, {} vertices", d.quads.len(), d.verts.len()),
                 None => eprintln!("play: the Gravity Bomb's shockwave tables not found in the level's overlay: no shockwave mesh"),
@@ -538,7 +539,7 @@ fn tick(
         // Aranos's addresses, on the levels that have its bomb's class.
         m.world.nuke.mesh = m.world.class(rc_game::moby::classes::gravity_bomb::MINI_BOMB).is_some().then(|| {
             let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), crate::level_load::level_index()).ok()?;
-            let mesh = code.with_reader(|read| rc_game::moby::classes::mini_nuke::CloudMesh::read(read));
+            let mesh = code.with_effect_reader(revision, |read| rc_game::moby::classes::mini_nuke::CloudMesh::read(read));
             match &mesh {
                 Some(c) => println!("play: the Mini-Nuke's cloud: {} stem quads, {} cap quads", c.stem.quads.len(), c.cap.quads.len()),
                 None => eprintln!("play: the Mini-Nuke's cloud tables not found in the level's overlay: no cloud"),
@@ -549,7 +550,7 @@ fn tick(
         // of Aranos's addresses, on the levels that have the bot's class.
         m.world.spiderbot.mesh = m.world.class(rc_game::moby::classes::spiderbot::BOT_CLASS).is_some().then(|| {
             let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), crate::level_load::level_index()).ok()?;
-            let mesh = code.with_reader(|read| rc_game::moby::classes::spiderbot::SphereMesh::read(read));
+            let mesh = code.with_effect_reader(revision, |read| rc_game::moby::classes::spiderbot::SphereMesh::read(read));
             if mesh.is_none() { eprintln!("play: the Spiderbot's sphere tables not found in the level's overlay: no blast sphere"); }
             mesh.map(std::sync::Arc::new)
         }).flatten();
