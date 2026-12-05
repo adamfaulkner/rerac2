@@ -10,6 +10,11 @@ because upstream's game data and reference work use it. Keep v1.01 in the
 disc regression tests. Both revisions passed the local format, save and
 effect-table checks. [Local verification](../workflows/local-porting.md)
 
+While the handheld is unavailable, use the [local H700 simulation workflow](../workflows/h700-local.md)
+to play at 640×480 and replay the bring-up scenes under software GLES. QEMU
+can exercise the ARM userspace, loader and graphics API with Mesa. Record
+hardware presentation, timing, thermals and native menu return on the H700.
+
 ## 1. Build and qualify ARM64 locally
 
 - Adapt the first port's pinned Podman cross-builder, firmware rootfs and ELF
