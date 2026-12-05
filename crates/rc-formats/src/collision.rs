@@ -334,8 +334,8 @@ const _: () = assert!(std::mem::size_of::<CollisionTriangle>() == 44);
 #[cfg(test)]
 mod water_inventory {
     //! A dev inventory of the levels' liquid faces (the hero's water, G-HERO-001): per level, the count and bounds of
-    //! the surface-0 (water), 0xd (deep liquid), 3 (quicksand), 1 (lava) and 0xb (pit) faces, written to
-    //! `work/scratch/water_inventory.tsv` (skipped without the data folder).
+    //! the surface-0 (water), 0xd (deep liquid), 3 (quicksand), 1 (lava) and 0xb (pit) faces. The report
+    //! goes to stdout. The test skips without the data folder.
 
     #[test]
     fn liquid_faces_per_level() {
@@ -382,8 +382,6 @@ mod water_inventory {
                 writeln!(out, "{level}\t{id:#x}\t{n}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{:.1}", lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]).unwrap();
             }
         }
-        if !any { return; }
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../work/scratch/water_inventory.tsv");
-        std::fs::write(path, out).unwrap();
+        if any { print!("{out}"); }
     }
 }

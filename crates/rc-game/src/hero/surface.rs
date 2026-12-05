@@ -20,7 +20,7 @@
 //! know does nothing there. The one place that matters on the disc: Grelbin (19) has 1275 ice faces (surface 7, flat
 //! at 295.1) its copy never flags, so they are not slippery.
 //!
-//! **The hazard surfaces** (the collision faces' surface id; every level's, `work/scratch/water_inventory.tsv` and the
+//! **The hazard surfaces** (the collision faces' surface ID, from the collision inventory and the
 //! survey in the docs of [`kinds`]): the lava 1 (Maktar's moat, Endako, Dobbo, Boldan (13), the Jamming Array (26):
 //! the lava hop 0x38 and its damage, the deaths with no health); the pit 0xb, a death liquid Ratchet sinks into
 //! (Tabora's lava streams at z 42..67, Boldan's, the Aranos prison's (14) and Snivelak's (16) at 68.6: no ground under

@@ -51,6 +51,9 @@ to the shared copy, and plain `cargo test --workspace` rebuilds Bevy statically.
 Gameplay is checked by running the game (the user's tests, and the headless screenshot runs of
 docs/workflows/dev-switches.md), not by the suite.
 
+With extracted data present, `cargo xtask test-quick --filter water_inventory:: --nocapture`
+prints the liquid faces and water particle inventory. Redirect the output to keep a local report.
+
 ## 3. Area map
 
 The unit tests of every area run in every `test-job`. The table is `AREAS` in `tools/xtask/src/test.rs` (area names
