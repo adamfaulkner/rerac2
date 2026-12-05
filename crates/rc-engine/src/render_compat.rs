@@ -45,8 +45,10 @@ fn create_gl_renderer(app: &App, settings: &WgpuSettings) -> RenderCreation {
     use bevy::render::renderer::{RenderAdapterInfo, RenderInstance, RenderQueue, WgpuWrapper};
     use bevy::render::settings::WgpuSettingsPriority;
     use std::sync::Arc;
-    let display = app.world().resource::<bevy::winit::DisplayHandleWrapper>().0.clone();
-    let mut descriptor = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(display));
+    let mut descriptor = match app.world().get_resource::<bevy::winit::DisplayHandleWrapper>() {
+        Some(display) => wgpu::InstanceDescriptor::new_with_display_handle(Box::new(display.0.clone())),
+        None => wgpu::InstanceDescriptor::new_without_display_handle(),
+    };
     descriptor.backends = wgpu::Backends::GL;
     descriptor.flags = settings.instance_flags;
     descriptor.memory_budget_thresholds = settings.instance_memory_budget_thresholds;

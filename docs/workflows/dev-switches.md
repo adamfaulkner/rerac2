@@ -49,6 +49,8 @@ module that reads it: `grep -rn '"RC_' crates/` lists them all.
 | `RC_RENDER_DIAG` | `1`: Bevy's per-pass render timings (CPU only on Metal) every 5 s, and the number of views rendered |
 | `RC_DRAW_STATS` | `1`: every 300 frames, per material type the mesh entities, the visible ones and their distinct materials / meshes, and the active cameras (`crate::draw_stats`) |
 | `RC_ASPECT` | `4:3` (default: the original TV picture), `16:10` or `16:9` (Hor+: the view widens, the HUD's side elements move to the frame's edges, the menus stay in the centred 4:3 box); overrides the Port Options value at start (crate::display) |
+| `RC_WINDOW_SIZE` | Initial window size in physical pixels, for example `640x480`. Defaults to 1024×768 at the desktop scale. Also supplies the output size for `RC_RESOLUTION=window` in an offscreen run. |
+| `RC_HEADLESS` | `1`: run without a window or hardware pad input. Use `RC_PLAY_SCRIPT` for input and `RC_SCREENSHOT_FRAME` with `RC_SCREENSHOT` for a bounded offscreen capture. On Mesa GLES, use `EGL_PLATFORM=surfaceless` or the capture helper. |
 | `RC_RESOLUTION` | `window` (default: the largest frame of the Aspect ratio that fits the window) or `416`, `720`, `1080`, `1440`, `2160` (a frame that many lines high at the Aspect ratio, scaled to the window); overrides the Port Options value at start (crate::display) |
 | `RC_FULLSCREEN` | `1`: borderless fullscreen on the current monitor; `0`: windowed; overrides the Port Options value at start (F11 toggles in game) |
 | `RC_FOG` | `0`: disable fog |

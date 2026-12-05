@@ -195,24 +195,27 @@ pub struct PresentCamera;
 #[derive(Component)]
 struct PresentSprite;
 
-pub struct DisplayPlugin;
+pub struct DisplayPlugin {
+    pub output_size: UVec2,
+    pub present: bool,
+}
 
 impl Plugin for DisplayPlugin {
     /// The frame exists from `build` on, so plugins built later (crate::determinism's capture) can use it.
     fn build(&self, app: &mut App) {
-        let size = UVec2::new(1024, 768);
-        let image = app.world_mut().resource_mut::<Assets<Image>>().add(frame_image(size));
         let settings = DisplaySettings::startup();
+        let size = frame_size(settings.resolution, settings.aspect, self.output_size);
+        let image = app.world_mut().resource_mut::<Assets<Image>>().add(frame_image(size));
         println!("display: aspect {:?}, render resolution {:?}, fullscreen {} (Port Options; RC_ASPECT / RC_RESOLUTION / RC_FULLSCREEN)", settings.aspect, settings.resolution, settings.fullscreen);
         app.insert_resource(GameFrame { image, size })
             .insert_resource(settings)
             .add_observer(redirect)
-            .add_systems(Startup, spawn_present)
             .add_systems(First, sync_frame)
             .add_systems(Update, (toggle_fullscreen, apply_mode, fit_present).chain())
             .add_systems(PostUpdate, (place_boxed, box_views, fly_view, refresh_resized_targets
                 .after(ResizeTargets)
                 .before(bevy::camera::CameraUpdateSystems)));
+        if self.present { app.add_systems(Startup, spawn_present); }
     }
 }
 

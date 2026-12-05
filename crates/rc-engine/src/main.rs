@@ -7,7 +7,8 @@
 //! Environment:
 //! - `RC_DATA_DIR`   the game data folder when `--data-dir` is absent; else `RC_EXTRACTED`, else `<workspace>/extracted`
 //! - `RC_LEVEL`      start straight in this level (skips the front end unless `RC_FRONTEND=1`), crate::front_end
-//! - `RC_SCREENSHOT` if set, save a PNG of the window there after the scene has rendered, then exit
+//! - `RC_HEADLESS=1` run offscreen with scripted pad input; `RC_WINDOW_SIZE` sets the output size
+//! - `RC_SCREENSHOT` if set, save a PNG of the game frame there after the scene has rendered, then exit
 //! - `RC_SCREENSHOT_DELAY` seconds to wait before that capture (default 3); with `RC_SCREENSHOT_FRAME`
 //!   the capture is frame-exact instead (crate::determinism) and this wall-clock one is not scheduled
 //! - `RC_CAM`        optional camera override in game coordinates: `eye_x,eye_y,eye_z,target_x,target_y,target_z`
@@ -109,6 +110,18 @@ fn main() -> anyhow::Result<()> {
     crash_log::install();
     // `--version-json` exits here; a missing or wrong data folder exits with a clear error (crate::disc_source).
     let root = disc_source::startup();
+    let headless = std::env::var("RC_HEADLESS").as_deref() == Ok("1");
+    anyhow::ensure!(!headless || std::env::var("RC_CAPTURE_WINDOW").as_deref() != Ok("1"),
+        "RC_CAPTURE_WINDOW requires a window");
+    let mut window_resolution = bevy::window::WindowResolution::new(1024, 768);
+    if let Ok(value) = std::env::var("RC_WINDOW_SIZE") {
+        let size = value.split_once('x').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)));
+        let Some((width, height)) = size.filter(|&(w, h)| w > 0 && h > 0) else {
+            anyhow::bail!("RC_WINDOW_SIZE must be WIDTHxHEIGHT with positive dimensions, got {value:?}");
+        };
+        window_resolution = bevy::window::WindowResolution::new(width, height).with_scale_factor_override(1.0);
+    }
+    let output_size = UVec2::new(window_resolution.physical_width(), window_resolution.physical_height());
     let index = level_load::level_index();
     // The one level load (the boot's and every runtime level change's, crate::level_switch).
     let level_switch::LevelBundle { mut level, .. } = level_switch::load_bundle(&root, index)?;
@@ -123,34 +136,46 @@ fn main() -> anyhow::Result<()> {
     println!("{}", fly_cam::CONTROLS);
 
     let mut app = App::new();
-    app.add_plugins(
-        DefaultPlugins.build()
-            .add_before::<RenderPlugin>(render_compat::NativeRenderPlugin)
-            .disable::<RenderPlugin>()
-            .set(WindowPlugin {
-                // 4:3, as the TV showed the 512x416 GS draw buffer (crate::display; docs/plan/render_pipeline.md).
-                // Opened in the saved mode (crate::display): switched to fullscreen a few frames in, macOS put the window
-                // back to its windowed size while it kept the fullscreen mode, and the picture stayed on a dead frame.
-                primary_window: Some(Window { title: "ReRAC2".into(), resolution: (1024u32, 768u32).into(), mode: display::DisplaySettings::startup().window_mode(), ..default() }),
-                ..default()
-            })
-            .set(AssetPlugin { file_path: asset_dir(), ..default() })
-            // Bevy's task pools by core count (its default). `RC_THREADS=n` makes them share n threads: fewer idle workers
-            // waking for the frame's ~100 small systems (Novalis, 1,500 frames: ~28 s of CPU by default, ~21 s at 3). Not
-            // the default: at 3 a Windows PC on Vulkan (16 cores, NVIDIA, two 4K screens) showed a black window while the
-            // game ran, with sound (v0.3.1; the default threads and DX12 both showed the picture).
-            .set(TaskPoolPlugin {
-                task_pool_options: match std::env::var("RC_THREADS").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(0) {
-                    0 => TaskPoolOptions::default(),
-                    n => TaskPoolOptions::with_num_threads(n),
-                },
-            }),
-    )
+    let mut window_plugin = WindowPlugin::default();
+    if headless {
+        window_plugin.primary_window = None;
+        window_plugin.exit_condition = bevy::window::ExitCondition::DontExit;
+    } else {
+        // Open in the saved mode. Changing the mode during startup can leave a dead frame on macOS.
+        window_plugin.primary_window = Some(Window {
+            title: "ReRAC2".into(),
+            resolution: window_resolution,
+            mode: display::DisplaySettings::startup().window_mode(),
+            ..default()
+        });
+    }
+    let mut plugins = DefaultPlugins.build()
+        .add_before::<RenderPlugin>(render_compat::NativeRenderPlugin)
+        .disable::<RenderPlugin>()
+        .set(window_plugin)
+        .set(AssetPlugin { file_path: asset_dir(), ..default() })
+        // Bevy's task pools by core count (its default). `RC_THREADS=n` makes them share n threads: fewer idle workers
+        // waking for the frame's ~100 small systems (Novalis, 1,500 frames: ~28 s of CPU by default, ~21 s at 3). Not
+        // the default: at 3 a Windows PC on Vulkan (16 cores, NVIDIA, two 4K screens) showed a black window while the
+        // game ran, with sound (v0.3.1; the default threads and DX12 both showed the picture).
+        .set(TaskPoolPlugin {
+            task_pool_options: match std::env::var("RC_THREADS").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(0) {
+                0 => TaskPoolOptions::default(),
+                n => TaskPoolOptions::with_num_threads(n),
+            },
+        });
+    if headless {
+        plugins = plugins.disable::<bevy::winit::WinitPlugin>().disable::<bevy::gilrs::GilrsPlugin>();
+        app.add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(Duration::ZERO));
+    }
+    app.add_plugins(plugins);
+    if !headless { app.add_plugins(FlyCamPlugin); }
+    app
     // The game frame every camera renders into and its presentation in the window (before anything spawns a camera,
     // and before the capture, which captures the frame).
     .add_plugins(render_compat::RenderCompatPlugin)
     .add_plugins(vertex_data::VertexDataPlugin)
-    .add_plugins(display::DisplayPlugin)
+    .add_plugins(display::DisplayPlugin { output_size, present: !headless })
     // Frame-exact ticks / capture and the deterministic phase order, before anything spawns a camera.
     .add_plugins(determinism::DeterminismPlugin)
     // One game tick per drawn frame, at most 60 frames a second (crate::frame_pace).
@@ -164,7 +189,7 @@ fn main() -> anyhow::Result<()> {
     .add_plugins(chunk_switch::ChunkSwitchPlugin)
     // MSAA of the world cameras (default off; `RenderSettings` can change it at run time).
     .add_plugins(render_settings::RenderSettingsPlugin)
-    .add_plugins((MaterialPlugin::<TfragMaterial>::default(), FlyCamPlugin, game_camera::GameCameraPlugin { fog: level.fog }))
+    .add_plugins((MaterialPlugin::<TfragMaterial>::default(), game_camera::GameCameraPlugin { fog: level.fog }))
     .add_plugins(occlusion::OcclusionPlugin)
     .add_plugins(tfrag_lod::TfragLodPlugin)
     .add_plugins(moby_render::MobyRenderPlugin)
