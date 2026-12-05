@@ -6,6 +6,24 @@ first ReRAC port. ReRAC2 requests its GLES integer-texture renderer at 640×480,
 416 internal lines, with audio enabled. It keeps its own data, memory card and
 settings on SD2.
 
+## Install the device check
+
+`rerac2setup.zip` is the standalone ARM graphics check. Copy it to SD2's
+`ports/autoinstall/`, install it with PortMaster, and open **ReRAC2 Setup**.
+It reports the GPU, GLES version and exact integer-texture readback in
+`rerac2setup/log.txt`. Gameplay uses the separate ARM engine package below.
+
+To rebuild the device-check ZIP from the Cortex-A53 cross-builder, compile
+the existing GLES probe and pass the executable to the packager.
+
+```sh
+mkdir -p work/handheld
+handheld-linker -O2 tools/render/gles31-probe.c \
+  -o work/handheld/gles31-probe.aarch64 -lEGL -lGLESv2
+tools/package/portmaster.py --device-check work/handheld/gles31-probe.aarch64 \
+  work/handheld/rg40xxh-setup
+```
+
 ## Build the archive
 
 Use the first ReRAC port's pinned `localhost/rerac-handheld:bringup-2601.0`

@@ -1,0 +1,20 @@
+{
+  "version": 4,
+  "name": "rerac2setup.zip",
+  "items": ["ReRAC2 Setup.sh", "rerac2setup"],
+  "items_opt": [],
+  "attr": {
+    "title": "ReRAC2 Setup",
+    "desc": "Runs the ReRAC2 OpenGL ES device check on the RG40XX H with muOS.",
+    "inst": "Install to SD2 and open ReRAC2 Setup from Ports. The graphics report is saved in rerac2setup/log.txt.",
+    "genres": ["other"],
+    "porter": ["ReRAC contributors"],
+    "image": null,
+    "rtr": true,
+    "exp": true,
+    "runtime": [],
+    "reqs": ["muos"],
+    "arch": ["aarch64"],
+    "min_glibc": "2.38"
+  }
+}
