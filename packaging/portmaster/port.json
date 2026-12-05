@@ -1,0 +1,20 @@
+{
+  "version": 4,
+  "name": "rerac2.zip",
+  "items": ["ReRAC2.sh", "rerac2"],
+  "items_opt": [],
+  "attr": {
+    "title": "ReRAC2",
+    "desc": "Unofficial native port of Ratchet & Clank: Going Commando.",
+    "inst": "Extract your own supported NTSC-U Going Commando disc and place the verified output in rerac2/data.",
+    "genres": ["action", "platformer"],
+    "porter": ["ReRAC contributors"],
+    "image": null,
+    "rtr": false,
+    "exp": true,
+    "runtime": ["weston_pkg_0.2.squashfs"],
+    "reqs": ["muos", "analog_1", "analog_2"],
+    "arch": ["aarch64"],
+    "min_glibc": "2.38"
+  }
+}

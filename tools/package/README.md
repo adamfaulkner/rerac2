@@ -11,3 +11,7 @@ Dev only, never ships itself. Workflow: `docs/workflows/release.md`.
 * **Outputs:** `dist/rerac2-<version>-<os>-<arch>/` and its `.zip` (git-ignored). The folder is checked against an
   exact allow-list (the two binaries, `assets/shaders/*.wgsl`, `rerac-manifest.json`, `README.txt`), so nothing
   from `tools/`, `extracted/` or `work/` can be packaged.
+
+For RG40XX H on muOS, use `tools/handheld/build-portmaster.sh` to build the
+ARM binaries and assemble the separate PortMaster archive.
+[PortMaster build workflow](../../docs/workflows/portmaster.md)

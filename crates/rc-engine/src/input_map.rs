@@ -132,6 +132,26 @@ pub fn sample_system(
     frame.0 = sample(&keys, &mouse, &motion, gamepads.iter().next());
 }
 
+/// Return to muOS after a deliberate Start + Select hold, including on the title screen.
+pub fn handheld_exit(
+    gamepads: Query<&Gamepad>,
+    time: Res<Time<Real>>,
+    card: Option<Res<crate::card::Card>>,
+    mut held_since: Local<Option<std::time::Duration>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let held = gamepads.iter().any(|pad| pad.pressed(GamepadButton::Start) && pad.pressed(GamepadButton::Select));
+    if !held {
+        *held_since = None;
+        return;
+    }
+    let now = time.elapsed();
+    let since = *held_since.get_or_insert(now);
+    if now.saturating_sub(since).as_secs() >= 2 && card.as_ref().is_none_or(|card| card.mc.idle()) {
+        exit.write(AppExit::Success);
+    }
+}
+
 /// `RC_PLAY_SCRIPT`: pad input per gameplay tick, `item,item,...` with `item = range:action`.
 ///
 /// * `range`: `a-b` (ticks a through b, inclusive) or `a`. Tick t is the (t+1)-th gameplay tick since the
