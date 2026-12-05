@@ -1,0 +1,26 @@
+---
+name: rerac2-local-validation
+description: Build and compare native ReRAC2 rendering on an isolated local Linux display, including capped OpenGL ES 3.1.
+---
+
+Use the rootless Podman environment in
+[local porting](../../../docs/workflows/local-porting.md). Reuse verified
+extracted data. Allow each capture process to exit before starting another
+capture or a timing run on the same GPU.
+
+1. Build with `podman exec rerac2-dev cargo dev-build --locked`. Keep the
+   executable and its matching shaders together when freezing a reference.
+2. Capture the same scene on Vulkan and GLES, with the same frame number,
+   resolution, graphics settings and `RC_PLAY_SCRIPT`. Pass the backend and a
+   fresh output directory to `.devcontainer/capture.sh`. The private display
+   leaves the host desktop alone.
+3. Confirm the game's adapter and driver version and inspect the full game log.
+   Open the PNGs and check the world, actors, lighting, effects and HUD. For a
+   presentation check also capture with `RC_CAPTURE_WINDOW=1`. Cover different
+   materials with several scenes and any graphics settings affected by the
+   change. A single successful capture cannot establish full scene coverage.
+4. Keep build and data provenance, exact commands and findings together under
+   `work/`. Commit the recipe and any durable findings. Keep local capture
+   files and disc content outside Git.
+5. Run Rust regressions through `cargo xtask test-*` and use
+   `cargo check-all` for compile coverage.
