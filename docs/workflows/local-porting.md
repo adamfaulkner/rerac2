@@ -4,6 +4,9 @@ This uses the first ReRAC port's rootless Podman, private Weston and
 frame-exact game capture workflow. The development container is dedicated to
 ReRAC2. No host build packages are needed.
 
+The [H700 bring-up plan](../plan/h700-bring-up.md) covers the ARM release
+build, physical validation and performance work.
+
 From the ReRAC2 checkout, build the image and start the container with your own
 supported Going Commando ISO.
 
