@@ -52,6 +52,8 @@ mod occlusion;
 mod particle_render;
 mod play_camera;
 mod render_settings;
+mod render_compat;
+mod vertex_data;
 mod gs_post;
 mod front_end;
 mod card;
@@ -83,6 +85,7 @@ mod world_lights;
 
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::prelude::*;
+use bevy::render::RenderPlugin;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -121,7 +124,9 @@ fn main() -> anyhow::Result<()> {
 
     let mut app = App::new();
     app.add_plugins(
-        DefaultPlugins
+        DefaultPlugins.build()
+            .add_before::<RenderPlugin>(render_compat::NativeRenderPlugin)
+            .disable::<RenderPlugin>()
             .set(WindowPlugin {
                 // 4:3, as the TV showed the 512x416 GS draw buffer (crate::display; docs/plan/render_pipeline.md).
                 // Opened in the saved mode (crate::display): switched to fullscreen a few frames in, macOS put the window
@@ -143,6 +148,8 @@ fn main() -> anyhow::Result<()> {
     )
     // The game frame every camera renders into and its presentation in the window (before anything spawns a camera,
     // and before the capture, which captures the frame).
+    .add_plugins(render_compat::RenderCompatPlugin)
+    .add_plugins(vertex_data::VertexDataPlugin)
     .add_plugins(display::DisplayPlugin)
     // Frame-exact ticks / capture and the deterministic phase order, before anything spawns a camera.
     .add_plugins(determinism::DeterminismPlugin)
@@ -237,7 +244,7 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<TfragMaterial>>,
-    mut buffers: ResMut<Assets<bevy::render::storage::ShaderBuffer>>,
+    mut buffers: ResMut<Assets<crate::vertex_data::ShaderBuffer>>,
 ) {
     let level = &level.0;
     let s = tfrag_render::spawn_tfrags(&mut commands, level, &mut meshes, &mut images, &mut materials, &mut buffers);

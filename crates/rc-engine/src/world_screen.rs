@@ -18,10 +18,12 @@ use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera::{ClearColorConfig, RenderTarget};
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
-use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
+use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
-use bevy::render::render_resource::TextureFormat;
+use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureFormat};
 use bevy::render::view::Msaa;
+use bevy::shader::ShaderRef;
 
 use crate::game_camera::GameProjection;
 
@@ -59,12 +61,42 @@ pub struct WorldScreens {
     slots: Vec<Slot>,
 }
 
+/// The screen is an opaque, unlit copy of an sRGB render target.
+/// A dedicated shader avoids compiling unused PBR shadow samplers on GLES.
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct WorldScreenMaterial {
+    #[texture(0)]
+    #[sampler(1)]
+    image: Handle<Image>,
+}
+
+impl Material for WorldScreenMaterial {
+    fn vertex_shader() -> ShaderRef { "shaders/world_screen.wgsl".into() }
+    fn fragment_shader() -> ShaderRef { "shaders/world_screen.wgsl".into() }
+    fn enable_prepass() -> bool { false }
+    fn enable_shadows() -> bool { false }
+
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        descriptor.vertex.buffers = vec![layout.0.get_layout(&[
+            Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
+            Mesh::ATTRIBUTE_UV_0.at_shader_location(1),
+        ])?];
+        Ok(())
+    }
+}
+
 impl WorldScreens {
     /// A new screen (hidden) with a `size` image.
-    pub fn create(&mut self, commands: &mut Commands, images: &mut Assets<Image>, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, size: UVec2, name: &str) -> WorldScreenId {
+    pub fn create(&mut self, commands: &mut Commands, images: &mut Assets<Image>, meshes: &mut Assets<Mesh>, materials: &mut Assets<WorldScreenMaterial>, size: UVec2, name: &str) -> WorldScreenId {
         let image = images.add(Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None));
         let mesh = meshes.add(quad_mesh(&[Vec3::ZERO; 4], &[[0.0; 2]; 4]));
-        let mat = materials.add(StandardMaterial { base_color_texture: Some(image.clone()), unlit: true, cull_mode: None, double_sided: true, fog_enabled: false, ..default() });
+        let mat = materials.add(WorldScreenMaterial { image: image.clone() });
         let quad = commands
             .spawn((Name::new(format!("world screen {name}")), Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::IDENTITY, Visibility::Hidden, bevy::camera::visibility::NoFrustumCulling))
             .id();
@@ -80,10 +112,8 @@ impl WorldScreens {
 }
 
 fn quad_mesh(corners: &[Vec3; 4], uvs: &[[f32; 2]; 4]) -> Mesh {
-    let n = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or_zero();
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.map(|c| c.to_array()).to_vec())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![n.to_array(); 4])
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs.to_vec())
         .with_inserted_indices(Indices::U32(vec![0, 1, 2, 2, 1, 3]))
 }
@@ -92,7 +122,8 @@ pub struct WorldScreenPlugin;
 
 impl Plugin for WorldScreenPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<WorldScreens>()
+        app.add_plugins(MaterialPlugin::<WorldScreenMaterial>::default())
+            .init_resource::<WorldScreens>()
             .add_systems(crate::level_switch::LevelUnload, crate::level_switch::reset::<WorldScreens>)
             .add_systems(PostUpdate, apply.before(bevy::transform::TransformSystems::Propagate));
     }

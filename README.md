@@ -20,7 +20,7 @@
 
 > [!WARNING]
 > You need your own copy of the game: no game assets are included here. ReRAC2 supports one disc, the North American
-> release (SCUS-97268). ReRAC2 is an unofficial fan project and is not affiliated with or endorsed by Sony Interactive
+> release (SCUS-97268 v2.00). ReRAC2 is an unofficial fan project and is not affiliated with or endorsed by Sony Interactive
 > Entertainment or Insomniac Games.
 
 ## About
@@ -36,8 +36,9 @@ Early. The game boots to its main menu, and New Game starts on Aranos, the first
 
 ## Building from source
 
-You need Rust, installed through [rustup](https://rustup.rs), and an image (`.iso`) of your own disc. macOS on Apple
-Silicon is the only platform tested so far. Run every command from the repository root.
+You need Rust, installed through [rustup](https://rustup.rs), and an image (`.iso`) of your own disc. macOS on Apple Silicon is the original development platform. The local Linux
+[porting workspace](docs/workflows/local-porting.md) covers Vulkan and OpenGL ES 3.1 validation. Run every
+command from the repository root.
 
 First, copy the game's files from your disc into `extracted/`. This builds `rerac2-extract`, checks that your disc is
 supported, and verifies every file:

@@ -29,6 +29,8 @@ module that reads it: `grep -rn '"RC_' crates/` lists them all.
 
 | Variable | Effect |
 |---|---|
+| `WGPU_BACKEND` | `gl` selects the native GL renderer (OpenGL ES 3.1+ or desktop OpenGL 4.3+). `vulkan` selects Vulkan. |
+| `RC_GL_VERTEX_DATA_TEXTURES` | `1` uses integer vertex-data textures on GL even when the desktop GPU exposes enough shader storage blocks. |
 | `RC_DATA_DIR` | Game data folder when `--data-dir` is not given (see "Command line") |
 | `RC_EXTRACTED` | Development data tree (default `<repo>/extracted`); the engine's fallback when neither `--data-dir` nor `RC_DATA_DIR` is set, and the tests' root |
 | `RC_AUDIO` | `0`: no audio (the level's sound bank and music are not loaded); the `cargo xtask test-*` commands set it |

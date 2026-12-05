@@ -66,9 +66,9 @@ use bevy::mesh::{Indices, MeshTag, MeshVertexAttribute, MeshVertexBufferLayoutRe
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
+    Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
 };
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use rc_formats::gameplay::MobyInstance;
 use rc_formats::level::LevelCore;
@@ -215,36 +215,41 @@ pub fn load_mobys_with_gs(root: &Path, core: &LevelCore, core_data: &[u8], gamep
 
 /// Moby material: texture × vertex colour (GS MODULATE), tfrag fog; skinning and lighting in the vertex
 /// shader from the storage buffers (shared by every moby material).
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-#[bind_group_data(GsPass)]
+#[derive(Asset, TypePath, Debug, Clone)]
 pub struct MobyMaterial {
-    #[texture(0)]
-    #[sampler(1)]
     pub texture: Handle<Image>,
     /// The moby VU1 program writes F with the same fog lanes as the tfrag one (docs/plan/moby_render_notes.md).
-    #[storage(2, read_only)]
     /// The shared fog buffer (crate::game_camera::fog_buffer).
-    pub fog: Handle<bevy::render::storage::ShaderBuffer>,
+    pub fog: Handle<crate::vertex_data::ShaderBuffer>,
     /// `MobyInst` per gameplay instance, indexed by `MeshTag`.
-    #[storage(3, read_only, visibility(vertex))]
     pub instances: Handle<ShaderBuffer>,
     /// Joint palette, `mat4x4` per slot (crate::moby_anim).
-    #[storage(4, read_only, visibility(vertex))]
     pub palette: Handle<ShaderBuffer>,
     /// Boot-ELF normal table: 256 × vec2 (cos, sin).
-    #[storage(5, read_only, visibility(vertex))]
     pub normal_table: Handle<ShaderBuffer>,
     /// CPU bit-exact colours (`RC_MOBY_CPU_LIGHT=1`), packed RGBA8.
-    #[storage(6, read_only, visibility(vertex))]
     pub cpu_colors: Handle<ShaderBuffer>,
     /// `MobyLod` per instance (crate::moby_lod), indexed by `MeshTag`.
-    #[storage(7, read_only, visibility(vertex))]
     pub lods: Handle<ShaderBuffer>,
     /// This draw's GS state (crate::gs_state; same TEST_1 as tfrags, AREF 0x08 while fading).
     pub pass: GsPass,
     /// Drawn in moby order ([`ExtraMobys::set_ordered`]): the moby's place in `DrawMobys`' list.
     pub order: Option<u32>,
 }
+
+crate::vertex_data::vertex_data_material!(MobyMaterial, MobyMaterialBase, GsPass, |m: &MobyMaterial| GsPass::from(m),
+    {
+        #[texture(0)] #[sampler(1)] texture: Handle<Image>,
+    },
+    {
+        2 => fog: (bevy::render::render_resource::ShaderStages::VERTEX_FRAGMENT, true),
+        3 => instances: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        4 => palette: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        5 => normal_table: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        6 => cpu_colors: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        7 => lods: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+    }
+);
 
 /// Transparent3d sort bands (`Material::depth_bias`, added to the view depth, which grows towards the camera): a
 /// shadow caster's own draws ([`caster_pass`]) come first in the phase (right after the shadow pass, as the game
@@ -338,6 +343,7 @@ impl Material for MobyMaterial {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize(descriptor);
         descriptor.vertex.buffers = vec![layout.0.get_layout(&[
@@ -352,22 +358,14 @@ impl Material for MobyMaterial {
 
 /// Metal (shine) pass material: the chrome or glass map × the metal vertex colour, sphere-mapped in the
 /// vertex shader (moby_metal.wgsl), with the moby's records, palette and `MobyLod` buffers.
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-#[bind_group_data(GsPass)]
+#[derive(Asset, TypePath, Debug, Clone)]
 pub struct MobyMetalMaterial {
-    #[texture(0)]
-    #[sampler(1)]
     pub texture: Handle<Image>,
-    #[storage(2, read_only)]
     /// The shared fog buffer (crate::game_camera::fog_buffer).
-    pub fog: Handle<bevy::render::storage::ShaderBuffer>,
-    #[storage(3, read_only, visibility(vertex))]
+    pub fog: Handle<crate::vertex_data::ShaderBuffer>,
     pub instances: Handle<ShaderBuffer>,
-    #[storage(4, read_only, visibility(vertex))]
     pub palette: Handle<ShaderBuffer>,
-    #[storage(5, read_only, visibility(vertex))]
     pub normal_table: Handle<ShaderBuffer>,
-    #[storage(6, read_only, visibility(vertex))]
     pub lods: Handle<ShaderBuffer>,
     pub pass: GsPass,
     /// The metal of a shadow caster: after the caster's own late draws ([`CASTER_METAL_BAND`]).
@@ -375,6 +373,19 @@ pub struct MobyMetalMaterial {
     /// The metal of an ordered moby ([`MobyMaterial::order`]): after its own draws.
     pub order: Option<u32>,
 }
+
+crate::vertex_data::vertex_data_material!(MobyMetalMaterial, MobyMetalMaterialBase, GsPass, |m: &MobyMetalMaterial| GsPass::from(m),
+    {
+        #[texture(0)] #[sampler(1)] texture: Handle<Image>,
+    },
+    {
+        2 => fog: (bevy::render::render_resource::ShaderStages::VERTEX_FRAGMENT, true),
+        3 => instances: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        4 => palette: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        5 => normal_table: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        6 => lods: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+    }
+);
 
 impl From<&MobyMetalMaterial> for GsPass {
     fn from(m: &MobyMetalMaterial) -> Self { m.pass }
@@ -397,6 +408,7 @@ impl Material for MobyMetalMaterial {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize(descriptor);
         descriptor.vertex.buffers =

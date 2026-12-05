@@ -66,9 +66,9 @@ use bevy::mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, Primit
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, Extent3d, RenderPipelineDescriptor,
+    Extent3d, RenderPipelineDescriptor,
     SpecializedMeshPipelineError, TextureDimension, TextureFormat};
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use rc_formats::particle_tex::ParticleTextures;
 use rc_game::particles::{rec, Particles, FLAG_DRAWN, POOL_RECORDS};
@@ -198,22 +198,27 @@ impl From<&ParticleMaterial> for ParticleKey {
 const DRAW_A: u8 = 0;
 const DRAW_B: u8 = 1;
 
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-#[bind_group_data(ParticleKey)]
+#[derive(Asset, TypePath, Debug, Clone)]
 pub struct ParticleMaterial {
-    #[texture(0, dimension = "2d_array")]
-    #[sampler(1)]
     pub textures: Handle<Image>,
     /// x = draw (0 = A: modulated A ≥ 0x80, Z write; 1 = B: the rest), y = AREF (0x80).
-    #[uniform(2)]
     pub params: Vec4,
     /// This group's sprites ([`SpriteBuffer`]).
-    #[storage(3, read_only, visibility(vertex))]
     pub sprites: Handle<ShaderBuffer>,
     pub draw: u8,
     /// Transparent3d position among the four particle draws (normal A, normal B, additive B, additive A).
     pub slot: u8,
 }
+
+crate::vertex_data::vertex_data_material!(ParticleMaterial, ParticleMaterialBase, ParticleKey, |m: &ParticleMaterial| ParticleKey::from(m),
+    {
+        #[texture(0, dimension = "2d_array")] #[sampler(1)] textures: Handle<Image>,
+        #[uniform(2)] params: Vec4,
+    },
+    {
+        3 => sprites: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+    }
+);
 
 impl Material for ParticleMaterial {
     fn vertex_shader() -> ShaderRef { SHADER_PATH.into() }
@@ -229,6 +234,7 @@ impl Material for ParticleMaterial {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         if let Some(ds) = descriptor.depth_stencil.as_mut() { ds.depth_write_enabled = Some(key.bind_group_data.z_write); }
         crate::display_blend::specialize(descriptor);
@@ -287,8 +293,10 @@ fn setup(
         if (t.width, t.height) == (w, h) { rgba.extend_from_slice(&t.rgba) } else { rgba.extend(resample(t, w, h)) }
     }
     for a in rgba.iter_mut().skip(3).step_by(4) { *a = if *a == 0xff { 0x80 } else { *a / 2 }; }
+    let layers = crate::render_compat::array_texture_layers(tex.textures.len() as u32);
+    rgba.resize(layers as usize * (w * h * 4) as usize, 0);
     let mut img = Image::new_uninit(
-        Extent3d { width: w, height: h, depth_or_array_layers: tex.textures.len() as u32 },
+        Extent3d { width: w, height: h, depth_or_array_layers: layers },
         TextureDimension::D2,
         TextureFormat::Rgba8Unorm,
         RenderAssetUsages::RENDER_WORLD,

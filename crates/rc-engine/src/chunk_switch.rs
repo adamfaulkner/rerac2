@@ -19,7 +19,7 @@
 
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use crate::tfrag_render::TfragMaterial;
 
 /// +1 per chunk switch: what was built from the level's tfrags rebuilds when it changes.

@@ -97,6 +97,7 @@ impl Material for FxPrimMaterial {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         if key.bind_group_data.opaque {
             crate::gs_state::GsPass::Opaque.specialize(descriptor);

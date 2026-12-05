@@ -24,7 +24,7 @@
 
 use crate::tfrag_render::game_to_bevy;
 use bevy::prelude::*;
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use rc_game::point_lights::{PointLights, WorldLightLists, WorldSpheres};
 
 /// Bytes per slot of the bank.

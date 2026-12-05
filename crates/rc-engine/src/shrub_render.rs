@@ -62,9 +62,9 @@ use bevy::mesh::{Indices, MeshTag, MeshVertexAttribute, MeshVertexBufferLayoutRe
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
+    Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
 };
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use rc_formats::shrub::{self, LevelShrubClass, ShrubInstance};
 use rc_formats::shrub_light::{instance_centre, vu1_colour_address, vu1_palette_base, vu1_shrub_data, Vu1ShrubData, PALETTE};
@@ -168,28 +168,33 @@ pub struct ShrubParams {
 }
 
 /// Shrub material: texture × palette colour (GS MODULATE), per-instance fog and alpha, per-instance data in storage.
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-#[bind_group_data(GsPass)]
+#[derive(Asset, TypePath, Debug, Clone)]
 pub struct ShrubMaterial {
-    #[texture(0)]
-    #[sampler(1)]
     pub texture: Handle<Image>,
-    #[storage(2, read_only)]
     /// The shared fog buffer (crate::game_camera::fog_buffer).
-    pub fog: Handle<bevy::render::storage::ShaderBuffer>,
-    #[uniform(3)]
+    pub fog: Handle<crate::vertex_data::ShaderBuffer>,
     pub params: ShrubParams,
     /// One `ShrubInst` per gameplay instance (see shrub.wgsl), indexed by `MeshTag`.
-    #[storage(4, read_only, visibility(vertex))]
     pub instances: Handle<ShaderBuffer>,
     /// The per-frame buffer ([`ShrubSway`]): one `vec2<f32>` wind shear `(sx, sy)` per gameplay instance (rewritten
     /// every frame by `update_sway`), then one `vec2` per instance whose x holds its point-light nibble list (u32 bits),
     /// then the point-light bank (8 × 4 `vec2`; crate::world_lights).
-    #[storage(5, read_only, visibility(vertex))]
     pub sway: Handle<ShaderBuffer>,
     /// This draw's GS state (crate::gs_state).
     pub pass: GsPass,
 }
+
+crate::vertex_data::vertex_data_material!(ShrubMaterial, ShrubMaterialBase, GsPass, |m: &ShrubMaterial| GsPass::from(m),
+    {
+        #[texture(0)] #[sampler(1)] texture: Handle<Image>,
+        #[uniform(3)] params: ShrubParams,
+    },
+    {
+        2 => fog: (bevy::render::render_resource::ShaderStages::VERTEX_FRAGMENT, true),
+        4 => instances: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        5 => sway: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+    }
+);
 
 impl From<&ShrubMaterial> for GsPass {
     fn from(m: &ShrubMaterial) -> Self { m.pass }
@@ -206,6 +211,7 @@ impl Material for ShrubMaterial {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize_world(descriptor);
         descriptor.vertex.buffers = vec![layout.0.get_layout(&[

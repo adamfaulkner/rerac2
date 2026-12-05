@@ -46,8 +46,8 @@ use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSamplerDescriptor};
 use bevy::mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexAttributeValues, VertexFormat};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError};
-use bevy::render::storage::ShaderBuffer;
+use bevy::render::render_resource::{RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError};
+use crate::vertex_data::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use rc_formats::shrub::{billboard_extent, packed_column_lengths};
 use rc_formats::shrub_light::{instance_centre, PALETTE};
@@ -79,22 +79,27 @@ impl From<&BillboardMaterial> for GsPass {
     fn from(m: &BillboardMaterial) -> Self { VARIANT_PASS[m.variant as usize] }
 }
 
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-#[bind_group_data(GsPass)]
+#[derive(Asset, TypePath, Debug, Clone)]
 pub struct BillboardMaterial {
-    #[texture(0)]
-    #[sampler(1)]
     pub texture: Handle<Image>,
-    #[storage(2, read_only)]
     /// The shared fog buffer (crate::game_camera::fog_buffer).
-    pub fog: Handle<bevy::render::storage::ShaderBuffer>,
-    #[uniform(3)]
+    pub fog: Handle<crate::vertex_data::ShaderBuffer>,
     pub params: BillboardParams,
     /// One `BillboardInst` per billboard instance (see shrub_billboard.wgsl).
-    #[storage(4, read_only, visibility(vertex))]
     pub instances: Handle<ShaderBuffer>,
     pub variant: u8,
 }
+
+crate::vertex_data::vertex_data_material!(BillboardMaterial, BillboardMaterialBase, GsPass, |m: &BillboardMaterial| GsPass::from(m),
+    {
+        #[texture(0)] #[sampler(1)] texture: Handle<Image>,
+        #[uniform(3)] params: BillboardParams,
+    },
+    {
+        2 => fog: (bevy::render::render_resource::ShaderStages::VERTEX_FRAGMENT, true),
+        4 => instances: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+    }
+);
 
 impl Material for BillboardMaterial {
     fn vertex_shader() -> ShaderRef { SHADER_PATH.into() }
@@ -114,6 +119,7 @@ impl Material for BillboardMaterial {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize_world(descriptor);
         descriptor.vertex.buffers =

@@ -32,7 +32,7 @@
 
 use crate::level_load::LoadedLevel;
 use bevy::prelude::*;
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use rc_formats::level::LevelCore;
 use rc_formats::moby::LevelMobyClass;
 use rc_formats::moby_anim::{self, AnimState, MobyAnimClass, MobyFrame, MobySequence, Rows, IDENTITY};

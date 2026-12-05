@@ -24,7 +24,7 @@
 // blends RGB only: C = FOGCOL + (C - FOGCOL) * F / 255 (F = 255: no fog).
 //
 // LOD (docs/formats/tfrag_rac1.md §3b; tfrag_render.rs / tfrag_lod.rs for the data): every strip list of every
-// tfrag is in the mesh; `modes[tfrag]` is this frame's `TfragProc` decision (0 = culled, 2 = clipping path,
+// tfrag is in the mesh; `mode_word(tfrag)` is this frame's `TfragProc` decision (0 = culled, 2 = clipping path,
 // else the VU1 MSCAL entry 6 / 8 / 0xa / 0xe / 0x10 / 0x14) and a vertex of another list is dropped. The rest
 // replays the VU1 program for that entry:
 //   L18 (modes 8, 0xa, 0xe) morphs LOD-01 positions, L17 (0xe, 0x10) LOD-0 positions (after L18, so LOD-0
@@ -49,6 +49,7 @@
 // tfrag) and the bank (8 × 8 f32 as u32 bits) follow the draw modes in `modes`; a slot's normal is packed in its
 // last word. (No bindings of their own: a changed material layout reorders draws and changes lightless frames.)
 
+#import rerac::vertex_data::{data_u32, data_vec2f, data_vec3f, data_words}
 #import bevy_pbr::view_transformations::{position_world_to_clip, position_world_to_view}
 #import rerac::world_lights::{WorldLight, NO_LIGHTS}
 
@@ -94,11 +95,61 @@ struct VInfo {
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var tex_sampler: sampler;
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> fog: TfragFog;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var<storage, read> fog: TfragFog;
+#endif
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var<uniform> lod: TfragLod;
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(4) var slots: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var<storage, read> slots: array<Slot>;
+#endif
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(5) var vinfos: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(5) var<storage, read> vinfos: array<VInfo>;
+#endif
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(6) var modes: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(6) var<storage, read> modes: array<u32>;
+#endif
+
+fn slot_at(i: u32) -> Slot {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    let o = i * 8u;
+    return Slot(data_vec3f(slots, o), data_u32(slots, o + 3u), data_u32(slots, o + 4u), data_u32(slots, o + 5u), data_u32(slots, o + 6u), data_u32(slots, o + 7u));
+#else
+    return slots[i];
+#endif
+}
+
+fn vinfo_at(i: u32) -> VInfo {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    let o = i * 6u;
+    return VInfo(data_vec2f(vinfos, o), data_u32(vinfos, o + 2u), data_u32(vinfos, o + 3u), data_u32(vinfos, o + 4u), data_u32(vinfos, o + 5u));
+#else
+    return vinfos[i];
+#endif
+}
+
+fn mode_word(i: u32) -> u32 {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_u32(modes, i);
+#else
+    return modes[i];
+#endif
+}
+
+fn mode_count() -> u32 {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_words(modes);
+#else
+    return arrayLength(&modes);
+#endif
+}
 
 // The texture option (crate::graphics, `fog.tex_mode.x`): 0 Original = the GS level round(L) clamped to 0..MXL (one
 // level, bilinear inside it); 1 Smooth = L unrounded, the two nearest levels blended by the sampler (no switch line);
@@ -114,7 +165,7 @@ fn sample_world(uv: vec2<f32>, l: f32, mxl: f32, duv: vec4<f32>) -> vec4<f32> {
 }
 
 // `modes` = n draw modes, n nibble lists, then the bank.
-fn tfrag_count() -> u32 { return (arrayLength(&modes) - 64u) / 2u; }
+fn tfrag_count() -> u32 { return (mode_count() - 64u) / 2u; }
 
 // Bank slot k (0..7), read where it is needed: a copy of the whole bank per call (an 8-light local array indexed by a
 // variable) made NVIDIA's Vulkan compiler take ~90 s per tfrag pipeline on a cold driver cache (G-REN-037: own() is
@@ -122,8 +173,8 @@ fn tfrag_count() -> u32 { return (arrayLength(&modes) - 64u) / 2u; }
 fn bank_light(k: u32) -> WorldLight {
     let o = 2u * tfrag_count() + 8u * k;
     return WorldLight(
-        bitcast<vec4<f32>>(vec4<u32>(modes[o], modes[o + 1u], modes[o + 2u], modes[o + 3u])),
-        bitcast<vec4<f32>>(vec4<u32>(modes[o + 4u], modes[o + 5u], modes[o + 6u], modes[o + 7u])),
+        bitcast<vec4<f32>>(vec4<u32>(mode_word(o), mode_word(o + 1u), mode_word(o + 2u), mode_word(o + 3u))),
+        bitcast<vec4<f32>>(vec4<u32>(mode_word(o + 4u), mode_word(o + 5u), mode_word(o + 6u), mode_word(o + 7u))),
     );
 }
 
@@ -175,9 +226,17 @@ struct TfragVertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
     // Gouraud RGBA / 128, screen-space linear like the GS.
+#ifdef RERAC_GLES
+    @location(1) color: vec4<f32>,
+#else
     @location(1) @interpolate(linear) color: vec4<f32>,
+#endif
     // GS F / 255, screen-space linear like the GS.
+#ifdef RERAC_GLES
+    @location(2) fog: f32,
+#else
     @location(2) @interpolate(linear) fog: f32,
+#endif
     // Camera depth in raw units, perspective-correct (= n / Q per pixel).
     @location(3) depth: f32,
     // Debug tint: 0 none, 1 LOD 1, 2 LOD 2, 3 clipping path.
@@ -200,7 +259,7 @@ fn depth_raw(p: vec3<f32>) -> f32 {
 fn w_of(p: vec3<f32>) -> f32 { return depth_raw(p) * lod.misc.x; }
 
 fn own(s: u32) -> Vtx {
-    let sl = slots[s];
+    let sl = slot_at(s);
     let c = unpack4x8unorm(sl.color) * 255.0;
     if (point_list == NO_LIGHTS) { return Vtx(sl.pos, c); }
     return Vtx(sl.pos, tfrag_lit(point_list, c, sl.pos, slot_normal(sl.normal)));
@@ -212,7 +271,7 @@ fn blend(c: Vtx, p1: Vtx, p2: Vtx, t: vec2<f32>) -> Vtx {
 
 // A common or LOD-01 slot after L18 / L26 in mode m.
 fn value01(s: u32, m: u32) -> Vtx {
-    let sl = slots[s];
+    let sl = slot_at(s);
     let c = own(s);
     if (sl.tier != 1u || !(m == 8u || m == 10u || m == 14u)) { return c; }
     let p1 = own(sl.p1);
@@ -224,7 +283,7 @@ fn value01(s: u32, m: u32) -> Vtx {
 
 // Any slot after all morph passes of mode m.
 fn value(s: u32, m: u32) -> Vtx {
-    let sl = slots[s];
+    let sl = slot_at(s);
     if (sl.tier != 2u) { return value01(s, m); }
     let c = own(s);
     if (!(m == 14u || m == 16u)) { return c; }
@@ -240,7 +299,7 @@ fn vertex(v: TfragVertex) -> TfragVertexOutput {
     var out: TfragVertexOutput;
     let tf = v.tref.y & 0xffffu;
     let list = (v.tref.y >> 16u) & 3u;
-    let m = modes[tf];
+    let m = mode_word(tf);
     // Strip list the mode draws: LOD 2 for MSCAL 6, LOD 1 for 8 / 0xa, LOD 0 otherwise (incl. the clip path).
     let mlist = select(select(0u, 1u, m == 8u || m == 10u), 2u, m == 6u);
     if (m == 0u || mlist != list) {
@@ -248,11 +307,11 @@ fn vertex(v: TfragVertex) -> TfragVertexOutput {
         out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return out;
     }
-    point_list = modes[tfrag_count() + tf] & 0xffffu;
-    var e = vinfos[v.tref.x];
+    point_list = mode_word(tfrag_count() + tf) & 0xffffu;
+    var e = vinfo_at(v.tref.x);
     if ((m == 8u && e.tier == 1u) || (m == 14u && e.tier == 2u)) {
         let thr = select(lod.k667.w, lod.k666.w, m == 8u);
-        let pe = vinfos[e.p1];
+        let pe = vinfo_at(e.p1);
         if (w_of(value(pe.slot, m).pos) < thr && w_of(value(e.p2, m).pos) < thr) { e = pe; }
     }
     let r = value(e.slot, m);
@@ -266,6 +325,11 @@ fn vertex(v: TfragVertex) -> TfragVertexOutput {
     out.fog = trunc(f) / 255.0;
     out.k = f32(bitcast<i32>(v.tref.y << 2u) >> 20u) / 16.0;
     out.tint = select(0u, select(list, 3u, m == 2u), lod.misc.y > 0.5);
+#ifdef RERAC_GLES
+    // Cancel perspective interpolation for the GS screen-space attributes.
+    out.color *= out.position.w;
+    out.fog *= out.position.w;
+#endif
     return out;
 }
 
@@ -276,7 +340,13 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 }
 
 @fragment
-fn fragment(in: TfragVertexOutput) -> @location(0) vec4<f32> {
+fn fragment(raw: TfragVertexOutput) -> @location(0) vec4<f32> {
+    var in = raw;
+#ifdef RERAC_GLES
+    // Fragment position.w is reciprocal clip w, not vertex clip w.
+    in.color *= raw.position.w;
+    in.fog *= raw.position.w;
+#endif
     let duv = vec4<f32>(dpdx(in.uv), dpdy(in.uv));
     // GS mip level: round(log2(z / n) + K), clamped to 0..MXL (or the texture option's level: sample_world).
     let t = sample_world(in.uv, log2(in.depth / lod.misc.z) + in.k, lod.tex.y, duv);

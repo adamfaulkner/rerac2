@@ -17,8 +17,9 @@ capture or a timing run on the same GPU.
 3. Confirm the game's adapter and driver version and inspect the full game log.
    Open the PNGs and check the world, actors, lighting, effects and HUD. For a
    presentation check also capture with `RC_CAPTURE_WINDOW=1`. Cover different
-   materials with several scenes and any graphics settings affected by the
-   change. A single successful capture cannot establish full scene coverage.
+   materials with several scenes and exercise any affected graphics settings.
+   Use `RC_GL_VERTEX_DATA_TEXTURES=1` to validate the zero-storage path on Mesa.
+   Confirm that the engine reports zero requested storage buffers.
 4. Keep build and data provenance, exact commands and findings together under
    `work/`. Commit the recipe and any durable findings. Keep local capture
    files and disc content outside Git.

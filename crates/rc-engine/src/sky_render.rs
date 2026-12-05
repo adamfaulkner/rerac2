@@ -129,6 +129,7 @@ impl Material for SkyMaterial {
         _layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::render_compat::specialize(descriptor);
         let textured = key.bind_group_data.textured;
         descriptor.primitive.cull_mode = None;
         // Depth compare Always, depth write for gouraud shells only, the GS blend (crate::gs_state).

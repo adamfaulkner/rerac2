@@ -1,7 +1,7 @@
 // Shrub billboards (far LOD sprites), as ShrubProc builds them on the EE. Rust side and the full rule with
 // addresses: shrub_billboard.rs; formats: rc_formats::shrub::{shrub_fade, billboard_extent, billboard_corners}.
 //
-// Per instance (`insts[info & 0xffffff]`): game-space origin t + F (the class's billboard byte; 0 = billboard
+// Per instance (`instance_at(info & 0xffffff)`): game-space origin t + F (the class's billboard byte; 0 = billboard
 // only), Bevy-space bounding-sphere centre + run-time draw distance D, world extent (W, H, Z), average lit colour.
 // Per vertex: corner = info >> 24 (GS strip order).
 //
@@ -15,6 +15,7 @@
 // Colour: MODULATE with RGBAQ = (average colour, a); fog F per vertex from the corner depth (tfrag line);
 // mip level round(log2(z / 32) + K) clamped to 0..MXL, per pixel.
 
+#import rerac::vertex_data::{data_vec4f, data_vec4u}
 #import bevy_pbr::{
     mesh_view_bindings::view,
     view_transformations::{position_world_to_clip, position_world_to_view},
@@ -45,9 +46,26 @@ struct BillboardInst {
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var tex_sampler: sampler;
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> fog: BillboardFog;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var<storage, read> fog: BillboardFog;
+#endif
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var<uniform> params: BillboardParams;
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(4) var insts: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var<storage, read> insts: array<BillboardInst>;
+#endif
+
+fn instance_at(i: u32) -> BillboardInst {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    let o = i * 16u;
+    return BillboardInst(data_vec4f(insts, o), data_vec4f(insts, o + 4u), data_vec4f(insts, o + 8u), data_vec4u(insts, o + 12u));
+#else
+    return insts[i];
+#endif
+}
 
 // The texture option (crate::graphics, `fog.tex_mode.x`): 0 Original = the GS level round(L) clamped to 0..MXL (one
 // level, bilinear inside it); 1 Smooth = L unrounded, the two nearest levels blended by the sampler (no switch line);
@@ -70,8 +88,16 @@ struct BillboardVertex {
 struct BillboardVertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
+#ifdef RERAC_GLES
+    @location(1) color: vec4<f32>,
+#else
     @location(1) @interpolate(linear) color: vec4<f32>,
+#endif
+#ifdef RERAC_GLES
+    @location(2) fog: f32,
+#else
     @location(2) @interpolate(linear) fog: f32,
+#endif
     // Camera depth in integer units, perspective-correct (= n / Q per pixel).
     @location(3) depth: f32,
 }
@@ -84,15 +110,15 @@ fn culled() -> BillboardVertexOutput {
 
 @vertex
 fn vertex(v: BillboardVertex) -> BillboardVertexOutput {
-    let inst = &insts[v.info & 0xffffffu];
+    let inst = instance_at(v.info & 0xffffffu);
     let corner = v.info >> 24u;
-    let z = -position_world_to_view((*inst).centre.xyz).z;
-    let d = (*inst).centre.w;
+    let z = -position_world_to_view(inst.centre.xyz).z;
+    let d = inst.centre.w;
     if (d - z < 0.0) { return culled(); }
     let far = min(i32(trunc((d - z) * 4096.0)) >> 1u, 0x8000) >> 8u;
     // The Detail distance option (crate::graphics, fog.tex_mode.y; 1 = the game's): the mesh keeps to F' = F × scale (the
     // cross-fade moves there); within 24 units of D the class has no billboard (shrub.wgsl fades the mesh instead).
-    var f = i32((*inst).origin.w);
+    var f = i32(inst.origin.w);
     let detail = fog.tex_mode.y;
     if (f != 0 && detail > 1.0) {
         let fs = f32(f) * detail;
@@ -116,7 +142,7 @@ fn vertex(v: BillboardVertex) -> BillboardVertexOutput {
     // Eye in game axes (Bevy (x, y, z) = game (x, z, -y)).
     let e = view.world_position;
     let eye = vec3<f32>(e.x, -e.z, e.y);
-    let t = (*inst).origin.xyz;
+    let t = inst.origin.xyz;
     let r = t - eye;
     let q = inverseSqrt((r.x * r.x + r.y * r.y) + r.z * r.z);
     let dx = r.x * q;
@@ -124,7 +150,7 @@ fn vertex(v: BillboardVertex) -> BillboardVertexOutput {
     // Corner table 0x1c3130: (y, z) = (-.5, 1), (.5, 1), (-.5, 0), (.5, 0); ST = (0, 0), (1, 0), (0, 1), (1, 1).
     let cy = select(-0.5, 0.5, (corner & 1u) == 1u);
     let cz = select(1.0, 0.0, corner >= 2u);
-    let ext = (*inst).extent;
+    let ext = inst.extent;
     let h = cy * ext.x;
     let vz = cz * ext.y + ext.z;
     let g = vec3<f32>(t.x + h * dy, t.y - h * dx, t.z + vz);
@@ -133,11 +159,16 @@ fn vertex(v: BillboardVertex) -> BillboardVertexOutput {
     var out: BillboardVertexOutput;
     out.position = position_world_to_clip(world);
     out.uv = vec2<f32>(f32(corner & 1u), f32(corner >> 1u));
-    let c = unpack4x8unorm((*inst).colour.x) * (255.0 / 128.0);
+    let c = unpack4x8unorm(inst.colour.x) * (255.0 / 128.0);
     out.color = vec4<f32>(c.rgb, f32(a) / 128.0);
     let depth = -position_world_to_view(world).z * 1024.0;
     out.depth = depth;
     out.fog = trunc(min(max(depth * fog.params.x + fog.params.y, fog.params.z), fog.params.w)) / 255.0;
+#ifdef RERAC_GLES
+    // Cancel perspective interpolation for the GS screen-space attributes.
+    out.color *= out.position.w;
+    out.fog *= out.position.w;
+#endif
     return out;
 }
 
@@ -148,7 +179,13 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 }
 
 @fragment
-fn fragment(in: BillboardVertexOutput) -> @location(0) vec4<f32> {
+fn fragment(raw: BillboardVertexOutput) -> @location(0) vec4<f32> {
+    var in = raw;
+#ifdef RERAC_GLES
+    // Fragment position.w is reciprocal clip w, not vertex clip w.
+    in.color *= raw.position.w;
+    in.fog *= raw.position.w;
+#endif
     let duv = vec4<f32>(dpdx(in.uv), dpdy(in.uv));
     let t = sample_world(in.uv, log2(in.depth / params.misc.w) + params.misc.z, params.misc.y, duv);
     let a_s = min(floor(round(t.a * 255.0) * round(in.color.a * 128.0) / 128.0), 255.0);

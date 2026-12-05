@@ -11,7 +11,7 @@
 //! **Device support** ([`SupportedMsaa`]): not every GPU can multisample every format at every count (Apple M-series:
 //! 1, 2, 4 but not 8 for `Rgba8UnormSrgb` / `Depth32Float`; WebGPU guarantees only 1 and 4). At start the counts the
 //! adapter supports for every attachment the world cameras multisample ([`WORLD_FORMATS`]: the main colour texture and
-//! the depth buffer) are intersected, from `RenderAdapter::get_texture_format_features` when the device has
+//! the depth buffer, plus the sampled shadow count) are intersected, from `RenderAdapter::get_texture_format_features` when the device has
 //! `TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES` (Bevy requests it by default), else the formats' WebGPU guarantee. A
 //! requested count outside that set — from `RC_MSAA`, the settings file, `RC_MSAA_SWITCH` or the menu — becomes the
 //! highest supported count below it ([`SupportedMsaa::clamp`], one warning line); a stored value never crashes the
@@ -72,10 +72,13 @@ pub fn msaa_from_samples(n: u32) -> Msaa {
     }
 }
 
-/// The attachments the world cameras multisample: the main colour texture (an LDR camera on the window: the
-/// swapchain format normalised to `Rgba8UnormSrgb`, Bevy's `main_texture_sampled`) and the 3D depth buffer
-/// (`Depth32Float`, `view_depth_texture`, shared by the sky and main cameras). No prepass / HDR / OIT targets.
-pub const WORLD_FORMATS: [TextureFormat; 2] = [TextureFormat::Rgba8UnormSrgb, CORE_3D_DEPTH_FORMAT];
+/// The multisampled world attachments: Bevy's LDR main colour, the common
+/// sky and world depth buffer, and the sampled shadow count.
+pub const WORLD_FORMATS: [TextureFormat; 3] = [
+    TextureFormat::Rgba8UnormSrgb,
+    CORE_3D_DEPTH_FORMAT,
+    crate::shadow_render::COUNT_FORMAT,
+];
 
 /// The sample counts the world cameras can use on this device (ascending; always contains 1 = off).
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
@@ -92,6 +95,12 @@ impl SupportedMsaa {
     /// guarantee for the device's features. Without a renderer: [`Default`].
     pub fn detect(adapter: Option<&RenderAdapter>, device: Option<&RenderDevice>) -> (Self, &'static str) {
         let (Some(adapter), Some(device)) = (adapter, device) else { return (Self::default(), "no renderer: WebGPU guarantee") };
+        // The shadow resolve needs fragment sample_index in addition to multisampled attachments.
+        if adapter.get_info().backend == wgpu::Backend::Gl
+            && !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::MULTISAMPLED_SHADING)
+        {
+            return (Self(vec![1]), "GL fragment sample-index shading unavailable");
+        }
         let features = device.features();
         let specific = features.contains(WgpuFeatures::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
         let counts = [1u32, 2, 4, 8]

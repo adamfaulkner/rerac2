@@ -30,9 +30,9 @@ use bevy::mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, Primit
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
+    Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
 };
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use rc_formats::tfrag::{tfrag_triangles, TfragAdGifs, TfragMorphTier};
 use std::collections::{BTreeMap, HashMap};
@@ -52,32 +52,37 @@ const SHADER_PATH: &str = "shaders/tfrag.wgsl";
 pub const ATTRIBUTE_TFRAG_REF: MeshVertexAttribute = MeshVertexAttribute::new("TfragRef", 0x5446_5246, VertexFormat::Uint32x2);
 
 /// Tfrag material: texture × vertex colour, GS MODULATE semantics, no lighting; LOD/morph data in storage buffers.
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-#[bind_group_data(GsPass)]
+#[derive(Asset, TypePath, Debug, Clone)]
 pub struct TfragMaterial {
     /// The texture with its full mip chain (`TextureEntry::ty` levels).
-    #[texture(0)]
-    #[sampler(1)]
     pub texture: Handle<Image>,
     /// Level fog as the VU/GS apply it (crate::game_camera::TfragFog).
-    #[storage(2, read_only)]
     /// The shared fog buffer (crate::game_camera::fog_buffer).
-    pub fog: Handle<bevy::render::storage::ShaderBuffer>,
+    pub fog: Handle<crate::vertex_data::ShaderBuffer>,
     /// VU qw666..669, the w slope, and this batch's TEX1 K / MXL.
-    #[uniform(3)]
     pub lod: TfragLodUniform,
     /// Static per-position data (see the module doc).
-    #[storage(4, read_only, visibility(vertex))]
     pub slots: Handle<ShaderBuffer>,
     /// Static per-vertex-info data.
-    #[storage(5, read_only, visibility(vertex))]
     pub vinfos: Handle<ShaderBuffer>,
     /// Per-frame draw mode per tfrag (`TfragLodState::modes`).
-    #[storage(6, read_only, visibility(vertex))]
     pub modes: Handle<ShaderBuffer>,
     /// This draw's GS state (`TfragMaterial::alpha_mode`).
     pub pass: GsPass,
 }
+
+crate::vertex_data::vertex_data_material!(TfragMaterial, TfragMaterialBase, GsPass, |m: &TfragMaterial| GsPass::from(m),
+    {
+        #[texture(0)] #[sampler(1)] texture: Handle<Image>,
+        #[uniform(3)] lod: TfragLodUniform,
+    },
+    {
+        2 => fog: (bevy::render::render_resource::ShaderStages::VERTEX_FRAGMENT, true),
+        4 => slots: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        5 => vinfos: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        6 => modes: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+    }
+);
 
 impl From<&TfragMaterial> for GsPass {
     fn from(m: &TfragMaterial) -> Self { m.pass }
@@ -116,6 +121,7 @@ impl Material for TfragMaterial {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize_world(descriptor);
         // Own position (bounds only) and the (vertex-info, tfrag | list) reference; everything else is in storage.

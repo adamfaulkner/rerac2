@@ -20,7 +20,7 @@ use anyhow::{Context, Result};
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::ShaderType;
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use bevy::window::{PresentMode, PrimaryWindow};
 use rc_formats::level::LevelCore;
 use rc_formats::texture::{self, Texture};

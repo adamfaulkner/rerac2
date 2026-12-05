@@ -26,7 +26,7 @@
 use crate::game_camera::{self, LevelFog, NEAR, UNITS};
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use rc_formats::occlusion::OcclBits;
 use rc_formats::tfrag_light::ps2;
 
