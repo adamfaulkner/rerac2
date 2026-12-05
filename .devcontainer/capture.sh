@@ -18,6 +18,13 @@ case "$1" in
     *) echo "Unknown backend $1" >&2; exit 2 ;;
 esac
 
+binary=$(realpath -e -- "${RERAC2_BIN:-target/debug/rerac2}")
+binary_dir=$(dirname -- "$binary")
+if [[ -f "$binary_dir/libbevy_dylib.so" || -d "$binary_dir/deps" ]]; then
+    # Cargo normally provides the development library paths to `cargo dev`.
+    export LD_LIBRARY_PATH="$binary_dir:$binary_dir/deps:$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
 mkdir -p -- "$(dirname -- "$2")"
 mkdir -- "$2"
 out=$(realpath -- "$2")
@@ -33,7 +40,7 @@ else
 fi
 
 if ! .devcontainer/with-validation-display.sh timeout --kill-after=10s \
-        "${RERAC2_CAPTURE_TIMEOUT:-180s}" "${RERAC2_BIN:-target/debug/rerac2}" >"$out/game.log" 2>&1; then
+        "${RERAC2_CAPTURE_TIMEOUT:-180s}" "$binary" >"$out/game.log" 2>&1; then
     tail -n 50 "$out/game.log" >&2
     echo "Game capture failed. See $out/game.log and $out/weston.log" >&2
     exit 1
@@ -56,6 +63,18 @@ if not adapter or adapter[1] != expected_backend:
     raise SystemExit(f"Expected a {expected_backend} adapter. See {out / 'game.log'}")
 if backend == "gles31" and not re.search(r'driver_info: "OpenGL ES 3\.1\b', adapter[0]):
     raise SystemExit(f"Expected OpenGL ES 3.1. Saw {adapter[0]}")
+if backend == "gles31":
+    # The Mesa desktop cap intentionally rejects wgpu's desktop context probes.
+    # Skip only that diagnostic before the confirmed ES adapter. Keep the full log.
+    before, rejected = re.subn(
+        r"^.*\bERROR +wgpu_hal::gles::egl: EGL 'eglCreateContext' code 0x3009: dri2_create_context[ \t]*$",
+        "",
+        log[:adapter.start()],
+        flags=re.MULTILINE,
+    )
+    log = before + log[adapter.start():]
+    if rejected:
+        print(f"Mesa rejected {rejected} desktop context probes before selecting OpenGL ES.")
 if re.search(r"\bERROR\b|\bpanicked at\b|Validation Error|GL_INVALID_|Device (?:Lost|is lost)", log):
     raise SystemExit(f"Game reported errors. See {out / 'game.log'}")
 with Image.open(out / "frame.png") as capture:

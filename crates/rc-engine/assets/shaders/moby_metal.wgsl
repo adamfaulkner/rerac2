@@ -19,6 +19,7 @@
 // map, TCC 1, TFX MODULATE; TEX1 MXL 0 / MMAG linear; CLAMP_1 = 5 (clamp); ALPHA_1 0x8000000044; TEST_1
 // 0x5360b (the moby's, restored after a fade). The GS_ATEST_* defs select the half of the alpha-test split.
 
+#import rerac::vertex_data::{data_mat4f, data_vec2f, data_vec4f, data_vec4u}
 #import bevy_pbr::{
     mesh_functions,
     view_transformations::{position_world_to_clip, position_world_to_view},
@@ -50,11 +51,69 @@ struct MobyLod {
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var tex_sampler: sampler;
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> fog: MobyFog;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var<storage, read> fog: MobyFog;
+#endif
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(3) var insts: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var<storage, read> insts: array<MobyInst>;
+#endif
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(4) var palette: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var<storage, read> palette: array<mat4x4<f32>>;
+#endif
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(5) var normal_table: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(5) var<storage, read> normal_table: array<vec2<f32>>;
+#endif
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(6) var lods: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(6) var<storage, read> lods: array<MobyLod>;
+#endif
+
+fn instance_at(i: u32) -> MobyInst {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    let o = i * 52u;
+    return MobyInst(data_mat4f(insts, o),
+        array(data_vec4f(insts, o + 16u), data_vec4f(insts, o + 20u), data_vec4f(insts, o + 24u)),
+        array(data_vec4f(insts, o + 28u), data_vec4f(insts, o + 32u), data_vec4f(insts, o + 36u)),
+        data_vec4f(insts, o + 40u), data_vec4f(insts, o + 44u), data_vec4u(insts, o + 48u));
+#else
+    return insts[i];
+#endif
+}
+
+fn lod_at(i: u32) -> MobyLod {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    let o = i * 16u;
+    return MobyLod(data_vec4u(lods, o),
+        array(data_vec4f(lods, o + 4u), data_vec4f(lods, o + 8u), data_vec4f(lods, o + 12u)));
+#else
+    return lods[i];
+#endif
+}
+
+fn joint_at(i: u32) -> mat4x4<f32> {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_mat4f(palette, i * 16u);
+#else
+    return palette[i];
+#endif
+}
+
+fn normal_at(i: u32) -> vec2<f32> {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_vec2f(normal_table, i * 2u);
+#else
+    return normal_table[i];
+#endif
+}
 
 // 1000·n / 1024 / 2^24 with n = 32 (NEAR, integer units).
 const METAL_Z_BIAS: f32 = 1000.0 * 32.0 / 1024.0 / 16777216.0;
@@ -69,8 +128,16 @@ struct MetalVertex {
 struct MetalVertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) st: vec2<f32>,
+#ifdef RERAC_GLES
+    @location(1) color: vec4<f32>,
+#else
     @location(1) @interpolate(linear) color: vec4<f32>,
+#endif
+#ifdef RERAC_GLES
+    @location(2) fog: f32,
+#else
     @location(2) @interpolate(linear) fog: f32,
+#endif
 }
 
 fn s16(x: i32) -> i32 { return (x << 16u) >> 16u; }
@@ -79,46 +146,51 @@ fn s16(x: i32) -> i32 { return (x << 16u) >> 16u; }
 fn vertex(v: MetalVertex) -> MetalVertexOutput {
     var out: MetalVertexOutput;
     let tag = mesh_functions::get_tag(v.instance_index);
-    let inst = &insts[tag];
-    let lod = &lods[tag];
-    let base = (*inst).misc.x;
+    let inst = instance_at(tag);
+    let lod = lod_at(tag);
+    let base = inst.misc.x;
 
     let count = (v.skin.x >> 16u) & 0xffu;
     let j = vec3<u32>(v.skin.y & 0xffu, (v.skin.y >> 8u) & 0xffu, (v.skin.y >> 16u) & 0xffu);
-    var m = palette[base + j.x];
+    var m = joint_at(base + j.x);
     if (count >= 2u) {
         let w = vec3<f32>(f32(v.skin.z & 0x3ffu), f32((v.skin.z >> 10u) & 0x3ffu), f32((v.skin.z >> 20u) & 0x3ffu)) / 256.0;
-        m = palette[base + j.x] * w.x + palette[base + j.y] * w.y;
+        m = joint_at(base + j.x) * w.x + joint_at(base + j.y) * w.y;
         if (count >= 3u) {
-            m = m + palette[base + j.z] * w.z;
+            m = m + joint_at(base + j.z) * w.z;
         }
     }
 
     let sp = clamp(trunc((m * vec4<f32>(v.position, 1.0)).xyz), vec3<f32>(-2147483520.0), vec3<f32>(2147483520.0));
     let pi = vec3<i32>(s16(i32(sp.x)), s16(i32(sp.y)), s16(i32(sp.z)));
-    let world = ((*inst).model * vec4<f32>(vec3<f32>(pi), 1.0)).xyz;
+    let world = (inst.model * vec4<f32>(vec3<f32>(pi), 1.0)).xyz;
     out.position = position_world_to_clip(world);
     out.position.z = out.position.z + METAL_Z_BIAS;
 
-    let ta = normal_table[v.skin.x & 0xffu];
-    let te = normal_table[(v.skin.x >> 8u) & 0xffu];
+    let ta = normal_at(v.skin.x & 0xffu);
+    let te = normal_at((v.skin.x >> 8u) & 0xffu);
     let n = vec3<f32>(ta.x * te.x, ta.y * te.x, te.y);
     let np = (m[0] * n.x + m[1] * n.y + m[2] * n.z).xyz;
-    let d = max((*inst).light_rows[0] * np.x + (*inst).light_rows[1] * np.y + (*inst).light_rows[2] * np.z, vec4<f32>(0.0));
+    let d = max(inst.light_rows[0] * np.x + inst.light_rows[1] * np.y + inst.light_rows[2] * np.z, vec4<f32>(0.0));
     // ACC = 65536 + 0x70/128, then += C'_k·d_k one term at a time: each add truncates to the 1/128 grid.
-    let c0 = floor((*inst).light_colors[0].xyz * d.x * 32.0);
-    let c1 = floor((*inst).light_colors[1].xyz * d.y * 32.0);
-    let c2 = floor((*inst).light_colors[2].xyz * d.z * 32.0);
+    let c0 = floor(inst.light_colors[0].xyz * d.x * 32.0);
+    let c1 = floor(inst.light_colors[1].xyz * d.y * 32.0);
+    let c2 = floor(inst.light_colors[2].xyz * d.z * 32.0);
     let rgb = (vec3<i32>(112) + vec3<i32>(c0) + vec3<i32>(c1) + vec3<i32>(c2)) & vec3<i32>(0xff);
-    out.color = vec4<f32>(vec3<f32>(rgb), f32((*lod).misc.z)) / 128.0;
+    out.color = vec4<f32>(vec3<f32>(rgb), f32(lod.misc.z)) / 128.0;
 
-    let e = (*lod).e[0].xy * np.x + (*lod).e[1].xy * np.y + (*lod).e[2].xy * np.z;
+    let e = lod.e[0].xy * np.x + lod.e[1].xy * np.y + lod.e[2].xy * np.z;
     let q = vec2<i32>(trunc((e + vec2<f32>(1.0)) * 4096.0)) >> vec2<u32>(1u);
     out.st = vec2<f32>(q) / 4096.0;
 
     let depth = -position_world_to_view(world).z * 1024.0;
     let fg = max(min(depth * fog.params.x + fog.params.y, fog.params.w), fog.params.z);
     out.fog = trunc(fg) / 255.0;
+#ifdef RERAC_GLES
+    // Cancel perspective interpolation for the GS screen-space attributes.
+    out.color *= out.position.w;
+    out.fog *= out.position.w;
+#endif
     return out;
 }
 
@@ -129,7 +201,13 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 }
 
 @fragment
-fn fragment(in: MetalVertexOutput) -> @location(0) vec4<f32> {
+fn fragment(raw: MetalVertexOutput) -> @location(0) vec4<f32> {
+    var in = raw;
+#ifdef RERAC_GLES
+    // Fragment position.w is reciprocal clip w, not vertex clip w.
+    in.color *= raw.position.w;
+    in.fog *= raw.position.w;
+#endif
     let t = textureSample(tex, tex_sampler, in.st);
     var rgb = min(t.rgb * in.color.rgb, vec3<f32>(1.0));
     if (fog.color.w > 0.5) {

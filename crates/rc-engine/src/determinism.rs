@@ -55,7 +55,7 @@ use bevy::core_pipeline::core_3d::Transparent3d;
 use bevy::math::FloatOrd;
 use bevy::prelude::*;
 use bevy::render::render_phase::{sort_phase_system, ViewSortedRenderPhases};
-use bevy::render::render_resource::PipelineCache;
+use bevy::render::render_resource::{PipelineCache, PipelineDescriptor};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::OnMonitor;
 use bevy::render::view::NoIndirectDrawing;
@@ -266,7 +266,21 @@ fn stable_transparent_order(mut phases: ResMut<ViewSortedRenderPhases<Transparen
 
 fn record_pipelines(cache: Res<PipelineCache>, status: Res<PipelineStatus>) {
     status.0[0].store(cache.pipelines().count() as u64, Ordering::Release);
-    status.0[1].store(cache.waiting_pipelines().count() as u64, Ordering::Release);
+    if !crate::render_compat::uses_data_textures() {
+        status.0[1].store(cache.waiting_pipelines().count() as u64, Ordering::Release);
+        return;
+    }
+    let waiting = cache.pipelines().filter(|pipeline| {
+        // Bevy 0.19 also queues a null sparse-update placeholder when the
+        // storage-limit check disables that pipeline. No job can use it.
+        !matches!(pipeline.state, bevy::render::render_resource::CachedPipelineState::Ok(_))
+            && !matches!(&pipeline.descriptor,
+                PipelineDescriptor::ComputePipelineDescriptor(d)
+                    if d.label.as_deref() == Some("sparse buffer update pipeline")
+                        && d.shader == Handle::<bevy::shader::Shader>::default()
+                        && d.layout.is_empty())
+    }).count();
+    status.0[1].store(waiting as u64, Ordering::Release);
 }
 
 /// See the module docs ("Monitor blips"): a window must not be despawned with a monitor entity.

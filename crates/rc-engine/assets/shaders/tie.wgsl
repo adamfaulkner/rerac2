@@ -1,20 +1,21 @@
 // Tie pass: instanced class meshes, colour = the instance's lit colour slots, GS TFX = MODULATE,
 // GS fog (one F per instance), GS mip rule. Rust side: tie_render.rs; lighting: rc_formats::tie_light.
 //
-// Instance data (`insts[mesh tag]`): the class -> Bevy-world matrix (the game's column-major instance
+// Instance data (`instance_at(mesh tag)`): the class -> Bevy-world matrix (the game's column-major instance
 // matrix with game_to_bevy applied after it; it may scale, shear and mirror, so the entity transform is
 // not used for positions), the bounding-sphere centre (Bevy world) with the draw distance in w, the radius, and the
 // instance's first colour in `colors` (packed RGBA8, 0x80 = 1.0: its class's lit slots, then the self-lit colour).
 //
-// Per-frame TieProc decision (`lods[2 * mesh tag]`, tie_lod.rs): x = LOD (3 = culled) | F << 8, y = k,
+// Per-frame TieProc decision (`lod_word(2 * mesh tag)`, tie_lod.rs): x = LOD (3 = culled) | F << 8, y = k,
 // z = VU qw4.w = 256k, w = qw4.z = 256 - 256k (f32 bits). The next word is the wind shear
-// (`lods[2 * mesh tag + 1].xy` = sx, sy, f32 bits; 0 without sway): TieProc shears the instance columns
+// (`lod_word(2 * mesh tag + 1).xy` = sx, sy, f32 bits; 0 without sway): TieProc shears the instance columns
 // `x += sx·z, y += sy·z` (world Z up, about the origin), applied here to the morphed position. Vertices of the
 // other LODs are dropped; VU1 program 13507 writes the same F for every vertex of an instance (qw 5.w).
 // Fat vertices: position + k * delta. Colour: the average of the vertex's four colour slots, per byte
 // (`(a + b + c + d) >> 2`, Going Commando's light pass `0x36f0a8` writing the colour cache), or 0 (black flag).
 // Texture: same GS rules as tfrag.wgsl (MODULATE, raw display-encoded bytes, As = At * Af >> 7, mip level
 // round(log2(z / 32) + K) clamped to 0..MXL).
+#import rerac::vertex_data::{data_mat4f, data_u32, data_vec4f, data_vec4u}
 #import bevy_pbr::{
     mesh_functions,
     view_transformations::{position_world_to_clip, position_world_to_view},
@@ -44,12 +45,53 @@ struct TieInst {
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var tex_sampler: sampler;
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> fog: TieFog;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var<storage, read> fog: TieFog;
+#endif
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var<uniform> params: TieParams;
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(4) var insts: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var<storage, read> insts: array<TieInst>;
+#endif
 
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(5) var lods: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(5) var<storage, read> lods: array<vec4<u32>>;
+#endif
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(6) var colors: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(6) var<storage, read> colors: array<u32>;
+#endif
+
+fn instance_at(i: u32) -> TieInst {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    let o = i * 24u;
+    return TieInst(data_mat4f(insts, o), data_vec4f(insts, o + 16u), data_vec4f(insts, o + 20u));
+#else
+    return insts[i];
+#endif
+}
+
+fn lod_word(i: u32) -> vec4<u32> {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_vec4u(lods, i * 4u);
+#else
+    return lods[i];
+#endif
+}
+
+fn color_at(i: u32) -> u32 {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_u32(colors, i);
+#else
+    return colors[i];
+#endif
+}
 
 // The texture option (crate::graphics, `fog.tex_mode.x`): 0 Original = the GS level round(L) clamped to 0..MXL (one
 // level, bilinear inside it); 1 Smooth = L unrounded, the two nearest levels blended by the sampler (no switch line);
@@ -78,7 +120,11 @@ struct TieVertex {
 struct TieVertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
+#ifdef RERAC_GLES
+    @location(1) color: vec4<f32>,
+#else
     @location(1) @interpolate(linear) color: vec4<f32>,
+#endif
     @location(2) @interpolate(flat) fog: f32,
     // Camera depth in raw units, perspective-correct (= n / Q per pixel).
     @location(3) depth: f32,
@@ -91,8 +137,8 @@ struct TieVertexOutput {
 fn vertex(v: TieVertex) -> TieVertexOutput {
     var out: TieVertexOutput;
     let tag = mesh_functions::get_tag(v.instance_index);
-    let inst = &insts[tag];
-    let lod = lods[2u * tag];
+    let inst = instance_at(tag);
+    let lod = lod_word(2u * tag);
     let vlod = (v.morph >> 13u) & 3u;
     if ((lod.x & 3u) != vlod) {
         // Culled this frame (3), or a vertex of another LOD: the triangle is clipped away.
@@ -101,23 +147,23 @@ fn vertex(v: TieVertex) -> TieVertexOutput {
     }
     let k = bitcast<f32>(lod.y);
     let pos = v.position + k * v.delta;
-    let sw = bitcast<vec2<f32>>(lods[2u * tag + 1u].xy);
+    let sw = bitcast<vec2<f32>>(lod_word(2u * tag + 1u).xy);
     var world: vec3<f32>;
     if (sw.x != 0.0 || sw.y != 0.0) {
         // ShrubProc's shear (shrub.wgsl): about the origin, x += sx·y, z -= sy·y in Bevy axes.
-        var off = ((*inst).model * vec4<f32>(pos, 0.0)).xyz;
+        var off = (inst.model * vec4<f32>(pos, 0.0)).xyz;
         off = vec3<f32>(off.x + sw.x * off.y, off.y, off.z - sw.y * off.y);
-        world = off + (*inst).model[3].xyz;
+        world = off + inst.model[3].xyz;
     } else {
-        world = ((*inst).model * vec4<f32>(pos, 1.0)).xyz;
+        world = (inst.model * vec4<f32>(pos, 1.0)).xyz;
     }
     out.position = position_world_to_clip(world);
     out.uv = v.uv + params.st.xy;
     var rgba = 0u;
     if (((v.morph >> 10u) & 1u) == 0u) {
-        let first = bitcast<u32>((*inst).misc.y);
-        let c = array<u32, 4>(colors[first + (v.info & 0x3ffu)], colors[first + ((v.info >> 10u) & 0x3ffu)],
-            colors[first + (v.morph & 0x3ffu)], colors[first + ((v.morph >> 16u) & 0x3ffu)]);
+        let first = bitcast<u32>(inst.misc.y);
+        let c = array<u32, 4>(color_at(first + (v.info & 0x3ffu)), color_at(first + ((v.info >> 10u) & 0x3ffu)),
+            color_at(first + (v.morph & 0x3ffu)), color_at(first + ((v.morph >> 16u) & 0x3ffu)));
         for (var i = 0u; i < 32u; i += 8u) {
             let sum = ((c[0] >> i) & 0xffu) + ((c[1] >> i) & 0xffu) + ((c[2] >> i) & 0xffu) + ((c[3] >> i) & 0xffu);
             rgba |= (sum >> 2u) << i;
@@ -128,6 +174,10 @@ fn vertex(v: TieVertex) -> TieVertexOutput {
     out.fog = f32(lod.x >> 8u) / 255.0;
     out.k = f32(bitcast<i32>(v.info) >> 20u) / 16.0;
     out.tint = select(0u, vlod, params.misc.z > 0.5);
+#ifdef RERAC_GLES
+    // Cancel perspective interpolation for the GS screen-space attributes.
+    out.color *= out.position.w;
+#endif
     return out;
 }
 
@@ -138,7 +188,12 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 }
 
 @fragment
-fn fragment(in: TieVertexOutput) -> @location(0) vec4<f32> {
+fn fragment(raw: TieVertexOutput) -> @location(0) vec4<f32> {
+    var in = raw;
+#ifdef RERAC_GLES
+    // Fragment position.w is reciprocal clip w, not vertex clip w.
+    in.color *= raw.position.w;
+#endif
     let duv = vec4<f32>(dpdx(in.uv), dpdy(in.uv));
     let t = sample_world(in.uv, log2(in.depth / params.misc.x) + in.k, params.misc.y, duv);
     var rgb = min(t.rgb * in.color.rgb, vec3<f32>(1.0));

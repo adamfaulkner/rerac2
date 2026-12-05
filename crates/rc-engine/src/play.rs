@@ -2848,7 +2848,7 @@ fn draw_created(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<crate::moby_render::MobyMaterial>>,
-    mut buffers: ResMut<Assets<bevy::render::storage::ShaderBuffer>>,
+    mut buffers: ResMut<Assets<crate::vertex_data::ShaderBuffer>>,
     mut transforms: Query<&mut Transform, Without<crate::fly_cam::FlyCam>>,
     cams: Query<(&Transform, &Projection), With<crate::fly_cam::FlyCam>>,
 ) {
@@ -2874,7 +2874,7 @@ fn move_instances(
     play: Option<ResMut<Play>>,
     ties: Option<ResMut<crate::tie_lod::TieLodState>>,
     shrubs: Option<ResMut<crate::shrub_render::ShrubSway>>,
-    mut buffers: ResMut<Assets<bevy::render::storage::ShaderBuffer>>,
+    mut buffers: ResMut<Assets<crate::vertex_data::ShaderBuffer>>,
     mut hidden: Local<std::collections::HashSet<usize>>,
 ) {
     let Some(mut p) = play else { return };
@@ -2921,7 +2921,7 @@ fn ship_screen(
     mut screens: ResMut<crate::world_screen::WorldScreens>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<crate::world_screen::WorldScreenMaterial>>,
     mut id: Local<Option<crate::world_screen::WorldScreenId>>,
     mut layered: Local<Vec<Entity>>,
     generation: Res<crate::level_switch::LevelGeneration>,

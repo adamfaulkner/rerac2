@@ -24,7 +24,7 @@ impl Plugin for DrawStatsPlugin {
                 count::<crate::fx_draw::FxPrimMaterial>,
                 count::<crate::particle_render::ParticleMaterial>,
                 count::<crate::sky_render::SkyMaterial>,
-                count::<StandardMaterial>,
+                count::<crate::world_screen::WorldScreenMaterial>,
                 cameras,
             )
                 .chain(),
@@ -33,7 +33,7 @@ impl Plugin for DrawStatsPlugin {
             Last,
             (
                 changes::<Image>,
-                changes::<bevy::render::storage::ShaderBuffer>,
+                changes::<crate::vertex_data::ShaderBuffer>,
                 changes::<Mesh>,
                 changes::<crate::tfrag_render::TfragMaterial>,
                 changes::<crate::tie_render::TieMaterial>,
@@ -77,9 +77,9 @@ fn changes<A: Asset>(mut ev: MessageReader<AssetEvent<A>>, mut acc: Local<(u64, 
 
 /// The shader buffers modified in the last 300 frames: changes, byte size and label, most changed first.
 fn buffer_detail(
-    mut ev: MessageReader<AssetEvent<bevy::render::storage::ShaderBuffer>>,
-    assets: Res<Assets<bevy::render::storage::ShaderBuffer>>,
-    mut acc: Local<(u64, std::collections::HashMap<AssetId<bevy::render::storage::ShaderBuffer>, u64>)>,
+    mut ev: MessageReader<AssetEvent<crate::vertex_data::ShaderBuffer>>,
+    assets: Res<Assets<crate::vertex_data::ShaderBuffer>>,
+    mut acc: Local<(u64, std::collections::HashMap<AssetId<crate::vertex_data::ShaderBuffer>, u64>)>,
 ) {
     acc.0 += 1;
     for e in ev.read() {

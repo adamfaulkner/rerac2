@@ -52,9 +52,9 @@ use bevy::mesh::{Indices, MeshTag, MeshVertexAttribute, MeshVertexBufferLayoutRe
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
+    Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
 };
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use rc_formats::level::LevelCore;
 use rc_formats::texture::{self, LevelTexture, Texture, TextureTable};
@@ -181,29 +181,34 @@ fn tie_tex_matrices(play: Option<Res<crate::play::Play>>, parts: Query<(&TieTexM
 }
 
 /// Tie material: texture × slot colour (GS MODULATE), per-instance fog, per-instance data in storage.
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-#[bind_group_data(GsPass)]
+#[derive(Asset, TypePath, Debug, Clone)]
 pub struct TieMaterial {
-    #[texture(0)]
-    #[sampler(1)]
     pub texture: Handle<Image>,
-    #[storage(2, read_only)]
     /// The shared fog buffer (crate::game_camera::fog_buffer).
-    pub fog: Handle<bevy::render::storage::ShaderBuffer>,
-    #[uniform(3)]
+    pub fog: Handle<crate::vertex_data::ShaderBuffer>,
     pub params: TieParams,
     /// One `TieInst` per gameplay instance (see tie.wgsl), indexed by `MeshTag`.
-    #[storage(4, read_only, visibility(vertex))]
     pub instances: Handle<ShaderBuffer>,
     /// One `vec4<u32>` per instance, rewritten every frame (`tie_lod::TieLodState`).
-    #[storage(5, read_only, visibility(vertex))]
     pub lods: Handle<ShaderBuffer>,
     /// The instances' colours, packed RGBA8 (`TieInst::misc.y` is an instance's first).
-    #[storage(6, read_only, visibility(vertex))]
     pub colors: Handle<ShaderBuffer>,
     /// This draw's GS state (crate::gs_state).
     pub pass: GsPass,
 }
+
+crate::vertex_data::vertex_data_material!(TieMaterial, TieMaterialBase, GsPass, |m: &TieMaterial| GsPass::from(m),
+    {
+        #[texture(0)] #[sampler(1)] texture: Handle<Image>,
+        #[uniform(3)] params: TieParams,
+    },
+    {
+        2 => fog: (bevy::render::render_resource::ShaderStages::VERTEX_FRAGMENT, true),
+        4 => instances: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        5 => lods: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+        6 => colors: (bevy::render::render_resource::ShaderStages::VERTEX, false),
+    }
+);
 
 impl From<&TieMaterial> for GsPass {
     fn from(m: &TieMaterial) -> Self { m.pass }
@@ -220,6 +225,7 @@ impl Material for TieMaterial {
         layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize_world(descriptor);
         descriptor.vertex.buffers = vec![layout.0.get_layout(&[

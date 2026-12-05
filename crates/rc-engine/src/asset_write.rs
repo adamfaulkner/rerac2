@@ -5,7 +5,7 @@
 //! first and copies in place.
 
 use bevy::prelude::*;
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 
 /// Sets `h`'s contents to `bytes` unless they already are (no change, no upload); true when it wrote.
 pub fn set_buffer(buffers: &mut Assets<ShaderBuffer>, h: &Handle<ShaderBuffer>, bytes: &[u8]) -> bool {

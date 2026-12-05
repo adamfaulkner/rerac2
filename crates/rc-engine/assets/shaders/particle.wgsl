@@ -13,6 +13,7 @@
 // the rest), then the record's ALPHA_1 on the frame's display bytes like the GS: 0x44 `gs_mix`, 0x48 `gs_add`
 // (crate::display_blend, `display_blend.wgsl`; blend One, OneMinusSrcAlpha).
 
+#import rerac::vertex_data::{data_u32, data_vec4f, data_vec4u}
 #import bevy_pbr::view_transformations::position_world_to_clip
 #import bevy_pbr::mesh_view_bindings::view
 #import rerac::display_blend::{gs_add, gs_mix}
@@ -44,7 +45,27 @@ struct Sprites {
     items: array<Sprite>,
 }
 
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(3) var sprites: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var<storage, read> sprites: Sprites;
+#endif
+
+fn sprite_count() -> u32 {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_u32(sprites, 0u);
+#else
+    return sprites.count.x;
+#endif
+}
+
+fn sprite_at(i: u32) -> Sprite {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return Sprite(data_vec4f(sprites, 4u + 12u * i), data_vec4f(sprites, 8u + 12u * i), data_vec4u(sprites, 12u + 12u * i));
+#else
+    return sprites.items[i];
+#endif
+}
 
 struct ParticleVertex {
     @location(0) sprite_corner: u32,
@@ -55,7 +76,11 @@ struct ParticleVertexOutput {
     @location(0) uv: vec2<f32>,
     // Vertex RGBA bytes (0..255, 0x80 = 1.0): one value on a sprite (PRIM 0x54, flat), Gouraud on the lines and
     // ribbons (screen-linear like the GS).
+#ifdef RERAC_GLES
+    @location(1) color: vec4<f32>,
+#else
     @location(1) @interpolate(linear) color: vec4<f32>,
+#endif
     @location(2) @interpolate(flat) tag: u32,
 }
 
@@ -64,12 +89,12 @@ fn vertex(v: ParticleVertex) -> ParticleVertexOutput {
     var out: ParticleVertexOutput;
     let i = v.sprite_corner >> 2u;
     let k = v.sprite_corner & 3u;
-    if (i >= sprites.count.x) {
+    if (i >= sprite_count()) {
         // Unused quad: all four corners on one point outside the clip volume (no fragments).
         out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return out;
     }
-    let s = sprites.items[i];
+    let s = sprite_at(i);
     let kind = (s.c.y >> 18u) & 3u;
     var st = vec2<f32>(f32(k & 1u), f32(k >> 1u));
     var c = s.c.x;
@@ -117,11 +142,20 @@ fn vertex(v: ParticleVertex) -> ParticleVertexOutput {
     out.uv = st;
     out.color = vec4<f32>(f32(c & 0xffu), f32((c >> 8u) & 0xffu), f32((c >> 16u) & 0xffu), f32(c >> 24u));
     out.tag = s.c.y;
+#ifdef RERAC_GLES
+    // Cancel perspective interpolation for the GS screen-space attributes.
+    out.color *= out.position.w;
+#endif
     return out;
 }
 
 @fragment
-fn fragment(in: ParticleVertexOutput) -> @location(0) vec4<f32> {
+fn fragment(raw: ParticleVertexOutput) -> @location(0) vec4<f32> {
+    var in = raw;
+#ifdef RERAC_GLES
+    // Fragment position.w is reciprocal clip w, not vertex clip w.
+    in.color *= raw.position.w;
+#endif
     let layer = i32(in.tag & 0xffffu);
     let additive = ((in.tag >> 16u) & 1u) != 0u;
     var t = textureSample(tex, tex_sampler, in.uv, layer);

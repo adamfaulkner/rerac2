@@ -2,6 +2,7 @@
 resolver = "2"
 # Product crates (ship) under crates/; dev-only tools under tools/ (never shipped; product never depends on them).
 members = ["crates/rc-formats", "crates/rc-engine", "crates/rc-game", "crates/rc-extract", "crates/rc-video", "tools/trace", "tools/repo-checks", "tools/xtask"]
+exclude = ["vendor/naga", "vendor/wgpu-hal"]
 
 [workspace.package]
 # The one ReRAC2 version (every crate: `version.workspace = true`). Release tags are `v<version>[-pre]`
@@ -25,3 +26,8 @@ split-debuginfo = "packed"
 opt-level = 3
 # No debug info for external crates (Bevy, wgpu, ...): macOS unpacked debug objects grew target/ to 132 GB.
 debug = false
+
+[patch.crates-io]
+# Keep sample-index code generation and multisampled texture binding correct on GLES.
+naga = { path = "vendor/naga" }
+wgpu-hal = { path = "vendor/wgpu-hal" }

@@ -12,11 +12,14 @@ name = "rerac2"
 path = "src/main.rs"
 
 [features]
+default = ["gles"]
+gles = ["wgpu/gles"]
 # `cargo run -p rc-engine --features dev` links Bevy as a dynamic library: seconds, not minutes, per rebuild.
 dev = ["bevy/dynamic_linking"]
 
 [dependencies]
 bevy = "0.19"
+wgpu = { version = "29", default-features = false }
 rc-formats = { path = "../rc-formats" }
 # Going Commando's game logic (crate::front_end).
 rc-game = { path = "../rc-game" }
@@ -27,3 +30,7 @@ anyhow.workspace = true
 # The save clock in the host's local time (crate::saves::clock_now: `localtime_r`; Windows calls kernel32 directly).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[dev-dependencies]
+naga = { version = "29", features = ["wgsl-in", "glsl-out"] }
+naga_oil = "0.22"

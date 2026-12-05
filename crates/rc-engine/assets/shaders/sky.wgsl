@@ -26,9 +26,17 @@
 
 struct SkyVertexOutput {
     @builtin(position) position: vec4<f32>,
+#ifdef RERAC_GLES
+    @location(0) uv: vec2<f32>,
+#else
     @location(0) @interpolate(linear) uv: vec2<f32>,
+#endif
     // Raw GS RGBA bytes (0..255).
+#ifdef RERAC_GLES
+    @location(1) color: vec4<f32>,
+#else
     @location(1) @interpolate(linear) color: vec4<f32>,
+#endif
 }
 
 @vertex
@@ -50,6 +58,11 @@ fn vertex(v: Vertex) -> SkyVertexOutput {
 #else
     out.color = vec4<f32>(128.0);
 #endif
+#ifdef RERAC_GLES
+    // Cancel perspective interpolation for the GS screen-space attributes.
+    out.uv *= out.position.w;
+    out.color *= out.position.w;
+#endif
     return out;
 }
 
@@ -60,7 +73,13 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 }
 
 @fragment
-fn fragment(in: SkyVertexOutput) -> @location(0) vec4<f32> {
+fn fragment(raw: SkyVertexOutput) -> @location(0) vec4<f32> {
+    var in = raw;
+#ifdef RERAC_GLES
+    // Fragment position.w is reciprocal clip w, not vertex clip w.
+    in.uv *= raw.position.w;
+    in.color *= raw.position.w;
+#endif
     // GS integer colour: the interpolated RGBA is truncated to 8 bits per channel.
     let c = floor(in.color);
 #ifdef SKY_TEXTURED

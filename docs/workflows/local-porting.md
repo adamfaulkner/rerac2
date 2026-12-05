@@ -46,3 +46,60 @@ processes. The helper uses `target/debug/rerac2` unless `RERAC2_BIN` is set.
 Use `RC_CAPTURE_WINDOW=1` to check presentation to the actual game window,
 or leave it unset for the game's internal frame. For more capture and scripted
 input options, see [engine switches](dev-switches.md).
+
+## GL renderer
+
+Use `WGPU_BACKEND=gl` for native GL presentation. The renderer passes the
+window system display connection to wgpu and requests an ES 3.1 context when
+EGL selects the ES API. EGL may select desktop OpenGL on a system that offers
+both APIs. The reported adapter version is the authority for each run.
+The `gles31` capture lane forces and verifies ES 3.1 on the local Mesa setup.
+
+The game's linear screen-space color and fog interpolation is reconstructed on
+GL from clip W. The game uses its own light and shadow passes. Its GL view
+bindings supply real view uniforms and small placeholders for unused Bevy PBR
+resources. The [dependency patches](../../vendor/README.md) preserve per-sample
+shadow resolve. On GLES 3.1 this requires `GL_OES_sample_variables`.
+When GL lacks fragment sample-index shading, the game offers the single-sample
+Original and Off anti-aliasing modes.
+
+The H700 Mali-G31 limits recorded by the first ReRAC port include zero
+vertex-stage shader storage buffers. On GL, adapters exposing fewer than eight
+storage buffers per stage use the same game bytes through `RGBA32Uint`
+textures. Bevy uses its uniform mesh data and CPU preparation in that mode.
+Set `RC_GL_VERTEX_DATA_TEXTURES=1` to test that path on a local GPU with
+higher limits. The game logs the requested storage limit and which data path
+it selected. Vulkan uses its ordinary storage-buffer path.
+
+Use the [GLES capability probe](../../tools/render/README.md) for a
+GLSL ES 3.10 resource and readback check independent of the game.
+
+## Matched renderer checks
+
+Use a separate output directory for every run. To exercise the Oozla gameplay
+route, pass these arguments to the same capture helper on each backend.
+
+```sh
+podman exec -e RC_LEVEL=1 -e RC_SCENES=0   -e 'RC_PLAY_SCRIPT=45-100:stick 0 -1,70:press X' -e RC_PLAY_TRACE=1   rerac2-dev .devcontainer/capture.sh gles31 work/render-validation/oozla-es31
+```
+
+For the Aranos ship screen, run level 0 with scenes on and
+`RC_SCREENSHOT_FRAME=300`. For the 4× MSAA Aranos window, use level 0,
+`RC_SCENES=0 RC_MSAA=4 RC_CAPTURE_WINDOW=1` and the default frame 120.
+Confirm that the device selected the requested samples in the game log.
+
+## Local verification
+
+On the Radeon RX 5700 XT with Mesa 25.3.6, native ES 3.1 captured Aranos
+with each shader-data path. With integer textures and zero requested storage
+buffers, it also captured Oozla after the scripted walk and jump, the Aranos
+ship screen, and the 1024×768 Aranos window with 4× MSAA. All 121 Oozla
+gameplay trace entries matched the Vulkan control. Vulkan's final Aranos
+and ship-screen captures matched the pre-port controls pixel for pixel.
+Disabling `GL_OES_sample_variables` on Mesa exercised the single-sample
+fallback for a requested 4× mode.
+
+Those runs used a separately verified scratch extraction of the supplied
+NTSC-U v1.01 ISO. The normal extractor and the shipped game's front-end
+tables target NTSC-U v2.00. The v1.01 direct-level tests retain the
+pre-port build's incorrect menu and HUD text and unavailable save template.

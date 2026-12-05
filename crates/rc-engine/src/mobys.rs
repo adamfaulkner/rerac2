@@ -8,7 +8,7 @@
 use crate::moby_anim::MobyAnim;
 use crate::moby_render::{self, ExtraMobys, LevelMobys, MobyMaterial, MobyOcclusion};
 use bevy::prelude::*;
-use bevy::render::storage::ShaderBuffer;
+use crate::vertex_data::ShaderBuffer;
 use rc_formats::moby_anim::{self, AnimState, MobyAnimClass, MobyFrame};
 use rc_formats::moby_collision::MobyCollision;
 use rc_game::collision::mobys::{pose_joints, CollMoby, MobyGrid, MobyScene, MobySource, PoseCache};

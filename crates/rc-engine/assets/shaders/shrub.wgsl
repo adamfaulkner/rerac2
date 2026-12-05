@@ -13,7 +13,7 @@
 // * no billboard: vertex alpha = min(trunc((D - z) * 4096), 0x8000) >> 8 (fades over the last 8 units);
 // * billboard class: z < F: alpha 0x80; F <= z < F + 8: alpha (0x8000 - trunc((z - F) * 4096)) >> 8
 //   (the mesh half of the cross-fade); beyond (and F = 0): billboard only (shrub_billboard.wgsl).
-// * wind sway (`sway[mesh tag]`, rewritten every frame by shrub_render::update_sway from
+// * wind sway (`sway_at(mesh tag)`, rewritten every frame by shrub_render::update_sway from
 //   rc_formats::shrub::wind_sway): ShrubProc shears the instance columns in game space, x += sx * z and
 //   y += sy * z (Z up, about the origin); in Bevy axes (x, z, -y) that is x += sx * y, z -= sy * y.
 // * texture: MODULATE, GS mip rule level = round(log2(z / 32) + K) clamped to 0..MXL (z = per-pixel camera
@@ -29,6 +29,7 @@
 // The list and the bank ride in the `sway` buffer (after the shears), the class normals in the instance record,
 // so the material layout is the same as without point lights (shrub_render.rs `write_record`).
 
+#import rerac::vertex_data::{data_mat4f, data_u32, data_vec2f, data_vec2u, data_vec4f, data_words}
 #import bevy_pbr::{
     mesh_functions,
     view_transformations::{position_world_to_clip, position_world_to_view},
@@ -60,11 +61,79 @@ struct ShrubInst {
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var tex_sampler: sampler;
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> fog: ShrubFog;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var<storage, read> fog: ShrubFog;
+#endif
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var<uniform> params: ShrubParams;
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(4) var insts: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var<storage, read> insts: array<ShrubInst>;
+#endif
 // n shears, then n (point-light nibble list as u32 bits, 0), then the bank: 8 × (pos.xy, pos.zw, col.xy, col.zw).
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+@group(#{MATERIAL_BIND_GROUP}) @binding(5) var sway: texture_2d<u32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(5) var<storage, read> sway: array<vec2<f32>>;
+#endif
+
+fn sway_at(i: u32) -> vec2<f32> {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_vec2f(sway, i * 2u);
+#else
+    return sway[i];
+#endif
+}
+
+fn sway_count() -> u32 {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_words(sway) / 2u;
+#else
+    return arrayLength(&sway);
+#endif
+}
+
+fn instance_model(i: u32) -> mat4x4<f32> {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_mat4f(insts, i * 96u);
+#else
+    return insts[i].model;
+#endif
+}
+
+fn instance_centre(i: u32) -> vec4<f32> {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_vec4f(insts, i * 96u + 16u);
+#else
+    return insts[i].centre;
+#endif
+}
+
+fn instance_origin(i: u32) -> vec4<f32> {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_vec4f(insts, i * 96u + 20u);
+#else
+    return insts[i].origin;
+#endif
+}
+
+fn instance_color(i: u32, entry: u32) -> u32 {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_u32(insts, i * 96u + 24u + entry);
+#else
+    return insts[i].palette[entry];
+#endif
+}
+
+fn instance_normal(i: u32, entry: u32) -> vec2<u32> {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_vec2u(insts, i * 96u + 48u + entry * 2u);
+#else
+    return insts[i].normals[entry];
+#endif
+}
 
 // The texture option (crate::graphics, `fog.tex_mode.x`): 0 Original = the GS level round(L) clamped to 0..MXL (one
 // level, bilinear inside it); 1 Smooth = L unrounded, the two nearest levels blended by the sampler (no switch line);
@@ -79,14 +148,14 @@ fn sample_world(uv: vec2<f32>, l: f32, mxl: f32, duv: vec4<f32>) -> vec4<f32> {
     return textureSampleLevel(tex, tex_sampler, uv, level);
 }
 
-fn shrub_count() -> u32 { return (arrayLength(&sway) - 32u) / 2u; }
+fn shrub_count() -> u32 { return (sway_count() - 32u) / 2u; }
 
 fn bank() -> array<WorldLight, 8> {
     let b = 2u * shrub_count();
     var ls: array<WorldLight, 8>;
     for (var k = 0u; k < 8u; k += 1u) {
         let o = b + 4u * k;
-        ls[k] = WorldLight(vec4<f32>(sway[o], sway[o + 1u]), vec4<f32>(sway[o + 2u], sway[o + 3u]));
+        ls[k] = WorldLight(vec4<f32>(sway_at(o), sway_at(o + 1u)), vec4<f32>(sway_at(o + 2u), sway_at(o + 3u)));
     }
     return ls;
 }
@@ -107,7 +176,11 @@ struct ShrubVertex {
 struct ShrubVertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
+#ifdef RERAC_GLES
+    @location(1) color: vec4<f32>,
+#else
     @location(1) @interpolate(linear) color: vec4<f32>,
+#endif
     @location(2) @interpolate(flat) fog: f32,
     // Camera depth in integer units, perspective-correct (= n / Q per pixel).
     @location(3) depth: f32,
@@ -123,13 +196,12 @@ fn culled() -> ShrubVertexOutput {
 @vertex
 fn vertex(v: ShrubVertex) -> ShrubVertexOutput {
     let tag = mesh_functions::get_tag(v.instance_index);
-    let inst = &insts[tag];
-    let z = -position_world_to_view((*inst).centre.xyz).z;
-    let d = (*inst).centre.w;
+    let z = -position_world_to_view(instance_centre(tag).xyz).z;
+    let d = instance_centre(tag).w;
     if (d - z < 0.0) { return culled(); }
     // The Detail distance option (crate::graphics, fog.tex_mode.y; 1 = the game's): the mesh keeps to F' = F × scale; when
     // F' comes within 24 units of D the class draws as one without a billboard (the mesh fades over D's last 8 units).
-    var f = (*inst).origin.w;
+    var f = instance_origin(tag).w;
     let detail = fog.tex_mode.y;
     if (f > 0.0 && detail > 1.0) {
         f = f * detail;
@@ -147,26 +219,30 @@ fn vertex(v: ShrubVertex) -> ShrubVertexOutput {
     if ((variant == 1.0 && alpha < 128.0) || (variant == 2.0 && alpha >= 128.0)) { return culled(); }
 
     var out: ShrubVertexOutput;
-    let sw = sway[tag];
-    var off = ((*inst).model * vec4<f32>(v.position, 0.0)).xyz;
+    let sw = sway_at(tag);
+    var off = (instance_model(tag) * vec4<f32>(v.position, 0.0)).xyz;
     off = vec3<f32>(off.x + sw.x * off.y, off.y, off.z - sw.y * off.y);
-    let world = off + (*inst).model[3].xyz;
+    let world = off + instance_model(tag)[3].xyz;
     out.position = position_world_to_clip(world);
     out.uv = v.uv;
     out.depth = -position_world_to_view(world).z * 1024.0;
     out.k = f32(bitcast<i32>(v.info) >> 20u) / 16.0;
     let entry = (v.info & 0xfffu) % 24u;
-    var rgba = (*inst).palette[entry];
-    let list = bitcast<u32>(sway[shrub_count() + tag].x) & 0xffffu;
+    var rgba = instance_color(tag, entry);
+    let list = bitcast<u32>(sway_at(shrub_count() + tag).x) & 0xffffu;
     if (list != NO_LIGHTS) {
-        let il = instance_light(list, bank(), (*inst).centre.xyz);
-        if (il.hit) { rgba = instance_lit_packed(rgba, il, class_normal((*inst).normals[entry]), (*inst).model, 243.0); }
+        let il = instance_light(list, bank(), instance_centre(tag).xyz);
+        if (il.hit) { rgba = instance_lit_packed(rgba, il, class_normal(instance_normal(tag, entry)), instance_model(tag), 243.0); }
     }
     let c = unpack4x8unorm(rgba) * (255.0 / 128.0);
     out.color = vec4<f32>(c.rgb, alpha / 128.0);
-    let origin_depth = -position_world_to_view((*inst).origin.xyz).z;
+    let origin_depth = -position_world_to_view(instance_origin(tag).xyz).z;
     let fv = min(max(origin_depth * 1024.0 * fog.params.x + fog.params.y, fog.params.z), fog.params.w);
     out.fog = trunc(fv) / 255.0;
+#ifdef RERAC_GLES
+    // Cancel perspective interpolation for the GS screen-space attributes.
+    out.color *= out.position.w;
+#endif
     return out;
 }
 
@@ -177,7 +253,12 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 }
 
 @fragment
-fn fragment(in: ShrubVertexOutput) -> @location(0) vec4<f32> {
+fn fragment(raw: ShrubVertexOutput) -> @location(0) vec4<f32> {
+    var in = raw;
+#ifdef RERAC_GLES
+    // Fragment position.w is reciprocal clip w, not vertex clip w.
+    in.color *= raw.position.w;
+#endif
     let duv = vec4<f32>(dpdx(in.uv), dpdy(in.uv));
     let t = sample_world(in.uv, log2(in.depth / params.misc.z) + in.k, params.misc.y, duv);
     var rgb = min(t.rgb * in.color.rgb, vec3<f32>(1.0));
