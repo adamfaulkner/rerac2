@@ -35,8 +35,19 @@ pub fn verify(out: &Path, builds: &[Build], threads: usize, cancel: Option<&Atom
         return Err(Error::new(Code::VerifyFailed, format!("data format {} in {INFO_FILE}; this extractor checks format {DATA_FORMAT}", info.data_format)));
     }
     let n = crate::build_db::normalize_serial(&info.disc);
-    let build = builds.iter().find(|b| b.supported && b.table.is_some() && crate::build_db::normalize_serial(b.serial) == n)
-        .ok_or_else(|| Error::new(Code::VerifyFailed, format!("{INFO_FILE} names disc {:?}, which has no file table", info.disc)))?;
+    let mut revisions = builds.iter().filter(|b| b.supported && b.table.is_some() && crate::build_db::normalize_serial(b.serial) == n);
+    let bad = |reason: &str| Error::new(Code::VerifyFailed, format!("{INFO_FILE}: disc {:?} {reason}", info.disc));
+    let first = revisions.next().ok_or_else(|| bad("has no file table"))?;
+    // The receipt stores the serial. Select the exact revision from the boot
+    // ELF when more than one supported build has that serial.
+    let build = if revisions.clone().next().is_none() {
+        first
+    } else {
+        let elf = std::fs::read(out.join(first.serial)).map_err(|_| bad("has no readable boot file"))?;
+        let hash = crate::sha1::hex(&crate::sha1::sha1(&elf));
+        std::iter::once(first).chain(revisions).find(|b| b.elf_sha1 == hash)
+            .ok_or_else(|| bad("has an unrecognized boot revision"))?
+    };
     let table = build_table(build)?;
     let total = table.iter().map(|e| e.size).sum();
     let results = workers::run(

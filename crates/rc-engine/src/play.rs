@@ -2405,7 +2405,7 @@ pub(crate) fn menu_tables(root: &std::path::Path, index: u32) -> rc_formats::dis
     let read = || -> anyhow::Result<_> {
         let level = crate::level_wad::overlay(root, index)?;
         let aranos = if index == 0 { level.clone() } else { crate::level_wad::overlay(root, 0)? };
-        Ok(rc_formats::disc::menu_tables::MenuTables::read(&level, &aranos)?)
+        Ok(rc_formats::disc::menu_tables::MenuTables::read(&level, &aranos, crate::disc_source::boot_revision())?)
     };
     read().unwrap_or_else(|e| {
         eprintln!("play: no pause tables ({e:#})");

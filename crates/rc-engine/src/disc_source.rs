@@ -15,6 +15,7 @@
 //! `--version-json` prints [`version_json`] and exits before anything else (no window, no data access).
 
 use anyhow::{Context, Result};
+use rc_formats::disc::boot::{BootElf, BootRevision};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -176,6 +177,17 @@ pub fn data_root() -> PathBuf {
     ROOT.get().cloned().unwrap_or_else(|| {
         // Unit tests only (the game sets ROOT at startup).
         resolve(None, std::env::var_os("RC_DATA_DIR"), std::env::var_os("RC_EXTRACTED")).0
+    })
+}
+
+/// The boot layout of the data root selected for this process.
+pub fn boot_revision() -> BootRevision {
+    static REVISION: OnceLock<BootRevision> = OnceLock::new();
+    *REVISION.get_or_init(|| {
+        read(&data_root(), "SCUS_972.68")
+            .ok()
+            .and_then(|bytes| BootElf::parse(&bytes).ok().map(|boot| boot.revision))
+            .unwrap_or(BootRevision::Us200)
     })
 }
 

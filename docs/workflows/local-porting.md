@@ -99,7 +99,14 @@ and ship-screen captures matched the pre-port controls pixel for pixel.
 Disabling `GL_OES_sample_variables` on Mesa exercised the single-sample
 fallback for a requested 4× mode.
 
-Those runs used a separately verified scratch extraction of the supplied
-NTSC-U v1.01 ISO. The normal extractor and the shipped game's front-end
-tables target NTSC-U v2.00. The v1.01 direct-level tests retain the
-pre-port build's incorrect menu and HUD text and unavailable save template.
+The extractor verified all 97 files from the NTSC-U v1.01 disc in the
+standard `extracted/` tree. From a normal startup on ES 3.1 with zero
+requested storage buffers, the game reached the main menu, entered Aranos
+through New Game, and accepted gameplay input. A separate Aranos capture
+showed readable pause-menu labels. The format and save tests read the v1.01
+menu and font tables and round-trip the native save template.
+These checks ran on the local Radeon with a private Wayland output.
+
+Several level-overlay effects still use the v2.00 layout. The v1.01 Aranos
+run logged unavailable meshes for the nanotech glow, Gravity Bomb shockwave,
+Mini-Nuke cloud and Spiderbot blast.
