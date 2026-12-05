@@ -18,3 +18,6 @@ that target. Both changes preserve the existing per-sample shadow resolve.
 
 The HAL also recognizes the extension name `GL_OES_sample_variables`
 reported by GLES 3.1 drivers, allowing Naga to validate the sample index.
+The PortMaster launcher can opt into EGL symbol lookup through the process
+with `WGPU_GLES_USE_GLOBAL_EGL=1`. This lets the Westonpack cleanup shim
+interpose on EGL context binding and teardown.

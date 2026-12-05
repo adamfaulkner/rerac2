@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gameList>
+  <game>
+    <path>./ReRAC2.sh</path>
+    <name>ReRAC2</name>
+    <desc>Native port of Ratchet &amp; Clank: Going Commando for RG40XX H on muOS.</desc>
+    <genre>Action platformer</genre>
+  </game>
+</gameList>

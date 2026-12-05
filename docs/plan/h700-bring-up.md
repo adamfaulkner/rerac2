@@ -94,5 +94,5 @@ playable levels. Review captures for darkness, flicker, missing effects and
 HUD readability. Package the release only after those checks and a stable
 return to muOS. Keep per-run manifests, build commands, captures, raw
 timing and cleanup receipts under `work/handheld/`. Use the ReRAC
-PortMaster workflow to prepare a distinct ReRAC2 Ports entry and retain a
-known-good ReRAC2 release for rollback.
+runtime with the [ReRAC2 PortMaster build](../workflows/portmaster.md) and
+retain a known-good ReRAC2 release for rollback.

@@ -225,6 +225,9 @@ fn main() -> anyhow::Result<()> {
     // The front end over the loaded level (crate::front_end), then the game tick (crate::play).
     // The memory card (crate::card) the front end's pages and the game's saves use.
     app.add_plugins(card::CardPlugin(root.to_path_buf()));
+    if std::env::var("RC_HANDHELD_EXIT_CHORD").as_deref() == Ok("1") {
+        app.add_systems(Update, input_map::handheld_exit);
+    }
     if front_end::requested() { app.add_plugins(front_end::FrontEndPlugin::new(&root)?); }
     app.add_plugins(play::PlayPlugin);
     // RC_RENDER_DIAG=1: Bevy's per-pass render timings (CPU only on Metal) and the views rendered, logged every 5 s.
