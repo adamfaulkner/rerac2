@@ -19,8 +19,8 @@
 > run the game through the [ReRAC Launcher](https://github.com/re-rac/rerac-launcher), like the first game.
 
 > [!WARNING]
-> You need your own copy of the game: no game assets are included here. ReRAC2 supports one disc, the North American
-> release (SCUS-97268 v2.00). ReRAC2 is an unofficial fan project and is not affiliated with or endorsed by Sony Interactive
+> You need your own copy of the game. The repository contains no game assets. ReRAC2 supports the North American
+> release (SCUS-97268 v1.01 and v2.00). ReRAC2 is an unofficial fan project and is not affiliated with or endorsed by Sony Interactive
 > Entertainment or Insomniac Games.
 
 ## About

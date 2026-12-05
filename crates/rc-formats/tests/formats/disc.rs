@@ -1,8 +1,8 @@
-//! `disc` on the disc files (`SCUS_972.68` v2.00): the table of contents, the front-end blob, the GUI
+//! `disc` on the disc files (`SCUS_972.68` v1.01 and v2.00): the table of contents, the front-end blob, the GUI
 //! sprites and the boot ELF's tables, against the values read in Ghidra (docs/plan/bringup.md §5). Skipped
 //! without the data folder (`extracted/`, or `RC_EXTRACTED`).
 
-use rc_formats::disc::boot::{BootElf, GLYPHS, MAIN_MENU};
+use rc_formats::disc::boot::{BootElf, BootRevision};
 use rc_formats::disc::front_end::FrontEnd;
 use rc_formats::disc::gui_sprite::{self, Prim};
 use rc_formats::disc::toc::{movie_row, Toc, MISC_FRONT_END};
@@ -12,9 +12,15 @@ fn read(rel: &str) -> Option<Vec<u8>> { std::fs::read(rc_formats::test_data::roo
 #[test]
 fn front_end_and_main_menu() {
     let Some(hdr) = read("RC2.HDR") else { eprintln!("skipped: no RC2.HDR in the data folder"); return };
+    let elf = read("SCUS_972.68").unwrap();
+    let boot = BootElf::parse(&elf).unwrap();
     let toc = Toc::parse(&hdr).unwrap();
     let part = toc.misc_part(MISC_FRONT_END).unwrap();
-    assert_eq!((part.sector, part.sectors), (1283, 1109));
+    let expected = match boot.revision {
+        BootRevision::Us101 => (1281, 1110),
+        BootRevision::Us200 => (1283, 1109),
+    };
+    assert_eq!((part.sector, part.sectors), expected);
     let misc = read("G/MISC.WAD").unwrap();
     let fe = FrontEnd::parse(rc_formats::wad::decompress(&misc[part.bytes()]).unwrap()).unwrap();
     for i in 0..3 {
@@ -24,17 +30,17 @@ fn front_end_and_main_menu() {
     assert_eq!(fe.backdrop().unwrap().width, 512);
     let tex = fe.textures().unwrap();
     assert_eq!(tex.iter().map(|t| (t.width, t.height)).collect::<Vec<_>>(), [(32, 32), (256, 128), (256, 128)]);
-    let en = fe.strings(0).unwrap();
+    let mut en = fe.strings(0).unwrap();
+    en.normalize_front_end_ids(boot.revision);
     assert_eq!(en.get(0x2c35), b"New Game");
     assert_eq!(en.get(0x2c2b), b"Load");
     assert_eq!(en.get(0x2bec), b"Options");
     assert_eq!(en.get(0x2db6), b"Press START");
 
-    let elf = read("SCUS_972.68").unwrap();
-    let boot = BootElf::parse(&elf).unwrap();
-    let rows = boot.menu(MAIN_MENU).unwrap();
+    let (rows, options) = boot.front_menus().unwrap();
     assert_eq!(rows.iter().map(|r| (r.text, r.kind)).collect::<Vec<_>>(), [(0x2c35, 4), (0x2c2b, 5), (0x2bec, 3)]);
-    let g = boot.glyphs(GLYPHS).unwrap();
+    assert!(options.iter().any(|r| r.text == 0x307a && r.target == 0x2597c8));
+    let g = boot.glyphs(boot.revision.glyph_tables()[0]).unwrap();
     assert_eq!((g[b'A' as usize].u, g[b'A' as usize].v, g[b'A' as usize].advance), (0, 0, 14));
     assert_eq!((g[b'0' as usize].v, g[b'0' as usize].advance), (0x40, 13));
 }
@@ -44,14 +50,22 @@ fn gui_sprites_and_movies() {
     let Some(hdr) = read("RC2.HDR") else { eprintln!("skipped: no RC2.HDR in the data folder"); return };
     let toc = Toc::parse(&hdr).unwrap();
     let block = toc.gui_block().unwrap();
-    assert_eq!((block.sector, block.sectors), (16415, 64));
+    let elf = read("SCUS_972.68").unwrap();
+    let revision = BootElf::parse(&elf).unwrap().revision;
+    let sector = match revision {
+        BootRevision::Us101 => 16416,
+        BootRevision::Us200 => 16415,
+    };
+    assert_eq!((block.sector, block.sectors), (sector, 64));
     let hud = read("G/HUD.WAD").unwrap();
     let sprites = gui_sprite::parse(&hud[block.bytes()]).unwrap();
     assert_eq!(sprites.len(), 230);
     let (fill, frame) = (&sprites[&0x73], &sprites[&0x74]);
     assert_eq!((fill.vertices.len(), fill.frames.len(), fill.frames[0].len()), (6, 2, 2));
     assert_eq!(frame.vertices.len(), 28);
-    assert_eq!(fill.prims, [Prim::Texture(0xff), Prim::Quad([0, 1, 2, 3])]);
+    let mut fill_prims = vec![Prim::Texture(0xff), Prim::Quad([0, 1, 2, 3])];
+    if revision == BootRevision::Us101 { fill_prims.push(Prim::Quad([3, 2, 4, 5])); }
+    assert_eq!(fill.prims, fill_prims);
     // Bone 1 slides along x between the two keys (the button's width).
     assert_eq!((fill.frames[0][1].translation[0], fill.frames[1][1].translation[0]), (3654.0, 23762.0));
     assert_eq!(fill.frames[0][1].parent, Some(0));
@@ -99,7 +113,9 @@ fn menu_tables_relocate_across_levels() {
         Some(LevelWad::parse(&f).ok()?.lump(Lump::Overlay).ok()??.to_vec())
     };
     let (Some(a), Some(o)) = (overlay(0), overlay(1)) else { eprintln!("skipped: no disc data"); return };
-    let (m0, m1) = (MenuTables::read(&a, &a).unwrap(), MenuTables::read(&o, &a).unwrap());
+    let elf = read("SCUS_972.68").unwrap();
+    let revision = BootElf::parse(&elf).unwrap().revision;
+    let (m0, m1) = (MenuTables::read(&a, &a, revision).unwrap(), MenuTables::read(&o, &a, revision).unwrap());
     use rc_formats::disc::menu_tables::Grid;
     let items = |m: &MenuTables, g| m.grid(g).iter().map(|c| c.item).collect::<Vec<_>>();
     assert_eq!(items(&m0, Grid::Weapons).len(), 24);
@@ -120,20 +136,28 @@ fn menu_tables_relocate_across_levels() {
 
 #[test]
 fn item_pictures_decode() {
-    let (Some(hdr), Some(hud)) = (read("RC2.HDR"), read("G/HUD.WAD")) else { eprintln!("skipped: no disc data"); return };
+    let (Some(hdr), Some(hud), Some(bonus)) =
+        (read("RC2.HDR"), read("G/HUD.WAD"), read("G/BONUS.WAD"))
+    else { eprintln!("skipped: no disc data"); return };
     let toc = Toc::parse(&hdr).unwrap();
-    let mut n = 0;
+    let (mut pause, mut galaxy, mut specials) = (0, 0, 0);
     use rc_formats::disc::toc::PictureTable;
     for (t, i) in PictureTable::ALL.into_iter().flat_map(|t| (0..t.rows()).map(move |i| (t, i))) {
         let Some(part) = toc.item_picture(t, i).unwrap() else { continue };
         let r = part.bytes();
-        let p = rc_formats::disc::item_picture::parse(&hud[r.start..r.end.min(hud.len())]).unwrap();
+        let file = if t.file() == "G/BONUS.WAD" { &bonus } else { &hud };
+        let p = rc_formats::disc::item_picture::parse(&file[r.start..r.end.min(file.len())])
+            .unwrap_or_else(|e| panic!("{t:?} picture {i}: {e}"));
         if let Ok(dir) = std::env::var("RC_DUMP_DIR") {
             std::fs::write(format!("{dir}/item_picture_{t:?}_{i}_{}x{}.rgba", p.width, p.height), &p.rgba).unwrap();
         }
-        n += 1;
+        if t == PictureTable::Galaxy { galaxy += 1; }
+        else if t.file() == "G/BONUS.WAD" { specials += 1; }
+        else { pause += 1; }
     }
-    assert_eq!(n, 74 + 16 + 42 + 11 + 10);
+    assert_eq!(pause, 74 + 16 + 42 + 11 + 10);
+    assert_eq!(galaxy, 27);
+    assert_eq!(specials, 30 + 5 + 33);
 }
 
 #[test]

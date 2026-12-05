@@ -15,8 +15,40 @@ pub const MAIN_MENU: u32 = 0x261520;
 /// The front end's Options page rows (`0x2d6508`).
 pub const OPTIONS_MENU: u32 = 0x261570;
 
+/// The exact North American 1.01 boot ELF supported by the extractor.
+pub const US_101_ELF_SIZE: usize = 2_618_684;
+pub const US_101_ELF_SHA1: &str = "bacda860cbd6723142e86db56f197e47e728970f";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootRevision { Us101, Us200 }
+
+impl BootRevision {
+    fn detect(elf: &[u8]) -> Self {
+        if elf.len() == US_101_ELF_SIZE && crate::sha1::hex(&crate::sha1::sha1(elf)) == US_101_ELF_SHA1 {
+            Self::Us101
+        } else {
+            Self::Us200
+        }
+    }
+
+    pub fn glyph_tables(self) -> [u32; 3] {
+        match self {
+            Self::Us101 => [0x263b50, 0x263ef0, 0x264290],
+            Self::Us200 => [GLYPHS, GLYPHS_2, GLYPHS_3],
+        }
+    }
+
+    fn front_menu_tables(self) -> [u32; 2] {
+        match self {
+            Self::Us101 => [0x261540, 0x261590],
+            Self::Us200 => [MAIN_MENU, OPTIONS_MENU],
+        }
+    }
+}
+
 pub struct BootElf<'a> {
     elf: &'a [u8],
+    pub revision: BootRevision,
     /// `(vaddr, file offset, file size)` of each `PT_LOAD` segment.
     loads: Vec<(u32, usize, usize)>,
 }
@@ -31,7 +63,7 @@ impl<'a> BootElf<'a> {
             let o = phoff + i * 32;
             if b.u32(o)? == 1 { loads.push((b.u32(o + 8)?, b.u32(o + 4)? as usize, b.u32(o + 16)? as usize)); }
         }
-        Ok(BootElf { elf, loads })
+        Ok(BootElf { elf, loads, revision: BootRevision::detect(elf) })
     }
 
     /// `n` bytes at `vaddr` (they must lie in one segment's file data).
@@ -50,6 +82,20 @@ impl<'a> BootElf<'a> {
     pub fn glyphs(&self, table: u32) -> Result<[Glyph; 256]> {
         let t = self.read(table, 256 * 4)?;
         Ok(std::array::from_fn(|c| Glyph { u: t[c * 4], v: t[c * 4 + 1], y: t[c * 4 + 2] as i8, advance: t[c * 4 + 3] }))
+    }
+
+    /// Front-end rows normalized to the port's 2.00 text IDs and page addresses.
+    pub fn front_menus(&self) -> Result<(Vec<MenuRow>, Vec<MenuRow>)> {
+        let [main, options] = self.revision.front_menu_tables();
+        let mut main = self.menu(main)?;
+        let mut options = self.menu(options)?;
+        if self.revision == BootRevision::Us101 {
+            for row in main.iter_mut().chain(&mut options) {
+                row.text -= 0x16a;
+                row.target -= 0x20;
+            }
+        }
+        Ok((main, options))
     }
 
     /// A menu definition: rows of 0x14 bytes `{f32 scale, text id, kind, target, 0}` up to the first row whose

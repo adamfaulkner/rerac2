@@ -4,7 +4,7 @@
 //! - [`TITLES`]: every known Ratchet & Clank boot-ELF name (= product serial) of RC1 and the sequels
 //!   (`docs/formats/disc_layout.md` §2.6), so any R&C disc is named even when it is refused.
 //! - [`BUILDS`]: exact builds pinned by serial + boot-ELF SHA-1. Only these can be supported; each supported build
-//!   carries its Tier 0 size/SHA-1 table (`data/<serial>.tsv`, hashes and sizes only, no disc bytes).
+//!   carries its own Tier 0 size/SHA-1 table (hashes and sizes only).
 //!
 //! Adding a build: run `rerac2-extract identify --iso <image>` on it. For an unknown build it prints an info line
 //! `new build DB row: Build { … }`; paste that row into [`BUILDS`]. Supporting it additionally needs its table
@@ -80,11 +80,11 @@ pub struct Build<'a> {
     /// Sectors of the reference dump (informational; files are checked by hash).
     pub image_sectors: u32,
     pub supported: bool,
-    /// The Tier 0 table (`path\tsize\tsha1` lines) for supported builds.
+    /// The revision-specific Tier 0 table (`path\tsize\tsha1` lines).
     pub table: Option<&'a str>,
 }
 
-/// Going Commando NTSC-U v2.00, the supported build.
+/// Exact supported Going Commando NTSC-U builds.
 pub const BUILDS: &[Build<'static>] = &[
     Build {
         serial: "SCUS_972.68",
@@ -95,6 +95,16 @@ pub const BUILDS: &[Build<'static>] = &[
         image_sectors: 1_867_488,
         supported: true,
         table: Some(include_str!("../data/scus_972_68.tsv")),
+    },
+    Build {
+        serial: "SCUS_972.68",
+        version: "1.01",
+        region: "NTSC-U",
+        elf_size: rc_formats::disc::boot::US_101_ELF_SIZE as u64,
+        elf_sha1: rc_formats::disc::boot::US_101_ELF_SHA1,
+        image_sectors: 1_869_312,
+        supported: true,
+        table: Some(include_str!("../data/scus_972_68_v101.tsv")),
     },
 ];
 
@@ -197,19 +207,20 @@ mod tests {
 
     #[test]
     fn builtin_table_parses_and_matches_its_build() {
-        let b = &BUILDS[0];
-        let table = parse_table(b.table.unwrap()).unwrap();
-        assert!(table.len() > 90, "{} rows", table.len());
-        let boot = table.iter().find(|e| e.path == "SCUS_972.68").unwrap();
-        assert_eq!((boot.size, crate::sha1::hex(&boot.sha1)), (b.elf_size, b.elf_sha1.to_string()));
-        let paths: std::collections::HashSet<&str> = table.iter().map(|e| e.path.as_str()).collect();
-        assert_eq!(paths.len(), table.len(), "duplicate path");
-        // Hashes and sizes only: every line is exactly path, decimal size, 40 hex digits.
-        for line in b.table.unwrap().lines().filter(|l| !l.starts_with('#')) {
-            let f: Vec<&str> = line.split('\t').collect();
-            assert_eq!(f.len(), 3, "{line}");
-            assert!(f[0].chars().all(|c| c.is_ascii_alphanumeric() || "/_.".contains(c)), "{line}");
-            assert!(f[1].chars().all(|c| c.is_ascii_digit()) && f[2].len() == 40, "{line}");
+        for b in BUILDS {
+            let table = parse_table(b.table.unwrap()).unwrap();
+            assert!(table.len() > 90, "{} rows", table.len());
+            let boot = table.iter().find(|e| e.path == "SCUS_972.68").unwrap();
+            assert_eq!((boot.size, crate::sha1::hex(&boot.sha1)), (b.elf_size, b.elf_sha1.to_string()));
+            let paths: std::collections::HashSet<&str> = table.iter().map(|e| e.path.as_str()).collect();
+            assert_eq!(paths.len(), table.len(), "duplicate path");
+            // Hashes and sizes only: every line is exactly path, decimal size, 40 hex digits.
+            for line in b.table.unwrap().lines().filter(|l| !l.starts_with('#')) {
+                let f: Vec<&str> = line.split('\t').collect();
+                assert_eq!(f.len(), 3, "{line}");
+                assert!(f[0].chars().all(|c| c.is_ascii_alphanumeric() || "/_.".contains(c)), "{line}");
+                assert!(f[1].chars().all(|c| c.is_ascii_digit()) && f[2].len() == 40, "{line}");
+            }
         }
     }
 

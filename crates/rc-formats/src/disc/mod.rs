@@ -1,6 +1,6 @@
-//! Readers for the disc's own files (NTSC-U `SCUS_972.68` v2.00), the ones R&C1 did not have. The disc keeps its
-//! assets as ISO files (`RC2.HDR`, `G/*.WAD`), which the extractor copies as they are (docs/plan/bringup.md §2). The
-//! layouts here are the ones the boot ELF reads (§5 of that plan, addresses of `SCUS_972.68`).
+//! Readers for the NTSC-U `SCUS_972.68` v1.01 and v2.00 disc files. The extractor copies the ISO files
+//! (`RC2.HDR`, `G/*.WAD`) as they are (docs/plan/bringup.md §2). The boot ELF layouts in §5 of that plan
+//! use v2.00 addresses.
 //!
 //! - [`toc`]: `RC2.HDR`, the table of contents (global WAD headers: the movies, `MISC.WAD`'s parts, the GUI block).
 //! - [`front_end`]: the front-end blob (`MISC.WAD` part 4): splash screens, the menu backdrop, the texture set

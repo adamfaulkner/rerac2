@@ -11,10 +11,12 @@ Tool: `rerac2-extract` (product crate `crates/rc-extract`; the launcher runs the
 | Identify a disc image | `cargo run --release -p rc-extract -- identify --iso "<disc>.iso"` |
 | Extract (copy the disc's files into a data folder) | `cargo run --release -p rc-extract -- extract --iso "<disc>.iso" --out <data folder>` |
 | Verify a data folder against the built-in size/SHA-1 table | `cargo run --release -p rc-extract -- verify --out <data folder>` |
-| Regenerate the size/SHA-1 table (developer) | `cargo run --release -p rc-extract -- table --iso "<disc>.iso" --output crates/rc-extract/data/scus_972_68.tsv` |
+| Generate a revision’s size/SHA-1 table (developer) | `cargo run --release -p rc-extract -- table --iso "<disc>.iso" --output <table>.tsv` |
 
-The supported disc is the NTSC-U `SCUS_972.68` v2.00. The disc keeps its assets as ISO files (`RC2.HDR`,
-`G/*.WAD`, the boot ELF), and the extractor copies them as they are: 96 files, about 3.8 GB.
+The extractor supports NTSC-U `SCUS_972.68` v1.01 and v2.00. It uses the boot ELF SHA-1 to distinguish
+the two revisions, which share the same serial, then verifies the files against that revision’s size and
+SHA-1 table in `crates/rc-extract/data/`. The extractor copies `RC2.HDR`, the `G/*.WAD` files, the boot
+ELF and the remaining disc files as they appear on the disc.
 
 ## The development data folder: `extracted/`
 

@@ -3,6 +3,7 @@
 //! at its own addresses: found from Aranos's through [`crate::level_overlay::Relocation`] (the
 //! code that forms the address, matched in the level's copy).
 
+use super::boot::BootRevision;
 use crate::level_overlay::{LevelOverlay, Relocation};
 
 /// Aranos's (level 0, the reference) address the code forms for the item records (their base − 0x10).
@@ -31,18 +32,23 @@ pub enum Grid {
 impl Grid {
     pub const ALL: [Grid; 8] = [Grid::Weapons, Grid::Hand, Grid::Packs, Grid::Boots, Grid::ItemsTop, Grid::ItemsSingle, Grid::ItemsMain, Grid::ItemsCounters];
 
-    /// Aranos's address of the table and its cells.
-    fn table(self) -> (u32, usize) {
-        match self {
-            Grid::Weapons => (0x282978, 24),
-            Grid::Hand => (0x282700, 6),
-            Grid::Packs => (0x1aab38, 2),
-            Grid::Boots => (0x1aabf8, 3),
-            Grid::ItemsTop => (0x1aab70, 2),
-            Grid::ItemsSingle => (0x1aab90, 1),
-            Grid::ItemsMain => (0x286d48, 8),
-            Grid::ItemsCounters => (0x1aabd0, 4),
-        }
+    /// Aranos's address of the table and its cells for each disc revision.
+    fn table(self, revision: BootRevision) -> (u32, usize) {
+        let (us200, us101, cells) = match self {
+            Grid::Weapons => (0x282978, 0x282998, 24),
+            Grid::Hand => (0x282700, 0x282720, 6),
+            Grid::Packs => (0x1aab38, 0x1aab18, 2),
+            Grid::Boots => (0x1aabf8, 0x1aabd8, 3),
+            Grid::ItemsTop => (0x1aab70, 0x1aab50, 2),
+            Grid::ItemsSingle => (0x1aab90, 0x1aab70, 1),
+            Grid::ItemsMain => (0x286d48, 0x286d68, 8),
+            Grid::ItemsCounters => (0x1aabd0, 0x1aabb0, 4),
+        };
+        let address = match revision {
+            BootRevision::Us101 => us101,
+            BootRevision::Us200 => us200,
+        };
+        (address, cells)
     }
 }
 
@@ -119,13 +125,17 @@ pub struct MenuTables {
 
 impl MenuTables {
     /// From the level's overlay and Aranos's (the same bytes on Aranos itself). Tables not found stay empty.
-    pub fn read(level: &[u8], aranos: &[u8]) -> crate::buf::Result<MenuTables> {
+    pub fn read(level: &[u8], aranos: &[u8], revision: BootRevision) -> crate::buf::Result<MenuTables> {
         let (t, r) = (LevelOverlay::parse(level)?, LevelOverlay::parse(aranos)?);
         let rel = Relocation::new(&r, &t);
         let i16_at = |a: u32| t.read(a, 2).map(|b| i16::from_le_bytes([b[0], b[1]]));
         let i32_at = |a: u32| t.read(a, 4).map(|b| i32::from_le_bytes(b.try_into().unwrap()));
         let mut out = MenuTables::default();
-        if let Some(base) = rel.data(ITEM_ANCHOR).map(|a| a + ITEM_BASE_FROM_ANCHOR) {
+        let item_anchor = match revision {
+            BootRevision::Us101 => 0x262570,
+            BootRevision::Us200 => ITEM_ANCHOR,
+        };
+        if let Some(base) = rel.data(item_anchor).map(|a| a + ITEM_BASE_FROM_ANCHOR) {
             for row in 0..ITEM_ROWS as u32 {
                 let b = base + row * ITEM_STRIDE;
                 let Some(icon) = i16_at(b + 0x2c) else { break };
@@ -159,7 +169,7 @@ impl MenuTables {
         out.grids = Grid::ALL
             .iter()
             .map(|g| {
-                let (at, n) = g.table();
+                let (at, n) = g.table(revision);
                 let Some(at) = rel.data(at) else { return Vec::new() };
                 let u = |a: u32| i16_at(a).unwrap_or(0) as u16;
                 (0..n as u32).map(|k| at + 10 * k).map(|c| GridCell { icon: u(c), frame: u(c + 2), kind: u(c + 4), item: u(c + 6) as i16 }).collect()
@@ -168,7 +178,7 @@ impl MenuTables {
         out.walks = Grid::ALL
             .iter()
             .map(|g| {
-                let Some(at) = rel.data(g.table().0) else { return Vec::new() };
+                let Some(at) = rel.data(g.table(revision).0) else { return Vec::new() };
                 (0..25u32).map(|k| i16_at(at + 10 * k + 6).unwrap_or(-1)).take_while(|&i| 0 <= i).collect()
             })
             .collect();

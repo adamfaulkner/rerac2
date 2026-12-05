@@ -105,6 +105,22 @@ impl FrontEnd {
 pub struct Strings(pub HashMap<u32, Vec<u8>>);
 
 impl Strings {
+    /// The 1.01 English front-end interface block uses later IDs than 2.00.
+    /// Expose the IDs used by the port's UI code, from the first through the
+    /// last front-end menu and Help labels it reads.
+    pub fn normalize_front_end_ids(&mut self, revision: super::boot::BootRevision) {
+        if revision != super::boot::BootRevision::Us101 { return; }
+        let moved: Vec<_> = (0x2be4..=0x32d6)
+            .map(|id| (id, self.0.get(&(id + 0x16a)).cloned()))
+            .collect();
+        for (id, value) in moved {
+            match value {
+                Some(text) => { self.0.insert(id, text); }
+                None => { self.0.remove(&id); }
+            }
+        }
+    }
+
     /// `FUN_002899f8`: the text of an id (empty when missing).
     pub fn get(&self, id: u32) -> &[u8] { self.0.get(&id).map_or(&[], |s| s.as_slice()) }
 }

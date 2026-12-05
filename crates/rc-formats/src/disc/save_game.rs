@@ -17,7 +17,7 @@
 //!   section at 8, level section `L` at `8 + global_size + L·level_size`.
 
 use crate::buf::{invalid, Buf, Result};
-use crate::disc::boot::BootElf;
+use crate::disc::boot::{BootElf, BootRevision};
 
 /// The global chunk descriptor table (`0x2560b8`: the card machine's `GetDataSize` / `RestoreData` argument).
 pub const GLOBAL_CHUNKS: u32 = 0x0025_60b8;
@@ -78,7 +78,22 @@ pub struct ChunkTables {
 
 impl ChunkTables {
     pub fn from_boot_elf(elf: &BootElf) -> Result<ChunkTables> {
-        Ok(ChunkTables { global: read_chunk_table(elf, GLOBAL_CHUNKS)?, level: read_chunk_table(elf, LEVEL_CHUNKS)? })
+        let (global_addr, level_addr) = match elf.revision {
+            BootRevision::Us101 => (0x256138, 0x256368),
+            BootRevision::Us200 => (GLOBAL_CHUNKS, LEVEL_CHUNKS),
+        };
+        let mut global = read_chunk_table(elf, global_addr)?;
+        let mut level = read_chunk_table(elf, level_addr)?;
+        if elf.revision == BootRevision::Us101 {
+            // SaveData addresses this region using the 2.00 game-state layout.
+            // Section IDs, bytes and checksums keep their on-disc representation.
+            for chunk in global.iter_mut().chain(&mut level) {
+                if (0x1a_79f0..=0x1a_7c04).contains(&chunk.addr) {
+                    chunk.addr += 8;
+                }
+            }
+        }
+        Ok(ChunkTables { global, level })
     }
     pub fn global_size(&self) -> usize { section_size(&self.global) }
     pub fn level_size(&self) -> usize { section_size(&self.level) }
