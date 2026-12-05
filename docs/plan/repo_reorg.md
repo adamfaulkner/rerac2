@@ -33,6 +33,7 @@ tools/                  DEV ONLY, each subfolder has a README (purpose, commands
   repo-checks/            guard tests for this layout (no dependencies)
   xtask/                  `cargo xtask <command>` dev chores: regen-data, package (std only; added 2026-09-27)
 docs/formats/ docs/plan/ docs/workflows/
+vendor/                 pinned third-party sources with local renderer patches
 extracted/   (ignored)  game data only (what rerac-extract writes)
 work/        (ignored)  generated dev output:
   decomp/                 decompiler export (from decomp/export/, moved by hand, not regenerated)
