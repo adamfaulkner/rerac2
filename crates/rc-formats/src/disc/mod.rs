@@ -21,6 +21,7 @@ pub mod gameplay;
 pub mod gui_sprite;
 pub mod item_picture;
 pub mod level;
+pub mod level_map;
 pub mod menu_tables;
 pub mod planet_picture;
 pub mod save_game;

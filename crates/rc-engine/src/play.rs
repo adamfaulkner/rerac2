@@ -115,7 +115,10 @@ fn pause_tick(
         return;
     };
     let c = &mut *card;
-    if std::mem::take(&mut p.pause_opened) { p.game.store(&mut c.save); }
+    if std::mem::take(&mut p.pause_opened) {
+        if let Some(map) = p.local_map.as_mut() { map.save(&mut p.game); }
+        p.game.store(&mut c.save);
+    }
     let mut port = crate::port_options::values(&gfx, &display);
     let clock = if crate::determinism::deterministic() { [0; 8] } else { crate::clock::clock_now() };
     let held = (p.pad.held & 0xffff) as u16;
@@ -285,6 +288,7 @@ pub(crate) struct Play {
     /// into the card's save data then, for the save page).
     pause: Option<rc_game::menus::Menus>,
     pause_opened: bool,
+    local_map: Option<crate::play_map::LocalMap>,
     /// The death's fade to black, its frame (the game stopped; [`DEATH_FADE`] frames, then [`death_reset`]).
     death_fade: Option<u32>,
     /// The quick select (rc_game::quick_select), and the game stopped in its mode (Quick Select Pause on).
@@ -458,6 +462,10 @@ fn tick(
             let mut game = carry.map(|c| c.0.clone()).unwrap_or_default();
             game.enter_level(crate::level_load::level_index() as i32);
             p.hero.hp = game.max_health;
+            p.local_map = crate::play_map::LocalMap::load(&game).unwrap_or_else(|e| {
+                eprintln!("play: local map for level {} ({e:#})", game.level);
+                None
+            });
             p.game = game;
             // The level start (`0x3012a0`): the level fog globals from the level settings; the camera's start clears the
             // underwater flag (`0x2da248`).
@@ -641,6 +649,7 @@ fn tick(
     // `0x30d658(0, level)` asked by a moby last tick (rc_game::game::GameState::autosave): the autosave with the card
     // (rc_game::save::autosave: the talk records' places, the game stored, the card's save while auto-save is on).
     if let Some((force, level)) = p.game.autosave_ask.take() {
+        if let Some(map) = p.local_map.as_mut() { map.save(&mut p.game); }
         if let Some(c) = card.as_deref_mut() {
             let clock = if crate::determinism::deterministic() { [0; 8] } else { crate::clock::clock_now() };
             if rc_game::save::autosave(&mut p.game, p.mobys.as_ref().map(|m| &m.world), &mut c.mc, &mut c.save, force, level, clock) {
@@ -652,6 +661,7 @@ fn tick(
     }
     // `0x2f50f8`: the level's main loop ends; the next level loads (crate::level_switch) and replaces this one.
     if let Some(to) = p.game.next_level.take() {
+        if let Some(map) = p.local_map.as_mut() { map.save(&mut p.game); }
         // `0x2f50f8(level, 1)`: the autosave `0x30d658(0, level)` (the card's active slot, auto-save on), the game
         // stored with the next level standing in as its level.
         if std::mem::take(&mut p.game.next_level_save) && 0 <= to {
@@ -730,6 +740,15 @@ fn tick(
     // The pause: the game stops while its pages run ([`pause_tick`]); the frame count goes on (the pad script reads it).
     // A movie its Movies pages started plays (the movie mode below) with the pause waiting.
     if p.pause.is_some() && !movie_over_pause(p) {
+        p.ticks += 1;
+        return;
+    }
+    if let Some(map) = p.local_map.as_mut().filter(|m| m.visible) {
+        map.update(&p.pad);
+        if !map.visible {
+            p.game.level_sounds.push(0x13);
+            if p.trace { println!("play: local map close tick {}", p.ticks); }
+        }
         p.ticks += 1;
         return;
     }
@@ -873,6 +892,16 @@ fn tick(
         } else if let Some(m) = p.mobys.as_ref() { quick_select_frame(&mut p.qs, &mut p.qs_paused, &p.pad, &mut p.game, &mut p.hero, &m.level.items, qs_pause); }
         p.ticks += 1;
         return;
+    }
+    if p.pad.pressed & crate::play_map::OPEN != 0 && p.game.frame > 7 && p.hero.hp > 0
+        && !matches!(p.hero.state, 0x6f | 0x31)
+    {
+        if let Some(map) = p.local_map.as_mut() {
+            map.open(&mut p.game, &p.hero, p.ticks, p.trace);
+            p.game.level_sounds.push(0x12);
+            p.ticks += 1;
+            return;
+        }
     }
     // Start (level 00 `0x3706f0`: mode 3 kind 1, after the level's first 8 frames, not while dying or in a vehicle's
     // states 0x6f / 0x31).
@@ -1095,6 +1124,7 @@ fn tick(
             mobys.shadow_tris = std::sync::Arc::new(tris);
         }
     }
+    if let Some(map) = p.local_map.as_mut() { map.explore(&mut p.game, &p.hero); }
     // The use stance's sequence for Ratchet (`0x2af5e0` / `0x2af848` call `0x2d2508` from the item pass).
     if let Some((blend, seq)) = p.hero.items.hero_anim.take() {
         let mut ctl = p.anim.ctl(class);
@@ -2439,6 +2469,8 @@ struct GameHud {
     planet_slots: [usize; 2],
     planet_shown: Option<i32>,
     planet_parts: Vec<Option<rc_formats::disc::toc::Part>>,
+    map_slot: Option<usize>,
+    map_palette: Option<[u8; 1024]>,
 }
 
 /// The pause pages' item pictures: two 256 × 256 textures of the layer a page's pictures are read into when they
@@ -2550,9 +2582,13 @@ fn draw_hud(
         };
         let mut textures: Vec<rc_formats::texture::Texture> = data.textures().to_vec();
         let mut icons = std::collections::HashMap::new();
+        let mut map_palette = None;
         let tables = menu_tables(&root, crate::level_load::level_index());
         match crate::level_wad::hud(&root, crate::level_load::level_index()) {
             Ok(h) => {
+                if p.local_map.is_some() && h.has_icon(0xe999) {
+                    map_palette = h.frame_palette(h.icon_frame(0xe999, p.game.level)).ok().copied();
+                }
                 // The bolt icon and the items' (the weapon panel, `ItemRow::icon`).
                 for id in std::iter::once(0x7567u16).chain(rc_game::hero::items::ROWS.iter().map(|r| r.icon).filter(|&i| i != 0)) {
                     let f = h.icon_frame(id, 0);
@@ -2571,7 +2607,7 @@ fn draw_hud(
                 let menu = menu.chain(tables.items.iter().map(|r| (r.icon, 0)).filter(|&(i, _)| i != 0));
                 // The grids' own icons (the plain cells, `0xea85`, item 7's `0xea9a`).
                 // The ship's pages (rc_game::travel): the galaxy map's picture and its planet dots, the planet page's icon.
-                let menu = menu.chain(tables.grids.iter().flatten().filter(|c| c.icon != 0).map(|c| (c.icon, c.frame))).chain([(0xea9a, 0), (0xe99a, 10), (0xe99e, 0), (0xe99e, 1), (0xe99e, 2), (0xeaa2, 0), (0xe99d, 1)]);
+                let menu = menu.chain(tables.grids.iter().flatten().filter(|c| c.icon != 0).map(|c| (c.icon, c.frame))).chain([(0xea9a, 0), (0xe99a, 10), (0xe99a, 5), (0xe99e, 0), (0xe99e, 1), (0xe99e, 2), (0xeaa2, 0), (0xe99d, 1)]);
                 // The space fights' HUD icons (rc_game::ship::HUD_ICONS).
                 let menu = menu.chain((0..16).map(|f| (rc_game::ship::HUD_ICONS, f)));
                 // The boss bar's pictures (rc_game::hud::boss_bar, icon 0xeaa7 by boss).
@@ -2629,10 +2665,16 @@ fn draw_hud(
             let t = rc_formats::disc::toc::Toc::parse(&h)?;
             (0..0x1c).map(|l| Ok(t.planet_picture(l, false)?)).collect::<anyhow::Result<Vec<_>>>()
         }).unwrap_or_else(|e| { eprintln!("play: no planet pictures ({e:#})"); Vec::new() });
+        let map_slot = p.local_map.as_ref().map(|_| {
+            let slot = textures.len();
+            const SIDE: usize = rc_formats::disc::level_map::SIDE;
+            textures.push(rc_formats::texture::Texture { width: SIDE as u32, height: SIDE as u32, rgba: vec![0; SIDE * SIDE * 4] });
+            slot
+        });
         // On the main camera's UI, as crate::hud_render's HUD is.
         let scaling = crate::hud_render::scaling(crate::graphics::Hud::High);
         let layer = crate::hud_render::Layer::spawn(&mut commands, &mut images, &mut meshes, &mut materials, &mut composites, &textures, scaling, cam);
-        commands.insert_resource(GameHud { layer, previous: None, data, icons, fx, sprite_textures, tables, pictures, flight_slots, planet_slots, planet_shown: None, planet_parts });
+        commands.insert_resource(GameHud { layer, previous: None, data, icons, fx, sprite_textures, tables, pictures, flight_slots, planet_slots, planet_shown: None, planet_parts, map_slot, map_palette });
         return;
     };
     let p: &mut Play = p;
@@ -2644,7 +2686,11 @@ fn draw_hud(
     if let Some(pic) = p.movie_picture.take() {
         hud.layer.write_movie(&mut commands, &mut images, crate::front_end::MOVIE, pic);
     }
-    if let (Some(m), Some(c), false) = (p.pause.as_ref(), card.as_deref(), movie_over_pause(p)) {
+    if let (Some(map), Some(slot)) = (p.local_map.as_mut().filter(|m| m.visible), hud.map_slot) {
+        map.upload(&hud.layer, &mut images, slot, hud.map_palette.as_ref());
+        let ui = crate::play_map::MapHud { assets: hud.data.assets(), picture: slot, arrow: hud.icons.get(&(0xe99a, 5)).copied() };
+        map.draw(&p.game, &p.hero, &ui, &mut quads);
+    } else if let (Some(m), Some(c), false) = (p.pause.as_ref(), card.as_deref(), movie_over_pause(p)) {
         // The page loop's picture (`0x2ccc18`): the stopped game darkened, then the pages.
         rc_game::gui::fill(&mut quads, [0, 0, 0, 0x38]);
         let port = crate::port_options::values(&gfx, &display);
@@ -3312,7 +3358,7 @@ fn start(lv: &crate::level_load::LoadedLevel) -> Option<Play> {
     Some(Play {
         anim: RatchetAnim { curves: &rc_game::hero::CURVES, ..RatchetAnim::new(&m.anim[class]) },
         hero, class, instance, scale, pad: PadState::default(), camera, ship: None, chain: false, mobys: None, placed_pending: false, worn_pending: false, game: Default::default(), hud: rc_game::hud::Hud::new(rc_game::game::GameState::default().max_health), ticks: 0, loaded: false,
-        fx_quads: Vec::new(), fx_quads_first: Vec::new(), frame_quads: Vec::new(), exhaust: Default::default(), scene_wad: None, shared_scenes: None, scene_slots: Vec::new(), movie: None, movie_picture: None, leaving: None, scene_listener: None, movie_started: false, hero_loops: [-1; 9], pause: None, pause_opened: false, death_fade: None, qs: Default::default(), qs_paused: false, vendor: Default::default(), upgrade: None, upgrade_fills: Vec::new(), space_scene: None, flight: None, flight_cam: None, flight_quads: Vec::new(), body: None,
+        fx_quads: Vec::new(), fx_quads_first: Vec::new(), frame_quads: Vec::new(), exhaust: Default::default(), scene_wad: None, shared_scenes: None, scene_slots: Vec::new(), movie: None, movie_picture: None, leaving: None, scene_listener: None, movie_started: false, hero_loops: [-1; 9], pause: None, pause_opened: false, local_map: None, death_fade: None, qs: Default::default(), qs_paused: false, vendor: Default::default(), upgrade: None, upgrade_fills: Vec::new(), space_scene: None, flight: None, flight_cam: None, flight_quads: Vec::new(), body: None,
         help: Default::default(), boxes: Default::default(), glyphs: None, texts: rc_formats::strings::parse_strings(&lv.gameplay, rc_formats::strings::lang::ENGLISH).map_err(|e| eprintln!("play: no help texts ({e:#})")).unwrap_or_default(),
         trace: std::env::var("RC_PLAY_TRACE").is_ok_and(|v| v.trim() == "1"),
     })
