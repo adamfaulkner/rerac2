@@ -100,6 +100,11 @@ impl TfragLodUniform {
     }
 }
 
+fn terrain_lod_scale(detail: crate::graphics::Detail) -> f32 {
+    // Keep the authored terrain LOD transitions on Oozla's layered cliffs.
+    if cfg!(feature = "rg40xxh") && crate::level_load::level_index() == 1 { 1.0 } else { detail.lod_scale() }
+}
+
 /// Every frame after the game tick (crate::play's `game_fog`): the tfrag materials' LOD constants from the frame's fog
 /// ([`TfragLodUniform::set_fog`]), written only where they changed.
 fn update_lod_constants(
@@ -109,7 +114,7 @@ fn update_lod_constants(
     mut materials: ResMut<Assets<crate::tfrag_render::TfragMaterial>>,
 ) {
     let Some(state) = state else { return };
-    let scale = gfx.detail.lod_scale();
+    let scale = terrain_lod_scale(gfx.detail);
     let stale: Vec<_> = materials
         .iter()
         .filter(|(_, m)| {
@@ -285,7 +290,7 @@ pub(crate) fn update_tfrag_modes(
     let (Some(mut state), Some((cam, proj))) = (state, cams.iter().next()) else { return };
     let _timing = crate::benchmark::scope(crate::benchmark::Phase::TerrainLod);
     // The Detail distance option (crate::graphics) scales the thresholds `trunc(D·1024)`; ×1 is the game's exactly.
-    let scale = gfx.detail.lod_scale();
+    let scale = terrain_lod_scale(gfx.detail);
     let thresholds = if scale == 1.0 { state.thresholds } else { state.block.lod_distances().map(|d| (d * scale * 1024.0) as i32) };
     // `UpdateViewContext`'s planes (0x18cdb0 / 0x18cee0) from the view's tangent: a flown ship widens it.
     let tans = game_camera::projection_tans(proj);

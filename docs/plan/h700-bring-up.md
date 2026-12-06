@@ -110,7 +110,11 @@ state 10 and a returning throw enters state 11.
 | --- | --- | ---: |
 | Square after Ratchet crouches | `70-125:press R1,76:press SQUARE` | 155 |
 | R1 and Square on the same tick | `70:press R1+SQUARE` | 180 |
+| Four throws without releasing R1 | `70-560:press R1,76:press SQUARE,210:press SQUARE,340:press SQUARE,470:press SQUARE` | 560 |
 | L1 aim and subsequent throw | `50-500:press L1,92-140:rstick 0 -0.55,180:press SQUARE` | 135 and 290 |
+
+Each throw in the held-R1 replay should reach states 10 and 11, then put
+Ratchet back in his crouch in time for the next Square press.
 
 Use a private 640×480 Weston output for `RC_CAPTURE_WINDOW=1` so the
 capture includes the handheld display lift. The Oozla spawn overlooks
@@ -123,6 +127,22 @@ with `RC_MOBY_TRACE=0b1a`. The swamp scientist starts sequence 2
 and cycles between 1 and 2 while Ratchet is elsewhere. Set
 `RC_HERO_AT=229.07791,476.53198,108.8,0` to exercise the trigger.
 The scientist should play sequence 3 and leave the scene.
+
+The second scientist is the one surrounded by five spitters. Set
+`RC_PLAY_FLY=1 RC_CAM=262,501,112,268.4,505.8,110.2 RC_HERO_AT=263,502,109,0.61`
+with `RC_MOBY_TRACE=0b1a,0b2b`. The second scientist plays sequence 4.
+Use `RC_GIVE_ITEMS=42` and
+`RC_PLAY_SCRIPT='20:press TRIANGLE,45:press CIRCLE,110:press CIRCLE,180:press CIRCLE'`
+to replay the fight. He should play sequences 11 and 3, then leave by
+frame 370.
+
+Frame 85 at `RC_CAM=256,447,120,322,507,120` frames the terraces and their
+hanging foliage. At `RC_CAM=238,466,116,330,540,122`, check the tree
+silhouettes and the cliffs above the Dynamo route.
+
+For the platinum bolt, set `RC_HERO_AT=295,337,118,-2.4` with
+`RC_PLAY_FLY=1 RC_CAM=294.5,336.7,119.6,290.5,334.2,118.2`.
+Frame 148 shows a glint above the bolt and one drifting toward its base.
 
 Use the close scientist view to check for a yellow or white flash where
 the swamp crosses the near clip plane. For the sky, capture a camera

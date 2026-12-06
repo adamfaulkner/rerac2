@@ -136,6 +136,8 @@ pub struct TieLodInput {
     pub dists: [f32; 3],
     /// A retail mesh LOD chosen for the constrained handheld renderer.
     pub fixed_lod: Option<u32>,
+    /// One bit per LOD with renderable triangles.
+    pub mesh_lods: u8,
     /// Wind sway: `(mode, origin)` with `mode = (flags_24 & 6) >> 1` and the origin in game coordinates, for
     /// instances of a class `TieProc` sways (`flags_24 & 9 == 0`, mode ≠ 0).
     pub sway: Option<(u16, [f32; 3])>,
@@ -297,6 +299,12 @@ fn record(inp: &TieLodInput, eye: Vec3, rows: &[Vec3; 3], fog: [u32; 4], force_l
     let dists = if scale == 1.0 { inp.dists } else { inp.dists.map(|d| d * scale) };
     let pick = if let Some(lod) = inp.fixed_lod { TieLodPick::fixed(lod) }
         else if force_lod0 { TieLodPick::fixed(0) } else { tie_lod(depth, dists) };
+    // Some classes stop at LOD 0 or 1. Keep the closest available mesh if
+    // the distance calls for one that has no packets.
+    let pick = if inp.mesh_lods & (1 << pick.lod) != 0 { pick }
+        else if let Some(lod) = (0..=pick.lod).rev().chain(pick.lod + 1..3)
+            .find(|&lod| inp.mesh_lods & (1 << lod) != 0) { TieLodPick::fixed(lod) }
+        else { return ([LOD_CULLED, 0, 0, 0], 0) };
     let bin = match (pick.lod, pick.w != 0.0) { (0, false) => 1, (0, true) => 2, (1, _) => 3, _ => 4 };
     ([pick.lod | fog_at(depth, fog) << 8, pick.k.to_bits(), pick.w.to_bits(), pick.z.to_bits()], bin)
 }
@@ -317,7 +325,11 @@ pub fn update_tie_lods(
     mut last_print: Local<f32>,
     mut vis: Query<&mut Visibility>,
 ) {
-    let scale = gfx.detail.lod_scale();
+    let scale = if cfg!(feature = "rg40xxh") && crate::level_load::level_index() == 1 {
+        1.0
+    } else {
+        gfx.detail.lod_scale()
+    };
     let (Some(mut state), Some((cam, proj))) = (state, cams.iter().next()) else { return };
     let _timing = crate::benchmark::scope(crate::benchmark::Phase::TieLod);
     let tans = game_camera::projection_tans(proj);
@@ -435,6 +447,18 @@ mod tests {
         assert!(f.lod == 1 && close(f.k, 0.5), "{f:?}");
         // The tests run in the game's order: far < depth wins over depth <= mid.
         assert_eq!(tie_lod(15.0, [10.0, 20.0, 12.0]), TieLodPick::fixed(2));
+    }
+
+    #[test]
+    fn a_missing_far_lod_keeps_the_last_available_mesh() {
+        let inp = TieLodInput {
+            sphere: [0.0, 0.0, 50.0, 5.0], dist: 720.0, dists: D,
+            fixed_lod: None, mesh_lods: 0b011, sway: None,
+        };
+        let tans = crate::game_camera::default_tans();
+        let (rec, _) = record(&inp, Vec3::ZERO, &[Vec3::X, Vec3::Y, Vec3::Z],
+            [0; 4], false, (tans, plane_scale(tans)), 1.0);
+        assert_eq!(rec[0] & 0xff, 1);
     }
 
     #[test]

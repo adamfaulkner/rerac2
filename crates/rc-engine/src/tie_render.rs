@@ -97,6 +97,10 @@ fn coarse_lod(class: &LevelTieClass) -> Option<usize> {
     }
     // Keep the full rung geometry on Aranos's first ladder.
     if aranos_ladder(class) { return Some(0); }
+    // Oozla's main trees and layered cliffs need the authored high-detail
+    // silhouettes near the route. Use their coarse meshes in the distance.
+    if cfg!(feature = "rg40xxh") && crate::level_load::level_index() == 1
+        && matches!(class.o_class, 2570..=2572 | 2574 | 2817) { return None; }
     class.class.lods.iter().rposition(|packets| packets.iter().any(|packet|
         tie::tie_triangles(packet).iter().any(|triangle|
             strip_triangle(triangle) && class.texture_table_index(triangle.ad_gif).is_some())))
@@ -548,6 +552,7 @@ fn spawn_ties_on(
     let mut parts: HashMap<usize, Vec<Part>> = HashMap::new();
     let fixed_lods: HashMap<usize, u32> = used.iter().filter_map(|&ci|
         coarse_lod(&ties.classes[ci]).map(|lod| (ci, lod as u32))).collect();
+    let mut mesh_lods = vec![0u8; ties.classes.len()];
     for &ci in &used {
         let class = &ties.classes[ci];
         let lod = fixed_lods.get(&ci).copied();
@@ -557,6 +562,11 @@ fn spawn_ties_on(
             .filter_map(|triangle| class.texture_table_index(triangle.ad_gif))
             .all(|texture| atlas.entries.contains_key(&texture)));
         let p = build_parts(class, meshes, &mut st.untextured, supported);
+        for part in &p {
+            for (lod, &triangles) in part.triangles.iter().enumerate() {
+                if triangles != 0 { mesh_lods[ci] |= 1 << lod; }
+            }
+        }
         st.meshes += p.len();
         st.vertices += p.iter().map(|p| meshes.get(&p.mesh).map_or(0, |m| m.count_vertices())).sum::<usize>();
         parts.insert(ci, p);
@@ -606,6 +616,7 @@ fn spawn_ties_on(
             None => None,
         };
         lod_inputs.push(crate::tie_lod::TieLodInput { sphere, dist: lod_dist, dists, sway,
+            mesh_lods: ties.class_of[ii].map_or(0, |ci| mesh_lods[ci]),
             fixed_lod: ties.class_of[ii].and_then(|ci| fixed_lods.get(&ci).copied()) });
         let first = (colour_bytes.len() / 4) as u32;
         for c in &ties.colors[ii] { colour_bytes.extend_from_slice(c); }
