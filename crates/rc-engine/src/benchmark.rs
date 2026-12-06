@@ -1,4 +1,4 @@
-//! Wall-clock timing of a single windowed gameplay route.
+//! Wall-clock timing of a scripted windowed route.
 
 use bevy::prelude::*;
 use std::{sync::atomic::{AtomicBool, AtomicU64, Ordering}, time::Instant};
@@ -44,6 +44,31 @@ pub fn note_script_input(tick: u64) {
     let _ = tick;
 }
 
+/// Route milestones logged relative to the same clock as successful presents.
+pub fn milestone(name: &str, value: i32) {
+    #[cfg(all(target_os = "linux", feature = "gles"))]
+    linux::milestone(name, value);
+    #[cfg(not(all(target_os = "linux", feature = "gles")))]
+    let _ = (name, value);
+}
+
+#[cfg(all(target_os = "linux", feature = "rg40xxh"))]
+pub fn note_movie_upload() { linux::note_movie_upload(); }
+
+pub fn measuring_movie() -> bool {
+    #[cfg(all(target_os = "linux", feature = "gles"))]
+    return linux::measuring_movie();
+    #[cfg(not(all(target_os = "linux", feature = "gles")))]
+    false
+}
+
+pub fn note_movie_frame(expected: u64, received: u64, pcm_frames: usize) {
+    #[cfg(all(target_os = "linux", feature = "gles"))]
+    linux::note_movie_frame(expected, received, pcm_frames);
+    #[cfg(not(all(target_os = "linux", feature = "gles")))]
+    let _ = (expected, received, pcm_frames);
+}
+
 pub fn configure(app: &mut App, headless: bool) -> anyhow::Result<()> {
     let Some(value) = std::env::var_os("RC_BENCH_SECONDS") else {
         return Ok(());
@@ -63,7 +88,16 @@ pub fn configure(app: &mut App, headless: bool) -> anyhow::Result<()> {
                 && !crate::front_end::requested(),
             "Timing requires a gameplay level and a realtime run without captures"
         );
-        linux::configure(app, seconds)
+        let route = match std::env::var("RC_BENCH_ROUTE").as_deref() {
+            Err(std::env::VarError::NotPresent) => linux::Route::Gameplay,
+            Ok("cinematic") => linux::Route::Cinematic,
+            Ok("transition") => linux::Route::Transition,
+            Ok("space") => linux::Route::Space,
+            _ => anyhow::bail!("RC_BENCH_ROUTE must be cinematic, transition or space"),
+        };
+        anyhow::ensure!(route != linux::Route::Cinematic || cfg!(feature = "rg40xxh"),
+            "Cinematic present timing requires the RG40XX H movie upload path");
+        linux::configure(app, seconds, route)
     }
     #[cfg(not(all(target_os = "linux", feature = "gles")))]
     {
@@ -89,6 +123,47 @@ mod linux {
     const START_TIMEOUT: Duration = Duration::from_secs(120);
     static ACTIVE: AtomicBool = AtomicBool::new(false);
     static FIRST_INPUT: AtomicU64 = AtomicU64::new(u64::MAX);
+    static DIAGNOSTIC: AtomicBool = AtomicBool::new(false);
+    static MOVIE: AtomicBool = AtomicBool::new(false);
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub(super) enum Route { Gameplay, Cinematic, Transition, Space }
+
+    pub(super) fn milestone(name: &str, value: i32) {
+        if !DIAGNOSTIC.load(Ordering::Relaxed) { return; }
+        let now = Instant::now();
+        let presents = PRESENTS.lock().unwrap();
+        if let Some(trace) = &presents.trace {
+            if now < trace.end {
+                println!("RC_BENCH_EVENT {} {name} {value}", (now - trace.begin).as_micros());
+            }
+        }
+    }
+
+    pub(super) fn measuring_movie() -> bool { MOVIE.load(Ordering::Relaxed) }
+
+    pub(super) fn note_movie_frame(expected: u64, received: u64, pcm_frames: usize) {
+        if !measuring_movie() { return; }
+        let mut presents = PRESENTS.lock().unwrap();
+        if let Some(movie) = presents.trace.as_mut().and_then(|trace| trace.movie.as_mut()) {
+            movie.received = received;
+            if received > 0 {
+                movie.play_ticks += 1;
+                movie.starved_ticks += u64::from(expected > received);
+                movie.max_picture_deficit = movie.max_picture_deficit.max(expected.saturating_sub(received));
+            }
+            movie.pcm_frames += pcm_frames as u64;
+        }
+    }
+
+    #[cfg(feature = "rg40xxh")]
+    pub(super) fn note_movie_upload() {
+        if !measuring_movie() { return; }
+        let mut presents = PRESENTS.lock().unwrap();
+        if let Some(movie) = presents.trace.as_mut().and_then(|trace| trace.movie.as_mut()) {
+            movie.pending = true;
+        }
+    }
 
     pub(super) fn note_script_input(tick: u64) {
         if ACTIVE.load(Ordering::Relaxed) && FIRST_INPUT.load(Ordering::Relaxed) == u64::MAX {
@@ -107,11 +182,24 @@ mod linux {
         end: Instant,
         offsets_us: Vec<u64>,
         overflow: bool,
+        movie: Option<Movie>,
+    }
+
+    #[derive(Default)]
+    struct Movie {
+        pending: bool,
+        present_us: Vec<u64>,
+        received: u64,
+        play_ticks: u64,
+        starved_ticks: u64,
+        max_picture_deficit: u64,
+        pcm_frames: u64,
     }
 
     #[derive(Resource)]
     struct Benchmark {
         duration: Duration,
+        route: Route,
         timeout: Instant,
         warmup_end: Option<Instant>,
         window: Option<Window>,
@@ -120,6 +208,8 @@ mod linux {
     struct Window {
         end: Instant,
         level: i32,
+        last_level: i32,
+        last_generation: u64,
         play_time: i32,
         fixed_ticks: u64,
         gameplay_ticks: u64,
@@ -132,14 +222,19 @@ mod linux {
         camera_sweep_rad: f32,
         start_position: [f32; 3],
         displacement: f32,
+        ship_ticks: u64,
+        ship_start: Option<Vec3>,
+        ship_displacement: f32,
+        arrival_play_ticks: u64,
     }
 
-    pub(super) fn configure(app: &mut App, seconds: u64) -> anyhow::Result<()> {
+    pub(super) fn configure(app: &mut App, seconds: u64, route: Route) -> anyhow::Result<()> {
         wgpu::hal::gles::set_present_observer(record_present)
             .map_err(|_| anyhow::anyhow!("EGL present timing was already configured"))?;
         ACTIVE.store(true, Ordering::Relaxed);
         app.insert_resource(Benchmark {
             duration: Duration::from_secs(seconds),
+            route,
             timeout: Instant::now() + START_TIMEOUT,
             warmup_end: None,
             window: None,
@@ -161,9 +256,11 @@ mod linux {
         if let Some(trace) = &mut presents.trace {
             if now >= trace.begin && now < trace.end {
                 if trace.offsets_us.len() < trace.offsets_us.capacity() {
-                    trace
-                        .offsets_us
-                        .push((now - trace.begin).as_micros() as u64);
+                    let offset = (now - trace.begin).as_micros() as u64;
+                    trace.offsets_us.push(offset);
+                    if let Some(movie) = &mut trace.movie {
+                        if std::mem::take(&mut movie.pending) { movie.present_us.push(offset); }
+                    }
                 } else {
                     trace.overflow = true;
                 }
@@ -171,14 +268,15 @@ mod linux {
         }
     }
 
-    fn count_ticks(mut bench: ResMut<Benchmark>, play: Option<Res<Play>>) {
-        let Some(window) = &mut bench.window else {
-            return;
-        };
+    fn count_ticks(
+        mut bench: ResMut<Benchmark>,
+        play: Option<Res<Play>>,
+        generation: Res<crate::level_switch::LevelGeneration>,
+    ) {
+        let route = bench.route;
+        let Some(window) = &mut bench.window else { return };
         let now = Instant::now();
-        if now >= window.end {
-            return;
-        }
+        if now >= window.end { return; }
         if let Some(start) = window.fixed_start.take() {
             window.fixed_us += (now - start).as_micros() as u64;
         }
@@ -188,25 +286,42 @@ mod linux {
             return;
         };
         let game = &play.game;
-        if game.level != window.level || game.play_time < window.play_time {
+        if game.level != window.last_level || generation.0 != window.last_generation || game.play_time < window.play_time {
             window.level_changed = true;
-            return;
+            if route != Route::Transition { return; }
+            window.last_level = game.level;
+            window.last_generation = generation.0;
+            window.play_time = game.play_time;
         }
-        window.gameplay_ticks += (game.play_time - window.play_time) as u64;
+        let elapsed = (game.play_time - window.play_time) as u64;
+        window.gameplay_ticks += elapsed;
         window.play_time = game.play_time;
         window.end_tick = play.ticks;
+        if route == Route::Transition && game.level != window.level && play.benchmark_at_play() && elapsed > 0 {
+            if window.arrival_play_ticks == 0 { milestone("destination_play", game.level); }
+            window.arrival_play_ticks += elapsed;
+        }
+        if route == Route::Space {
+            if let Some(position) = play.benchmark_ship_position() {
+                window.ship_ticks += 1;
+                let origin = *window.ship_start.get_or_insert(position);
+                window.ship_displacement = window.ship_displacement.max(position.distance(origin));
+            }
+        }
+        // These measurements describe only the starting level.
+        if window.level_changed { return; }
         let yaw = play.camera.yaw();
         use std::f32::consts::{PI, TAU};
         window.camera_sweep_rad += ((yaw - window.yaw + PI).rem_euclid(TAU) - PI).abs();
         window.yaw = yaw;
-        let [x, y, z] = play.hero.pos;
-        let [a, b, c] = window.start_position;
-        window.displacement = window.displacement.max(((x - a).powi(2) + (y - b).powi(2) + (z - c).powi(2)).sqrt());
+        let distance = Vec3::from_array(play.hero.pos).distance(Vec3::from_array(window.start_position));
+        window.displacement = window.displacement.max(distance);
     }
 
     fn advance(
         mut bench: ResMut<Benchmark>,
         play: Option<Res<Play>>,
+        generation: Res<crate::level_switch::LevelGeneration>,
         mut exit: MessageWriter<AppExit>,
     ) {
         let now = Instant::now();
@@ -220,6 +335,20 @@ mod linux {
             let first_input = FIRST_INPUT.load(Ordering::Relaxed);
             let first_input = if first_input == u64::MAX { "null".to_owned() } else { first_input.to_string() };
             MEASURING.store(false, Ordering::Relaxed);
+            DIAGNOSTIC.store(false, Ordering::Relaxed);
+            MOVIE.store(false, Ordering::Relaxed);
+            if let Some(movie) = &trace.movie {
+                println!("RC_BENCH_MOVIE {{\"received\":{},\"play_ticks\":{},\"starved_ticks\":{},\"max_picture_deficit\":{},\"pcm_frames\":{},\"audio_requested\":{},\"present_us\":{:?}}}",
+                    movie.received, movie.play_ticks, movie.starved_ticks, movie.max_picture_deficit,
+                    movie.pcm_frames, crate::audio_out::enabled(), movie.present_us);
+            }
+            if bench.route == Route::Transition {
+                println!("RC_BENCH_TRANSITION {{\"end_level\":{},\"level_changes\":{},\"destination_play_ticks\":{}}}",
+                    window.last_level, window.last_generation, window.arrival_play_ticks);
+            }
+            if bench.route == Route::Space {
+                println!("RC_BENCH_SPACE {{\"ship_ticks\":{},\"displacement\":{}}}", window.ship_ticks, window.ship_displacement);
+            }
             let phase_us = PHASE_US.each_ref().map(|phase| phase.load(Ordering::Relaxed));
             println!(
                 "RC_BENCH_PHASE_US {{\"created_actors\":{},\"placed_actor_lod\":{},\"placed_pose\":{},\"terrain_lod\":{},\"tie_lod\":{},\"indices\":{},\"particles\":{},\"hud\":{},\"vertex_data_upload\":{}}}",
@@ -235,7 +364,7 @@ mod linux {
                 window.fixed_us, phase_us[0], phase_us[1], phase_us[2], phase_us[3], phase_us[4], window.camera_sweep_rad,
                 window.displacement, trace.offsets_us
             );
-            if trace.offsets_us.is_empty() || trace.overflow || window.level_changed {
+            if trace.offsets_us.is_empty() || trace.overflow || (window.level_changed && bench.route != Route::Transition) {
                 exit.write(AppExit::error());
             } else {
                 exit.write(AppExit::Success);
@@ -254,9 +383,9 @@ mod linux {
         if PRESENTS.lock().unwrap().first.is_none() {
             return;
         }
-        if now < *bench.warmup_end.get_or_insert(now + WARMUP) {
-            return;
-        }
+        let immediate = matches!(bench.route, Route::Cinematic | Route::Transition);
+        let warmup = if immediate { Duration::ZERO } else { WARMUP };
+        if now < *bench.warmup_end.get_or_insert(now + warmup) { return; }
 
         let end = now + bench.duration;
         // Preallocate for up to 240 presents/sec so recording never has to grow the buffer.
@@ -266,10 +395,16 @@ mod linux {
             end,
             offsets_us: Vec::with_capacity(capacity),
             overflow: false,
+            movie: (bench.route == Route::Cinematic).then(|| Movie {
+                present_us: Vec::with_capacity(capacity),
+                ..Movie::default()
+            }),
         });
         bench.window = Some(Window {
             end,
             level: play.game.level,
+            last_level: play.game.level,
+            last_generation: generation.0,
             play_time: play.game.play_time,
             fixed_ticks: 0,
             gameplay_ticks: 0,
@@ -282,7 +417,13 @@ mod linux {
             camera_sweep_rad: 0.0,
             start_position: play.hero.pos,
             displacement: 0.0,
+            ship_ticks: 0,
+            ship_start: None,
+            ship_displacement: 0.0,
+            arrival_play_ticks: 0,
         });
+        DIAGNOSTIC.store(immediate, Ordering::Relaxed);
+        MOVIE.store(bench.route == Route::Cinematic, Ordering::Relaxed);
         MEASURING.store(true, Ordering::Relaxed);
         println!(
             "RC_BENCH measuring level {} for {} seconds",

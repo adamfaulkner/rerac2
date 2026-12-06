@@ -503,6 +503,8 @@ fn upload_movies(
             TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) },
             Extent3d { width, height, depth_or_array_layers: 1 },
         );
+        #[cfg(all(target_os = "linux", feature = "rg40xxh"))]
+        crate::benchmark::note_movie_upload();
     }
 }
 

@@ -167,6 +167,12 @@ pub struct AudioOut {
 impl AudioOut {
     pub fn system(&mut self) -> &mut AudioSystem { &mut self.system }
 
+    /// Output-ring counters for native diagnostics.
+    pub(crate) fn ring_stats(&self) -> (u64, u64) {
+        let ring = self.ring.0.lock().unwrap_or_else(|e| e.into_inner());
+        (ring.underruns, ring.dropped)
+    }
+
     /// A runtime level change (crate::level_switch): the next level's sound data (bank, defs, sound instances, music) in a
     /// new audio system, with the options, the reverb switch and the logs of the old one; the output (ring, WAV capture,
     /// frame count) goes on.
