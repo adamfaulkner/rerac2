@@ -2,7 +2,7 @@
 resolver = "2"
 # Product crates (ship) under crates/; dev-only tools under tools/ (never shipped; product never depends on them).
 members = ["crates/rc-formats", "crates/rc-engine", "crates/rc-game", "crates/rc-extract", "crates/rc-video", "tools/trace", "tools/repo-checks", "tools/xtask"]
-exclude = ["vendor/naga", "vendor/wgpu-hal"]
+exclude = ["vendor/bevy_render", "vendor/naga", "vendor/wgpu-hal"]
 
 [workspace.package]
 # The one ReRAC2 version (every crate: `version.workspace = true`). Release tags are `v<version>[-pre]`
@@ -28,6 +28,8 @@ opt-level = 3
 debug = false
 
 [patch.crates-io]
+# Align dedicated mesh buffers without increasing the visible index count.
+bevy_render = { path = "vendor/bevy_render" }
 # Keep sample-index code generation and multisampled texture binding correct on GLES.
 naga = { path = "vendor/naga" }
 wgpu-hal = { path = "vendor/wgpu-hal" }
