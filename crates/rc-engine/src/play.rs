@@ -673,8 +673,10 @@ fn tick(
     }
     #[cfg(feature = "qa")]
     let survey_input = survey.as_mut().map(|qa| {
+        qa.enter_level(p.game.level, &p.hero, p.mobys.as_ref().map(|m| &m.world));
         let active = p.game.scenes.mode == rc_game::scene::PLAY
-            && !p.game.travel.blocks_play() && p.game.next_level.is_none();
+            && !p.game.travel.blocks_play() && p.game.next_level.is_none() && p.pause.is_none()
+            && p.local_map.as_ref().is_none_or(|m| !m.visible) && p.game.held_fade.is_none();
         let scripted = script.0.is_some();
         let (eye, rows) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
         qa.step(&p.hero, &p.game, p.ship.as_ref(), eye, rows[0], level.0.collision.as_ref(), active, scripted)

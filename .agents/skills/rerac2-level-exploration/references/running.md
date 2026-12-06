@@ -28,8 +28,9 @@ finding. The handheld runs on the real game clock.
 
 Build the engine with the existing pinned ARM container and
 `RERAC2_ARM_QA=1 tools/handheld/build-arm.sh --engine-only <candidate>`. Make the
-engine cache with `tools/handheld/pack-engine-cache.py` and extract its
-`engine.squashfs` entry for the runner. Use the enrolled SSH command from the
+standalone image with
+`tools/handheld/pack-engine-cache.py --squashfs-only <candidate> <image.squashfs>`.
+Use the enrolled SSH command from the
 handheld workflow and the original ReRAC checkout's shared
 `tools/handheld/src/muos_app_run.py`.
 
@@ -49,11 +50,19 @@ controls before a longer sweep.
 ## Coverage and focused replays
 
 The initial suite surveys all 27 WAD entries, the Aranos-to-Oozla trip, and two
-Oozla branches. Use a level's checkpoints as branch starts where gates, races,
-puzzles, or bosses block discovery. Add a branch in
-`tools/handheld/qa.py` with a starting position, optional controller script or
-waypoints, and expected level entries. Positions are game-space coordinates.
-Use `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
+Oozla branches. After an entry survey, run a fresh `local` or `handheld` pass
+with `--checkpoints-from <entry-run>`. This uses the same game data and starts
+short exploratory cases at unvisited authored checkpoint locations. These cases
+cover the area around each checkpoint. The entry survey and authored routes
+provide evidence of which checkpoints Ratchet reached through his controls.
+
+For gates, races, puzzles and bosses, add a branch in `tools/handheld/qa.py`
+with a starting position, pad script or waypoints, expected level entries and
+ordered milestones. Use actual play events for the milestones. The Oozla
+ambush case checks two different visible struggle poses, then the scientist's
+reaction and dive. The Aranos branch requires active gameplay after the
+arrival on Oozla. Positions are game-space coordinates. Use
+`RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
 
 For any level where the opening scenes consume the budget, keep the scene
 captures and run that level again with `--gameplay-only` in a fresh directory.
@@ -62,3 +71,6 @@ Collect a gameplay frame on each side of a suspected freeze or disappearance,
 and keep the case, game log, result, and device receipt together. The case budget
 ends the exploration even if an interaction needs more inputs. Report the
 unreached route or objective so the next run can start there.
+Use `report --check` for automated runs. A failed assertion or a case from
+the recorded plan without a result makes the command fail. The report keeps
+visual leads and incomplete exploratory routes available for review.

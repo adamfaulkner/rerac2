@@ -6,6 +6,7 @@ use rc_game::{
     collision::{coll_line, QueryFlags},
     game::GameState,
     hero::{physics::V3, Hero},
+    moby::MobyWorld,
     pad::{button, PadInput},
     ship::Flight,
 };
@@ -38,8 +39,8 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         ticks: 0, budget: ticks, level: -1, active: 0, recoveries: 0, stalls: 0,
         visited: HashMap::new(), hazards: HashMap::new(), probe_from: None, heading: 0.0, jump_at: None,
         reading: None, pending: None, capture_dir,
-        images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: 36, interval, done_at: None,
-        waypoints, waypoint: 0, last_progress: None, stuck_probe: false,
+        images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: 36, interval, last_view: None, done_at: None,
+        waypoints, waypoint: 0, last_progress: None, checkpoint: None, stuck_probe: false,
     }).add_systems(Update, publish);
     Ok(())
 }
@@ -64,10 +65,12 @@ pub(crate) struct Survey {
     shots: usize,
     next_sample: u64,
     interval: u64,
+    last_view: Option<u64>,
     done_at: Option<Instant>,
     waypoints: Vec<V3>,
     waypoint: usize,
     last_progress: Option<(Option<usize>, usize, u32, i32)>,
+    checkpoint: Option<V3>,
     stuck_probe: bool,
 }
 
@@ -90,6 +93,23 @@ fn position(v: V3) -> V3 {
 }
 
 impl Survey {
+    pub(crate) fn enter_level(&mut self, level: i32, hero: &Hero, world: Option<&MobyWorld>) {
+        if self.level == level || self.ticks >= self.budget { return; }
+        println!("RC_QA {{\"event\":\"entry\",\"level\":{level},\"tick\":{}}}", self.ticks + 1);
+        self.level = level;
+        self.probe_from = None;
+        self.heading = hero.rot[2];
+        self.last_progress = None;
+        self.checkpoint = None;
+        if let Some(world) = world {
+            // Spawn-point mobys carry the level's authored checkpoint positions.
+            for m in world.mobys.iter().filter(|m| m.o_class == 0x0325 && m.pv_i(8) & 8 == 0) {
+                println!("RC_QA {{\"event\":\"checkpoint_location\",\"level\":{level},\"index\":{},\"pos\":{:?},\"yaw\":{},\"gate\":{}}}",
+                    m.index, position(m.pos), position(m.rot)[2], m.pv_i(0x18));
+            }
+        }
+    }
+
     pub(crate) fn step(&mut self, hero: &Hero, game: &GameState, ship: Option<&Flight>, eye: V3,
         forward: V3, collision: Option<&Collision>, active: bool, scripted: bool) -> PadInput
     {
@@ -97,13 +117,6 @@ impl Survey {
         self.ticks += 1;
         let flight = ship.is_some() || matches!(game.level, 5 | 10 | 15 | 25);
         let pos = position(ship.map_or(hero.pos, |s| s.pos));
-        if self.level != game.level {
-            println!("RC_QA {{\"event\":\"entry\",\"level\":{},\"tick\":{}}}", game.level, self.ticks);
-            self.level = game.level;
-            self.probe_from = None;
-            self.heading = hero.rot[2];
-            self.last_progress = None;
-        }
         self.reading = Some(Reading {
             tick: self.ticks, level: game.level, state: hero.state, mode: game.scenes.mode as i32,
             pos, eye: position(eye), forward: position(forward), hp: ship.map_or(hero.hp, |s| s.hull),
@@ -111,6 +124,13 @@ impl Survey {
         });
         if !active { return PadInput::neutral(); }
         self.active += 1;
+        let checkpoint = game.checkpoint.map(|(pos, _)| position(pos));
+        if self.checkpoint != checkpoint {
+            self.checkpoint = checkpoint;
+            if let Some(pos) = checkpoint {
+                println!("RC_QA {{\"event\":\"checkpoint\",\"level\":{},\"tick\":{},\"pos\":{pos:?}}}", game.level, self.ticks);
+            }
+        }
         if self.active % 12 == 1 {
             // Cells include height and level so stacked paths and travel count separately.
             *self.visited.entry(cell(game.level, pos)).or_default() += 1;
@@ -120,14 +140,14 @@ impl Survey {
             println!("RC_QA {{\"event\":\"progress\",\"tick\":{},\"level\":{},\"checkpoint\":{},\"mission_bytes\":{},\"bolts\":{},\"variant\":{}}}",
                 self.ticks, game.level, progress.0.map_or(-1, |i| i as i64), progress.1, progress.2, progress.3);
         }
-        if scripted { return PadInput::neutral(); }
-        if flight { return flight_pad(self.active); }
         let target = self.waypoints.get(self.waypoint).copied();
         if target.is_some_and(|to| horizontal(pos, to) < 2.0 && (pos[2] - to[2]).abs() < 4.0) {
             println!("RC_QA {{\"event\":\"waypoint\",\"index\":{},\"tick\":{},\"level\":{}}}", self.waypoint, self.ticks, game.level);
             self.waypoint += 1;
             self.probe_from = None;
         }
+        if scripted { return PadInput::neutral(); }
+        if flight { return flight_pad(self.active); }
         let look = self.active % LOOK_TICKS >= LOOK_TICKS - 34;
         if look {
             self.probe_from = None;
@@ -217,13 +237,15 @@ fn flight_pad(tick: u64) -> PadInput {
 
 fn publish(mut commands: Commands, mut qa: ResMut<Survey>, mut exit: MessageWriter<AppExit>) {
     let done = qa.ticks >= qa.budget;
-    let event = qa.pending.take().or_else(|| {
-        if qa.ticks >= qa.next_sample {
-            qa.next_sample += qa.interval;
-            qa.reading
-        } else { None }
-    });
-    if let Some(r) = event {
+    let periodic = if qa.ticks >= qa.next_sample {
+        let remainder = (qa.ticks - qa.next_sample) % qa.interval;
+        // Several simulation steps can share a single rendered update.
+        qa.next_sample = qa.ticks.saturating_add(qa.interval - remainder);
+        qa.reading
+    } else { None };
+    let event = qa.pending.take().or(periodic);
+    if let Some(r) = event.filter(|r| Some(r.tick) != qa.last_view) {
+        qa.last_view = Some(r.tick);
         let file = format!("level-{:02}-tick-{:06}.png", r.level, r.tick);
         println!("RC_QA {{\"event\":\"view\",\"tick\":{},\"level\":{},\"pos\":{:?},\"eye\":{:?},\"forward\":{:?},\"hp\":{},\"state\":{},\"mode\":{},\"ship\":{},\"variant\":{},\"image\":\"{file}\"}}",
             r.tick, r.level, r.pos, r.eye, r.forward, r.hp, r.state, r.mode, r.ship, r.variant);

@@ -9,7 +9,7 @@ import subprocess
 import tarfile
 import time
 
-from qa import HERE, begin_case, cases, file_digest, finish_case, write_identity
+from qa import HERE, begin_case, check_checkpoint_source, file_digest, finish_case, plan_cases, write_identity
 
 
 def handheld(args):
@@ -20,8 +20,12 @@ def handheld(args):
         return subprocess.run([*ssh, shlex.join(command)], stdin=input_file, stdout=output_file or subprocess.PIPE,
                               stderr=subprocess.PIPE, check=True, timeout=timeout).stdout
 
-    pending = [(name, level, env, required) for name, level, env, required in cases(args.levels, args.branches, args.gameplay_only)
-               if not (args.output / name / 'result.json').exists()]
+    pending = []
+    for name, level, env, required in plan_cases(args):
+        if (args.output / name / 'result.json').exists():
+            begin_case(args.output, name, level, env, required, args.ticks, 'handheld')
+        else:
+            pending.append((name, level, env, required))
     if not pending:
         return
 
@@ -55,6 +59,7 @@ def handheld(args):
         boot = ('/usr/bin/python3', '-B', f'{stage}/qa_device.py', stage)
         digest = file_digest(args.image)
         data_identity = json.loads(remote(*boot, 'mount', digest))
+        check_checkpoint_source(args.checkpoints_from, data_identity['data_manifest_sha256'])
         write_identity(args.output / 'device-build.json', {'image': str(args.image), 'sha256': digest} | data_identity)
         for name, level, extra, required in pending:
             folder = begin_case(args.output, name, level, extra, required, args.ticks, 'handheld')
@@ -79,9 +84,9 @@ def handheld(args):
                         with payload.extractfile(item) as source, target.open('xb') as dest:
                             shutil.copyfileobj(source, dest)
                 (folder / 'device.tar').unlink()
-                finish_case(name, folder, info['exit_code'], folder / 'game.log')
                 if not info['menu_restored'] or not info['engine_verified']:
                     raise RuntimeError('Device run missed its engine identity or MuOS return check')
+                finish_case(name, folder, info['exit_code'], folder / 'game.log')
                 remote('rm', '-rf', '--', f'{stage}/{name}')
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
                 stderr = (error.stderr or b'').decode(errors='replace')
