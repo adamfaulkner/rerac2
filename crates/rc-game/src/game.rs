@@ -312,10 +312,10 @@ pub struct GameState {
 pub const FLAGS_LEN: usize = 0xcd;
 
 /// `0x2621e0`: the health levels, the XP / 32 to the next (each gives one health), −1 ends.
-const HP_LEVELS: [i16; 66] = [
+const HP_LEVELS: [i16; 67] = [
     0, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450, 480, 500, 520, 520, 520, 520, 520, 520, 520, 520, 520, 530, 530, 560,
     580, 600, 620, 640, 660, 680, 700, 720, 740, 760, 780, 800, 840, 810, 945, 1080, 1215, 1350, 1485, 1620, 1755, 1890, 2025,
-    2160, 2250, 2340, 2340, 2340, 2340, 2340, 2340, 2340, 2340, 2340, 2385, 2475, 2520, 2610, 2700, 2790, 2880,
+    2160, 2250, 2340, 2340, 2340, 2340, 2340, 2340, 2340, 2340, 2340, 2385, 2475, 2520, 2610, 2700, 2790, 2880, 3000,
 ];
 
 impl Default for GameState {
@@ -596,6 +596,15 @@ impl GameState {
             cum += HP_LEVELS[i] as i32;
         }
         (hp, [last, cum])
+    }
+
+    /// The HUD's fraction of the XP interval between health upgrades (L00 `0x441788`).
+    pub fn health_xp_progress(&self) -> f32 {
+        let [reached, next] = self.level_xp;
+        let span = next - reached;
+        if span <= 0 { return 0.0; }
+        let earned = ((self.xp >> 5) - reached).clamp(0, span);
+        earned as f32 / span as f32
     }
 
     /// `0x2d6258`'s health part (every 16th frame and the first): the health limit = the XP's + the nanotech
