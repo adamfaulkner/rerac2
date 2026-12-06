@@ -25,6 +25,10 @@ or a missing milestone provide a tick and a position for a short replay. A
 visual anomaly becomes a regression once it can be reproduced and paired with
 an expected state or comparable image. Keep incomplete route coverage visible
 in the report, including cases that ran out of time during opening scenes.
+Follow up the entry sweep with checkpoint-area surveys using
+`--checkpoints-from <entry-run>`. The extracted game's own checkpoint positions
+give each run a map of uncovered areas. Keep the established progression paths
+as pad replays with ordered milestones.
 
 ## First recorded sweep
 
@@ -50,3 +54,20 @@ The ARM QA image built from the initial controller work passed the Cortex-A53
 ABI and launcher checks in `work/handheld/qa-arm-verify.log`. The handheld
 connection attempt ended with SSH reporting no route to the device. A physical
 sweep starts from the idle MuOS menu using the recipe in the exploration skill.
+
+## Focused follow-ups
+
+- The Aranos entry sweep found four authored checkpoints and did not activate
+  any of them. Four generated follow-up cases each reached between 5 and 11
+  spatial cells. See `work/handheld/qa-coverage-entry/` and
+  `work/handheld/qa-coverage-checkpoints/`.
+- The Oozla ambush replay identified the frozen baseline and observed the
+  visible struggle, rescue reaction and dive on the fixed build. The travel
+  replay reached playable Oozla. See `work/handheld/qa-routes-v200/`.
+- The same Dobbo reset reached tick 862 again and completed with no overflow.
+  Eight matched post-startup images are identical to the baseline. See
+  `work/handheld/qa-fix-dobbo/validation.md`.
+- Boldan, the Aranos revisit and Damosel now reach normal gameplay on the
+  GLES profile with dedicated index buffers. The Boldan capture matches the
+  shared-buffer control pixel for pixel. See
+  `work/handheld/qa-index-buffers/results.json`.

@@ -125,7 +125,8 @@ def play(stage, name, timeout, case):
         raise ValueError('Invalid QA case')
     env = case['env']
     permitted = {'RC_LEVEL', 'RC_QA_TICKS', 'RC_QA_WAYPOINTS', 'RC_QA_CAPTURE_EVERY', 'RC_SAVE_DIR', 'RC_SETTINGS_FILE',
-                 'RC_SCENES', 'RC_HERO_AT', 'RC_GIVE_ITEMS', 'RC_PLAY_SCRIPT'}
+                 'RC_SCENES', 'RC_HERO_AT', 'RC_GIVE_ITEMS', 'RC_PLAY_SCRIPT',
+                 'RC_MOBY_TRACE', 'RC_MOBY_TRACE_EVERY', 'RC_MOBY_PV'}
     if (env.keys() - permitted or set(map(type, env.values())) != {str}
             or env.get('RC_SAVE_DIR') != '0' or env.get('RC_SETTINGS_FILE') != '0'):
         raise ValueError('QA case must use disposable settings and saves')

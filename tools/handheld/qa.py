@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -23,7 +24,25 @@ BRANCHES = {
     'oozla-swamp': (1, {'RC_HERO_AT': '229.1,476.5,108.8,0',
                          'RC_QA_WAYPOINTS': '229.7,478.5,108;238,466,116'}, {1}),
     'oozla-ambush': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '263,502,109,0.61', 'RC_GIVE_ITEMS': '42', 'RC_QA_CAPTURE_EVERY': '45',
+                          'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
                           'RC_PLAY_SCRIPT': '20:press TRIANGLE,45:press CIRCLE,110:press CIRCLE,180:press CIRCLE,205-400:rstick 0.64 0'}, {1}),
+}
+MILESTONES = {
+    'aranos-travel': [
+        dict(label='play resumes on Oozla', match=dict(event='progress', level=1)),
+    ],
+    'oozla-swamp': [
+        dict(label='swamp scientist approach', match=dict(event='waypoint', index=0, level=1)),
+        dict(label='exit from the swamp', match=dict(event='waypoint', index=1, level=1)),
+    ],
+    'oozla-ambush': [
+        dict(label='scientist visibly struggles',
+             match=dict(event='actor', level=1, moby_class='0x0b1a', pvar_50=2, drawn=1, seq=4), distinct='frame'),
+        dict(label='scientist reacts to the rescue',
+             match=dict(event='actor', level=1, moby_class='0x0b1a', pvar_50=2, target_seq=11)),
+        dict(label='scientist dives away',
+             match=dict(event='actor', level=1, moby_class='0x0b1a', pvar_50=2, drawn=1, seq=3, state=2), distinct='frame'),
+    ],
 }
 
 # Match the device's render workload in the local GLES lane. The handheld
@@ -37,9 +56,14 @@ PROFILE_ON = (
 ).split()
 PROFILE_OFF = 'MSAA SHADOWS MOBY_METAL MOBY_GLOW SWAY'.split()
 LOG_FAILURE = re.compile(r'panicked at|Validation Error|GL_INVALID_|[Dd]evice (?:[Ll]ost|is lost)|out of memory')
+ACTOR_TRACE = re.compile(
+    r'^moby trace tick (?P<tick>\d+): #(?P<index>\d+) class (?P<moby_class>0x[0-9a-f]+) '
+    r'state (?P<state>\d+) sub \d+ .*? drawn (?P<drawn>\d+) .*? seq (?P<seq>\d+)/(?P<target_seq>\d+) '
+    r'f (?P<frame>\d+)/\d+(?P<tail>.*)$')
+PVAR_TRACE = re.compile(r' \+0x([0-9a-f]+)=(-?\d+)(?=\s|$)')
 
 
-def cases(selection, branches, gameplay_only=False):
+def cases(selection, branches, gameplay_only=False, checkpoints_from=None):
     levels = set()
     for token in selection.split(','):
         first, dash, last = token.partition('-')
@@ -47,6 +71,22 @@ def cases(selection, branches, gameplay_only=False):
         if not (low in LEVELS and high in LEVELS and low <= high):
             raise ValueError(f'Invalid level range {token}')
         levels.update(range(low, high + 1))
+    if checkpoints_from is not None:
+        for level in sorted(levels):
+            source = checkpoints_from / f'level-{level:02d}' / 'result.json'
+            if not source.is_file():
+                continue
+            result = json.loads(source.read_text())
+            if 'checkpoints' not in result:
+                raise ValueError(f'{source} predates checkpoint coverage. Run a new entry survey.')
+            for point in result['checkpoints']:
+                if point['level'] != level or point['reached_tick'] is not None:
+                    continue
+                position = ','.join(str(value) for value in [*point['pos'], point['yaw']])
+                yield f'level-{level:02d}-checkpoint-{point["index"]}', level, {
+                    'RC_HERO_AT': position, 'RC_SCENES': '0',
+                }, {level}
+        return
     for level in sorted(levels):
         yield f'level-{level:02d}', level, {'RC_SCENES': '0'} if gameplay_only else {}, {level}
     if branches:
@@ -55,13 +95,72 @@ def cases(selection, branches, gameplay_only=False):
                 yield name, level, extra, required
 
 
-def read_events(path):
-    return [json.loads(line[len(EVENT):]) for line in path.read_text(errors='replace').splitlines()
-            if line.startswith(EVENT)]
+def plan_cases(args):
+    selected = list(cases(args.levels, args.branches, args.gameplay_only, args.checkpoints_from))
+    write_identity(args.output / 'suite.json', {'cases': [name for name, *_ in selected], 'ticks': args.ticks})
+    return selected
+
+
+def read_events(lines):
+    level = None
+    for line in lines:
+        if line.startswith(EVENT):
+            event = json.loads(line[len(EVENT):])
+            if event['event'] == 'entry':
+                level = event['level']
+            yield event
+        elif level is not None and (match := ACTOR_TRACE.match(line)):
+            values = match.groupdict()
+            pvars = {f'pvar_{offset}': int(value) for offset, value in PVAR_TRACE.findall(values.pop('tail'))}
+            moby_class = values.pop('moby_class')
+            yield dict(event='actor', level=level, moby_class=moby_class,
+                       **{key: int(value) for key, value in values.items()}, **pvars)
+
+
+def assess_milestones(expected, events):
+    pending = iter(events)
+    reached = []
+    for milestone in expected:
+        distinct = milestone.get('distinct')
+        first = None
+        for event in pending:
+            if not all(event.get(key) == value for key, value in milestone['match'].items()):
+                continue
+            if distinct:
+                if first is None:
+                    first = event
+                    continue
+                if event.get('index') != first.get('index') or event[distinct] == first[distinct]:
+                    continue
+            reached.append(dict(label=milestone['label'], tick=event['tick']))
+            break
+        else:
+            break
+    return reached, [milestone['label'] for milestone in expected[len(reached):]]
+
+
+def checkpoint_coverage(events, env):
+    activated = [event for event in events if event['event'] == 'checkpoint']
+    locations = [event for event in events if event['event'] == 'checkpoint_location']
+    # RC_HERO_AT also sets the initial respawn position. It cannot count as a
+    # triggered checkpoint when a run deliberately starts there.
+    if 'RC_HERO_AT' in env and activated:
+        start = [float(value) for value in env['RC_HERO_AT'].split(',')[:3]]
+        if activated[0]['pos'] == start:
+            activated = activated[1:]
+    result = {}
+    for location in locations:
+        x, y, z = location['pos']
+        tick = next((visit['tick'] for visit in activated if visit['level'] == location['level']
+                     and math.hypot(x - visit['pos'][0], y - visit['pos'][1]) < 0.01
+                     and abs(z - visit['pos'][2]) <= 2.01), None)
+        result[location['level'], location['index']] = dict(location, reached_tick=tick)
+    return list(result.values())
 
 
 def inspect_case(folder, returncode, log):
-    events = read_events(log)
+    lines = log.read_text(errors='replace').splitlines()
+    events = list(read_events(lines))
     end = next((event for event in reversed(events) if event['event'] == 'end'), {})
     views = [event for event in events if event['event'] == 'view']
     progress = [event for event in events if event['event'] == 'progress']
@@ -72,14 +171,15 @@ def inspect_case(folder, returncode, log):
     filenames = {path.name for path in frames.glob('*.png')}
     failures = []
     review = []
-    fault = next((line.strip() for line in log.read_text(errors='replace').splitlines() if LOG_FAILURE.search(line)), None)
+    played = {event['level'] for event in progress}
+    fault = next((line.strip() for line in lines if LOG_FAILURE.search(line)), None)
     if returncode or not end:
         failures.append('game exited or timed out before it finished the sweep')
     if fault:
         failures.append('engine or GPU fault in game.log')
     if any(level not in entries for level in required):
         failures.append('expected level entry missing')
-    if not end.get('active_ticks') and not any(event['mode'] == 0 for event in views) and not progress:
+    if end and any(level not in played for level in required):
         failures.append('playable mode was never reached')
     elif end and end.get('cells', 0) < 4 and 'RC_PLAY_SCRIPT' not in case['env']:
         review.append('limited coverage')
@@ -87,12 +187,18 @@ def inspect_case(folder, returncode, log):
         review.append('fell or encountered a fatal hazard')
     if end.get('stalls'):
         review.append('movement stalled')
-    if end.get('waypoints', 0) < end.get('waypoints_total', 0):
-        review.append('route did not reach all supplied waypoints')
-    if set(event['image'] for event in views) - filenames or not filenames:
+    reached, missing = assess_milestones(case.get('milestones', []), events)
+    if missing and 'RC_PLAY_SCRIPT' in case['env']:
+        failures.append(f'replay did not reach {missing[0]}')
+    elif missing:
+        review.append(f'route stopped before {missing[0]}')
+    if not filenames:
+        failures.append('no captured frames')
+    elif set(event['image'] for event in views) - filenames:
         review.append('missing captures')
     result = dict(exit_code=returncode, levels=entries, progress=progress, samples=views, coverage=end,
-                  fault=fault, failures=failures, review=review, capture_count=len(filenames))
+                  milestones=dict(reached=reached, missing=missing), fault=fault, failures=failures,
+                  review=review, capture_count=len(filenames), checkpoints=checkpoint_coverage(events, case['env']))
     (folder / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
     return result
 
@@ -106,8 +212,10 @@ def local(args):
     if not os.environ.get('WAYLAND_DISPLAY'):
         raise SystemExit('Run local QA inside the checkout’s isolated Wayland display.')
     args.output.mkdir(parents=True, exist_ok=True)
+    data_digest = file_digest(args.data / 'extract-info.json')
+    check_checkpoint_source(args.checkpoints_from, data_digest)
     write_identity(args.output / 'local-build.json', dict(engine=str(args.engine), engine_sha256=file_digest(args.engine),
-        data=str(args.data), data_manifest_sha256=file_digest(args.data / 'extract-info.json'),
+        data=str(args.data), data_manifest_sha256=data_digest,
         frame_exact=args.frame_exact, ticks_per_frame=args.ticks_per_frame if args.frame_exact else None))
     profile = {f'RC_{k}': '1' for k in PROFILE_ON} | {f'RC_{k}': '0' for k in PROFILE_OFF}
     profile.update(WGPU_BACKEND='gl', MESA_GL_VERSION_OVERRIDE='3.2', MESA_GLES_VERSION_OVERRIDE='3.1',
@@ -118,7 +226,7 @@ def local(args):
     libdir = subprocess.check_output(['rustc', '--print', 'target-libdir'], text=True).strip()
     profile['LD_LIBRARY_PATH'] = str(args.engine.parent / 'deps') + ':' + libdir
     env = {k: v for k, v in os.environ.items() if not k.startswith(('RC_', 'RERAC2_', 'WGPU_'))}
-    for name, level, extra, required in cases(args.levels, args.branches, args.gameplay_only):
+    for name, level, extra, required in plan_cases(args):
         folder = begin_case(args.output, name, level, extra, required, args.ticks, 'local')
         if folder is None:
             continue
@@ -137,7 +245,7 @@ def local(args):
 def begin_case(output, name, level, extra, required, ticks, backend):
     folder = output / name
     config = dict(name=name, level=level, expected_levels=sorted(required), env=case_environment(level, extra, ticks),
-                  backend=backend)
+                  backend=backend, milestones=MILESTONES.get(name, []))
     if (folder / 'result.json').exists():
         if json.loads((folder / 'case.json').read_text()) != config:
             raise RuntimeError(f'{folder} contains results for different inputs. Choose a new run directory.')
@@ -164,6 +272,14 @@ def write_identity(path, identity):
         with path.open('x') as out:
             json.dump(identity, out, indent=2)
             out.write('\n')
+
+
+def check_checkpoint_source(source, data_digest):
+    if source is None:
+        return
+    identities = [path for name in ('local-build.json', 'device-build.json') if (path := source / name).is_file()]
+    if len(identities) != 1 or json.loads(identities[0].read_text())['data_manifest_sha256'] != data_digest:
+        raise RuntimeError('Checkpoint coordinates must come from a survey of the same extracted data.')
 
 
 def finish_case(name, folder, status, log):
@@ -216,7 +332,11 @@ def report(args):
             overview.append((case.name, representative[0], representative[-1]))
         (case / 'image-metrics.json').write_text(json.dumps(profiles, indent=2) + '\n')
         suspects = sum(item['suspect'] for item in profiles.values())
+        checkpoints = result.get('checkpoints', [])
         rows.append(dict(case=case.name, cells=result['coverage'].get('cells', 0), frames=len(tiles),
+                         milestones=result.get('milestones'),
+                         checkpoints_reached=sum(point['reached_tick'] is not None for point in checkpoints),
+                         checkpoints_found=len(checkpoints),
                          suspects=suspects, failures=result['failures'], review=result['review']))
     (args.output / 'summary.json').write_text(json.dumps(rows, indent=2) + '\n')
     for offset in range(0, len(overview), 9):
@@ -231,7 +351,14 @@ def report(args):
         page.save(args.output / f'overview-{offset // 9 + 1:02d}.png')
     for row in rows:
         print(f'{row["case"]}  {row["cells"]} cells  {row["frames"]} views  {row["suspects"]} flagged images  '
+              f'{row["checkpoints_reached"]}/{row["checkpoints_found"]} checkpoints  '
               + ', '.join(row['failures'] + row['review']))
+    plan = args.output / 'suite.json'
+    pending = sorted(set(json.loads(plan.read_text())['cases']) - {row['case'] for row in rows}) if plan.exists() else []
+    if pending:
+        print('Pending cases', ', '.join(pending))
+    if args.check and (not plan.is_file() or pending or any(row['failures'] for row in rows)):
+        raise SystemExit('QA assertions failed or the recorded suite is incomplete.')
 
 
 def main():
@@ -240,11 +367,15 @@ def main():
     for command in ('local', 'handheld', 'report'):
         mode = sub.add_parser(command)
         mode.add_argument('output', type=lambda p: Path(p).resolve())
+        if command == 'report':
+            mode.add_argument('--check', action='store_true', help='fail if a test failed or planned cases are pending')
         if command != 'report':
             mode.add_argument('--levels', default='0-26')
             mode.add_argument('--ticks', type=int, default=5400)
             mode.add_argument('--branches', action='store_true')
             mode.add_argument('--gameplay-only', action='store_true', help='skip story scenes in level-entry cases')
+            mode.add_argument('--checkpoints-from', type=lambda p: Path(p).resolve(strict=True),
+                              help='survey unvisited checkpoint areas from an existing run')
             mode.add_argument('--timeout', type=int, default=300)
         if command == 'local':
             mode.add_argument('--engine', type=lambda p: Path(p).resolve(strict=True), default=ROOT / 'target/debug/rerac2')
