@@ -51,6 +51,7 @@ fn spawn(mut commands: Commands) {
         Camera { order: 1000, ..default() },
         Projection::default(),
         CameraRenderGraph::new(DirectPresent),
+        bevy::camera::visibility::RenderLayers::none(),
         Msaa::Off,
         PresentCamera,
         crate::level_switch::KeepAcrossLevels,

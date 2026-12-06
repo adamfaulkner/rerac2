@@ -16,6 +16,14 @@
 use crate::buf::{invalid, Buf, Result};
 use crate::level::LevelCore;
 use bytemuck::{Pod, Zeroable};
+use std::collections::HashMap;
+
+// Hero sphere bounds are stored at 1/64 unit. The grid includes every group
+// that could touch a sphere of at most two units centred in that cell.
+const HERO_CELL: i32 = 16 * 64;
+const HERO_QUERY_RADIUS: f32 = 2.0;
+// One extra unit covers roundoff in the VU sphere test near the grid bounds.
+const HERO_CELL_PADDING: i32 = (HERO_QUERY_RADIUS as i32 + 1) * 64;
 
 /// Block header (8 bytes; bytes 0x08..`mesh` are zero padding on every retail level).
 #[repr(C)]
@@ -209,7 +217,8 @@ pub struct Collision {
     pub cells: Vec<CollisionCell>,
     /// The hero section's `s32` group count (0 when `header.hero_groups == 0`).
     pub(crate) hero_group_count: i32,
-    pub hero_groups: Vec<HeroGroup>,
+    hero_groups: Vec<HeroGroup>,
+    hero_grid: Option<HashMap<[i32; 2], Vec<usize>>>,
 }
 
 impl Collision {
@@ -218,6 +227,37 @@ impl Collision {
     pub fn cell_at(&self, x: i16, y: i16, z: i16) -> Option<usize> {
         self.cells.binary_search_by_key(&(z, y, x), |c| (c.z, c.y, c.x)).ok()
     }
+
+    pub fn hero_groups(&self) -> &[HeroGroup] { &self.hero_groups }
+
+    /// Candidate group indices in disc order. An absent grid or a query
+    /// outside its supported range uses the original full scan.
+    pub fn hero_group_candidates(&self, centre: [f32; 3], radius: f32) -> Option<&[usize]> {
+        let grid = self.hero_grid.as_ref()?;
+        if !(0.0..=HERO_QUERY_RADIUS).contains(&radius) || !centre.iter().all(|v| v.abs() <= 2048.0) {
+            return None;
+        }
+        let cell = [centre[0], centre[1]].map(|v| (v / 16.0).floor() as i32);
+        Some(grid.get(&cell).map_or(&[], Vec::as_slice))
+    }
+}
+
+fn hero_grid(groups: &[HeroGroup]) -> Option<HashMap<[i32; 2], Vec<usize>>> {
+    if groups.len() < 32 { return None; }
+    let mut grid = HashMap::<[i32; 2], Vec<usize>>::new();
+    for (i, group) in groups.iter().enumerate() {
+        let [x, y, _, radius] = group.header.sphere.map(i32::from);
+        let reach = radius + HERO_CELL_PADDING;
+        let [x_min, y_min] = [x, y].map(|v| (v - reach).div_euclid(HERO_CELL));
+        let [x_max, y_max] = [x, y].map(|v| (v + reach).div_euclid(HERO_CELL));
+        if (x_max - x_min + 1) * (y_max - y_min + 1) > 64 { return None; }
+        for y in y_min..=y_max {
+            for x in x_min..=x_max {
+                grid.entry([x, y]).or_default().push(i);
+            }
+        }
+    }
+    Some(grid)
 }
 
 fn node<'a>(m: Buf<'a>, at: usize, entry_size: usize, what: &'static str) -> Result<(CollisionNodeHeader, Buf<'a>)> {
@@ -262,6 +302,7 @@ fn parse_hero_groups(hb: Buf, c: &mut Collision) -> Result<()> {
         }
         c.hero_groups.push(HeroGroup { header, vertices, triangles });
     }
+    c.hero_grid = hero_grid(&c.hero_groups);
     Ok(())
 }
 
@@ -330,6 +371,24 @@ pub(crate) struct CollisionTriangle {
     pub(crate) part: u8,
 }
 const _: () = assert!(std::mem::size_of::<CollisionTriangle>() == 44);
+
+#[cfg(test)]
+#[test]
+fn hero_grid_keeps_boundary_groups_in_disc_order() {
+    let group = |x, y| HeroGroup {
+        header: HeroGroupHeader { sphere: [x, y, 0, 16], ..Default::default() },
+        ..Default::default()
+    };
+    let mut groups = vec![group(8192, 8192); 32];
+    groups[1] = group(1025, 1023);
+    groups[4] = group(1023, 1025);
+    groups[8] = group(32, 32);
+    let mesh = Collision { hero_grid: hero_grid(&groups), hero_groups: groups, ..Default::default() };
+    assert_eq!(mesh.hero_group_candidates([15.99, 16.0, 0.0], 2.0), Some(&[1, 4][..]));
+    assert_eq!(mesh.hero_group_candidates([-0.25, 0.25, 0.0], 1.0), Some(&[8][..]));
+    assert_eq!(mesh.hero_group_candidates([48.0, 0.0, 0.0], 1.0), Some(&[][..]));
+    assert_eq!(mesh.hero_group_candidates([48.0, 0.0, 0.0], 2.01), None);
+}
 
 #[cfg(test)]
 mod water_inventory {

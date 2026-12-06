@@ -117,6 +117,13 @@ fn update(
     // A runtime level change (crate::level_switch) or chunk switch (crate::chunk_switch): the new world's lists.
     if generation.is_changed() || chunk.is_changed() { *state = None; }
     let w = state.get_or_insert_with(|| setup(&level, &assets));
+    // These handheld shaders use baked terrain and shrub lighting. Tie
+    // colours are supplied by their own renderer.
+    static BAKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !w.trace && *BAKED.get_or_init(|| cfg!(feature = "rg40xxh")
+        && std::env::var("RC_FAST_TERRAIN").as_deref() == Ok("1")
+        && crate::shrub_render::fast_shrubs()
+    ) { return; }
     // The game's point lights (rc_game::moby::MobyWorld::point_lights); none without a running game.
     let none = PointLights::default();
     let bank = play.as_deref().and_then(|p| p.point_lights()).unwrap_or(&none);

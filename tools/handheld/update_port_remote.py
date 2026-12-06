@@ -20,6 +20,7 @@ RAM = Path('/dev')
 ENGINE = 'rerac2'
 SHADER = re.compile(r'assets/shaders/[a-zA-Z0-9_.-]+\.wgsl')
 LAUNCHER = ('runtime/run-port.py', 'runtime/benchmark.py')
+PROGRAM_CACHE = 'program-cache.zip'
 
 
 def sha256(path):
@@ -38,7 +39,7 @@ def validate_install():
 
 
 def installed_path(name):
-    if name in LAUNCHER:
+    if name in LAUNCHER or name == PROGRAM_CACHE:
         return PORT / name
     if name == ENGINE or SHADER.fullmatch(name):
         return PORT / 'engine' / name

@@ -39,8 +39,8 @@ struct TieInst {
     model: mat4x4<f32>,
     // xyz = bounding-sphere centre (Bevy world), w = draw distance (world units).
     centre: vec4<f32>,
-    // x = bounding radius (world units), y = the instance's first colour (u32 bits).
-    misc: vec4<f32>,
+    // Radius bits, first static colour, self-lit slot, live self-lit RGBA8.
+    misc: vec4<u32>,
 }
 
 #ifdef RERAC_TIE_TEXTURE_ARRAY
@@ -75,7 +75,7 @@ struct TieInst {
 fn instance_at(i: u32) -> TieInst {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     let o = i * 24u;
-    return TieInst(data_record_mat4f(insts, o), data_record_vec4f(insts, o + 16u), data_record_vec4f(insts, o + 20u));
+    return TieInst(data_record_mat4f(insts, o), data_record_vec4f(insts, o + 16u), data_record_vec4u(insts, o + 20u));
 #else
     return insts[i];
 #endif
@@ -89,6 +89,43 @@ fn lod_word(i: u32) -> vec4<u32> {
 #endif
 }
 
+fn instance_lod(i: u32) -> vec4<u32> {
+#ifdef RERAC_COMPACT_TIE_LOD
+    return lod_word(i);
+#else
+    return lod_word(2u * i);
+#endif
+}
+
+fn instance_model(i: u32) -> mat4x4<f32> {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_record_mat4f(insts, i * 24u);
+#else
+    return insts[i].model;
+#endif
+}
+
+fn instance_self_lit(i: u32) -> u32 {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_record_vec4u(insts, i * 24u + 20u).w;
+#else
+    return insts[i].misc.w;
+#endif
+}
+
+fn place_tie(model: mat4x4<f32>, pos: vec3<f32>, tag: u32) -> vec3<f32> {
+#ifndef RERAC_TIE_NO_SWAY
+    let sw = bitcast<vec2<f32>>(lod_word(2u * tag + 1u).xy);
+    if (sw.x != 0.0 || sw.y != 0.0) {
+        // ShrubProc's shear (shrub.wgsl): about the origin, x += sx·y, z -= sy·y in Bevy axes.
+        var off = (model * vec4<f32>(pos, 0.0)).xyz;
+        off = vec3<f32>(off.x + sw.x * off.y, off.y, off.z - sw.y * off.y);
+        return off + model[3].xyz;
+    }
+#endif
+    return (model * vec4<f32>(pos, 1.0)).xyz;
+}
+
 fn color_at(i: u32) -> u32 {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     return data_u32(colors, i);
@@ -97,12 +134,11 @@ fn color_at(i: u32) -> u32 {
 #endif
 }
 
-fn first_color(i: u32) -> u32 {
-#ifdef RERAC_VERTEX_DATA_TEXTURES
-    return data_record_vec4u(insts, i * 24u + 20u).y;
-#else
-    return bitcast<u32>(insts[i].misc.y);
-#endif
+fn slot_color(misc: vec4<u32>, slot: u32) -> u32 {
+    if slot == misc.z {
+        return misc.w;
+    }
+    return color_at(misc.y + slot);
 }
 
 // The texture option (crate::graphics, `fog.tex_mode.x`): 0 Original = the GS level round(L) clamped to 0..MXL (one
@@ -185,12 +221,16 @@ fn vertex(v: TieVertex) -> TieVertexOutput {
     var out: TieVertexOutput;
 #ifdef RERAC_TIE_INDEX_BATCH
     let tag = v.tie_instance;
-    let lod = lod_word(2u * tag);
+    let lod = instance_lod(tag);
     let vlod = v.morph >> 30u;
-    let pos = v.position;
+#ifdef RERAC_TIE_BAKED
+    let world = v.position;
+#else
+    let world = place_tie(instance_model(tag), v.position, tag);
+#endif
 #else
     let tag = mesh_functions::get_tag(v.instance_index);
-    let lod = lod_word(2u * tag);
+    let lod = instance_lod(tag);
     let vlod = (v.morph >> 13u) & 3u;
     if ((lod.x & 3u) != vlod) {
         // Culled this frame (3), or a vertex of another LOD: the triangle is clipped away.
@@ -199,24 +239,11 @@ fn vertex(v: TieVertex) -> TieVertexOutput {
     }
     let k = bitcast<f32>(lod.y);
     let pos = v.position + k * v.delta;
+    let inst = instance_at(tag);
+    let world = place_tie(inst.model, pos, tag);
 #endif
 #ifdef RERAC_TIE_TEXTURE_ARRAY
     out.metadata = v.metadata;
-#endif
-    let inst = instance_at(tag);
-#ifdef RERAC_TIE_NO_SWAY
-    let world = (inst.model * vec4<f32>(pos, 1.0)).xyz;
-#else
-    let sw = bitcast<vec2<f32>>(lod_word(2u * tag + 1u).xy);
-    var world: vec3<f32>;
-    if (sw.x != 0.0 || sw.y != 0.0) {
-        // ShrubProc's shear (shrub.wgsl): about the origin, x += sx·y, z -= sy·y in Bevy axes.
-        var off = (inst.model * vec4<f32>(pos, 0.0)).xyz;
-        off = vec3<f32>(off.x + sw.x * off.y, off.y, off.z - sw.y * off.y);
-        world = off + inst.model[3].xyz;
-    } else {
-        world = (inst.model * vec4<f32>(pos, 1.0)).xyz;
-    }
 #endif
     out.position = position_world_to_clip(world);
     out.uv = v.uv + params.st.xy;
@@ -224,16 +251,15 @@ fn vertex(v: TieVertex) -> TieVertexOutput {
     var sum = vec3<u32>(v.morph, v.morph >> 10u, v.morph >> 20u) & vec3<u32>(1023u);
     let weight = (v.info >> 10u) & 7u;
     if weight != 0u {
-        let dynamic = color_at(first_color(tag) + (v.info & 1023u));
+        let dynamic = instance_self_lit(tag);
         sum += (vec3<u32>(dynamic, dynamic >> 8u, dynamic >> 16u) & vec3<u32>(255u)) * weight;
     }
     out.color = vec4<f32>(vec3<f32>(sum >> vec3<u32>(2u)) / 128.0, 1.0);
 #else
     var rgba = 0u;
     if (((v.morph >> 10u) & 1u) == 0u) {
-        let first = bitcast<u32>(inst.misc.y);
-        let c = array<u32, 4>(color_at(first + (v.info & 0x3ffu)), color_at(first + ((v.info >> 10u) & 0x3ffu)),
-            color_at(first + (v.morph & 0x3ffu)), color_at(first + ((v.morph >> 16u) & 0x3ffu)));
+        let c = array<u32, 4>(slot_color(inst.misc, v.info & 0x3ffu), slot_color(inst.misc, (v.info >> 10u) & 0x3ffu),
+            slot_color(inst.misc, v.morph & 0x3ffu), slot_color(inst.misc, (v.morph >> 16u) & 0x3ffu));
         for (var i = 0u; i < 32u; i += 8u) {
             let sum = ((c[0] >> i) & 0xffu) + ((c[1] >> i) & 0xffu) + ((c[2] >> i) & 0xffu) + ((c[3] >> i) & 0xffu);
             rgba |= (sum >> 2u) << i;

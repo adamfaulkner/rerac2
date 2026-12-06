@@ -88,23 +88,39 @@ pub fn tie_lod(depth: f32, dists: [f32; 3]) -> TieLodPick {
 /// The occlusion bits (+0x18/+0x19 against the mask copy at 0x70003000, level01 0x2a9dd8..0x2a9e2c) are
 /// tested before this, in `update_tie_lods`. Not modelled: the guard-band box test that sends an instance
 /// to the clipping program 224979 (same LOD and qw4, the GPU clips instead).
-pub fn tie_cull(p: Vec3, r: f32, dist: f32, tans: (f32, f32)) -> Option<f32> {
+#[cfg(test)]
+fn tie_cull(p: Vec3, r: f32, dist: f32, tans: (f32, f32)) -> Option<f32> {
+    cull(p, &[Vec3::X, Vec3::Y, Vec3::Z], r, dist, tans, plane_scale(tans))
+}
+
+fn plane_scale((tx, ty): (f32, f32)) -> (f32, f32) {
+    ((1.0 + tx * tx).sqrt(), (1.0 + ty * ty).sqrt())
+}
+
+fn cull(delta: Vec3, rows: &[Vec3; 3], r: f32, dist: f32, (tx, ty): (f32, f32), (kx, ky): (f32, f32)) -> Option<f32> {
     if dist.to_bits() == 0 { return None; }
-    if (dist - r) - (p.z - r) < 0.0 || NEAR / UNITS - (p.z + r) >= 0.0 { return None; }
-    let (tx, ty) = tans;
-    let (kx, ky) = ((1.0 + tx * tx).sqrt(), (1.0 + ty * ty).sqrt());
-    if tx * p.z - (p.x.abs() - r * kx) < 0.0 || ty * p.z - (p.y.abs() - r * ky) < 0.0 { return None; }
-    Some(p.z.max(0.0))
+    let depth = rows[2].dot(delta);
+    if (dist - r) - (depth - r) < 0.0 || NEAR / UNITS - (depth + r) >= 0.0 { return None; }
+    if tx * depth - (rows[0].dot(delta).abs() - r * kx) < 0.0
+        || ty * depth - (rows[1].dot(delta).abs() - r * ky) < 0.0 { return None; }
+    Some(depth.max(0.0))
 }
 
 /// The per-instance GS fog value: `vadda.y ACC, vf18, vf0; vmaddx.y vf4, vf1, vf18` =
 /// `cf24 + depth·cf20`, `vminibcz` with In, `vmaxy.w` with If (vf18 = view context 0x18cf20 =
 /// (cf20, cf24, In, If), `UpdateViewContext`), then `ftoi4` into XYZF2 (truncated).
-pub fn fog_value(depth: f32, fog: &LevelFog) -> u32 {
+#[cfg(test)]
+fn fog_value(depth: f32, fog: &LevelFog) -> u32 { fog_at(depth, fog_coefficients(fog)) }
+
+fn fog_coefficients(fog: &LevelFog) -> [u32; 4] {
     let [dn, df, i_n, i_f] = [fog.near_dist, fog.far_dist, fog.near_intensity, fog.far_intensity].map(f32::to_bits);
     let range = ps2::sub(df, dn);
     let cf20 = ps2::div(ps2::sub(i_f, i_n), ps2::mul(range, 0x3a80_0000));
     let cf24 = ps2::sub(i_n, ps2::mul(ps2::mul(dn, 0x3a80_0000), cf20));
+    [cf20, cf24, i_n, i_f]
+}
+
+fn fog_at(depth: f32, [cf20, cf24, i_n, i_f]: [u32; 4]) -> u32 {
     let f = ps2::max(ps2::min(ps2::add(cf24, ps2::mul(depth.to_bits(), cf20)), i_n), i_f);
     f32::from_bits(f).clamp(0.0, 255.0) as u32
 }
@@ -145,8 +161,10 @@ pub struct TieLodState {
     cpu_cull: bool,
     /// Wind sway on (`RC_SWAY`, the shrub switch; default on).
     sway: bool,
-    /// What follows the per-instance words in the buffer: one `vec4<u32>` per instance whose x is its point-light
-    /// nibble list, then the point-light bank (16 `vec4`; crate::world_lights; tie.wgsl reads both).
+    /// The handheld with wind disabled stores one vector per instance.
+    compact: bool,
+    words: Vec<u32>,
+    /// The point-light lists and bank following the full layout's instance words.
     tail: Vec<u8>,
     /// Per instance: hidden by the level's objects (the runtime tie's `+0x1e` bit 2; Going Commando's
     /// `MobyWorld::hidden_ties`): drawn as culled. R&C1 never hides one.
@@ -155,22 +173,30 @@ pub struct TieLodState {
     /// the instances the game moves (Going Commando's carriers: `MobyWorld::moved_ties`); rewritten when dirty.
     records: Option<(Handle<ShaderBuffer>, Vec<u8>)>,
     records_dirty: bool,
-    /// The instances' lit colours (crate::tie_render's colour buffer) and per instance the word of its
-    /// self-lit colour with the class's alpha (`None`: its class has none), for the level's light objects.
-    colours: Option<Handle<ShaderBuffer>>,
-    self_lit: Vec<Option<(usize, u8)>>,
 }
 
 /// One static instance record of crate::tie_render (`TieInst`: model, centre + distance, misc).
 pub const RECORD_BYTES: usize = 96;
 
+pub fn compact_records() -> bool {
+    static COMPACT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *COMPACT.get_or_init(|| cfg!(feature = "rg40xxh") && std::env::var("RC_SWAY").as_deref() == Ok("0"))
+}
+
 impl TieLodState {
     pub fn new(inputs: Vec<TieLodInput>, occl: Vec<OcclBits>, fog: LevelFog, buffers: &mut Assets<ShaderBuffer>) -> Self {
         assert_eq!(inputs.len(), occl.len(), "one occlusion word per tie instance");
-        let init: Vec<u32> = inputs.iter().flat_map(|_| [LOD_CULLED, 0, 0, 0, 0, 0, 0, 0]).collect();
+        let compact = compact_records();
+        let stride = if compact { 4 } else { 8 };
+        let init: Vec<u32> = inputs.iter().flat_map(|_| [LOD_CULLED, 0, 0, 0, 0, 0, 0, 0].into_iter().take(stride)).collect();
         // After the instance words: every nibble list empty (0xffff), an empty bank (crate::world_lights).
-        let mut tail = vec![0u8; inputs.len() * 16 + crate::world_lights::BANK_BYTES];
-        for i in 0..inputs.len() { tail[i * 16..i * 16 + 4].copy_from_slice(&0xffffu32.to_le_bytes()); }
+        let mut tail = Vec::new();
+        if !compact {
+            tail.resize(inputs.len() * 16 + crate::world_lights::BANK_BYTES, 0);
+            for record in tail[..inputs.len() * 16].chunks_exact_mut(16) {
+                record[..4].copy_from_slice(&0xffffu32.to_le_bytes());
+            }
+        }
         let mut data = u32_bytes(&init);
         data.extend_from_slice(&tail);
         // MAIN_WORLD too: rewritten every frame at the same size (see tfrag_lod).
@@ -179,9 +205,8 @@ impl TieLodState {
         let cpu_cull = !std::env::var("RC_TIE_CPU_CULL").is_ok_and(|v| v.trim() == "0");
         let n = inputs.len();
         TieLodState {
-            buffer, inputs, occl, fog, force_lod0, last_hist: [usize::MAX; 6], entities: vec![Vec::new(); n], shown: vec![true; n], lods: vec![LOD_CULLED; n], cpu_cull, sway: sway_enabled(), tail,
+            buffer, inputs, occl, fog, force_lod0, last_hist: [usize::MAX; 6], entities: vec![Vec::new(); n], shown: vec![true; n], lods: vec![LOD_CULLED; n], cpu_cull, sway: sway_enabled(), compact, words: init, tail,
             hidden: vec![false; n], records: None, records_dirty: false,
-            colours: None, self_lit: Vec::new(),
         }
     }
 
@@ -189,6 +214,7 @@ impl TieLodState {
 
     /// crate::world_lights: the ties' nibble lists and the bank bytes, into the buffer after the instance words.
     pub fn set_point_lights(&mut self, lists: &[u16], bank: &[u8], buffers: &mut Assets<ShaderBuffer>) {
+        if self.compact { return; }
         let n = self.inputs.len();
         for (i, &l) in lists.iter().take(n).enumerate() { self.tail[i * 16..i * 16 + 4].copy_from_slice(&(l as u32).to_le_bytes()); }
         self.tail[n * 16..n * 16 + bank.len()].copy_from_slice(bank);
@@ -211,25 +237,19 @@ impl TieLodState {
         if let Some(h) = self.hidden.get_mut(ii) { *h = hidden; }
     }
 
-    /// The lit colours (crate::tie_render) and each instance's self-lit word, for [`TieLodState::set_colour`].
-    pub fn set_colours(&mut self, buffer: Handle<ShaderBuffer>, self_lit: Vec<Option<(usize, u8)>>) {
-        self.colours = Some(buffer);
-        self.self_lit = self_lit;
-    }
-
     /// Instance `ii` recoloured by the level's objects (Going Commando's `0x3701d0`): its self-lit colour (the vertices
     /// of the class's self-lit lists) becomes `rgb` with its two low bits dropped (the game keeps `rgb >> 2` in the
     /// low bits of the record's sphere words and the light pass shifts it back), the class's alpha kept. An instance
     /// whose class has no self-lit colour does not change.
-    pub fn set_colour(&self, ii: usize, rgb: [u8; 3], buffers: &mut Assets<ShaderBuffer>) {
-        let Some(Some((word, alpha))) = self.self_lit.get(ii).copied() else { return };
-        let Some(buffer) = &self.colours else { return };
-        let range = 4 * word..4 * word + 4;
-        let want = [rgb[0] & !3, rgb[1] & !3, rgb[2] & !3, alpha];
-        let Some(old) = buffers.get(buffer).and_then(|b| b.data.as_ref()?.get(range.clone())) else { return };
-        if old == want { return; }
-        if let Some(mut buffer) = buffers.get_mut(buffer) {
-            if let Some(bytes) = buffer.data.as_mut() { bytes[range].copy_from_slice(&want); }
+    pub fn set_colour(&mut self, ii: usize, rgb: [u8; 3]) {
+        let Some((_, bytes)) = &mut self.records else { return };
+        let at = ii * RECORD_BYTES;
+        let Some(record) = bytes.get_mut(at..at + RECORD_BYTES) else { return };
+        if record[88..92] == [0xff; 4] { return; }
+        let want = rgb.map(|byte| byte & !3);
+        if record[92..95] != want {
+            record[92..95].copy_from_slice(&want);
+            self.records_dirty = true;
         }
     }
 
@@ -270,17 +290,15 @@ pub fn tint_enabled() -> bool { std::env::var("RC_TIE_LOD_TINT").is_ok_and(|v| v
 
 /// One instance's record: (LOD | F << 8, k, w, z). `scale`: the Detail distance option on the class LOD distances
 /// (crate::graphics; 1 = the game's, the draw distance is never scaled).
-fn record(inp: &TieLodInput, eye: Vec3, rows: [Vec3; 3], fog: &LevelFog, force_lod0: bool, tans: (f32, f32), scale: f32) -> ([u32; 4], usize) {
+fn record(inp: &TieLodInput, eye: Vec3, rows: &[Vec3; 3], fog: [u32; 4], force_lod0: bool, planes: ((f32, f32), (f32, f32)), scale: f32) -> ([u32; 4], usize) {
     let [x, y, z, r] = inp.sphere;
     let d = Vec3::new(x, y, z) - eye;
-    let p = Vec3::new(rows[0].dot(d), rows[1].dot(d), rows[2].dot(d));
-    let dist = inp.dist;
-    let Some(depth) = tie_cull(p, r, dist, tans) else { return ([LOD_CULLED, 0, 0, 0], 0) };
+    let Some(depth) = cull(d, rows, r, inp.dist, planes.0, planes.1) else { return ([LOD_CULLED, 0, 0, 0], 0) };
     let dists = if scale == 1.0 { inp.dists } else { inp.dists.map(|d| d * scale) };
     let pick = if let Some(lod) = inp.fixed_lod { TieLodPick::fixed(lod) }
         else if force_lod0 { TieLodPick::fixed(0) } else { tie_lod(depth, dists) };
     let bin = match (pick.lod, pick.w != 0.0) { (0, false) => 1, (0, true) => 2, (1, _) => 3, _ => 4 };
-    ([pick.lod | fog_value(depth, fog) << 8, pick.k.to_bits(), pick.w.to_bits(), pick.z.to_bits()], bin)
+    ([pick.lod | fog_at(depth, fog) << 8, pick.k.to_bits(), pick.w.to_bits(), pick.z.to_bits()], bin)
 }
 
 /// `RC_SWAY` (default on; the shrub renderer reads the same switch).
@@ -301,7 +319,10 @@ pub fn update_tie_lods(
 ) {
     let scale = gfx.detail.lod_scale();
     let (Some(mut state), Some((cam, proj))) = (state, cams.iter().next()) else { return };
+    let _timing = crate::benchmark::scope(crate::benchmark::Phase::TieLod);
     let tans = game_camera::projection_tans(proj);
+    let planes = (tans, plane_scale(tans));
+    let fog = fog_coefficients(&state.fog);
     let (eye, [fwd, left, up]) = (game_camera::game_eye(cam), game_camera::game_rows(cam));
     let rows = [-left, -up, fwd];
     // The game's frame counter: one per 60 Hz game frame (the same `Time<Fixed>` the shrub sway and moby
@@ -309,18 +330,24 @@ pub fn update_tie_lods(
     let tick = (fixed.elapsed().as_nanos() / fixed.timestep().as_nanos().max(1)) as u32;
     // hist: occluded, culled, LOD0, LOD0 morphing, LOD1, LOD2.
     let mut hist = [0usize; 6];
-    let mut words = Vec::with_capacity(state.inputs.len() * 8);
+    let stride = if state.compact { 4 } else { 8 };
+    let mut words = std::mem::take(&mut state.words);
+    let mut changed = false;
     let mask = occl.as_ref().map(|o| o.mask);
-    for (ii, (inp, bits)) in state.inputs.iter().zip(&state.occl).enumerate() {
+    for (ii, ((inp, bits), dst)) in state.inputs.iter().zip(&state.occl).zip(words.chunks_exact_mut(stride)).enumerate() {
         // TieProc: `mask[+0x19] & +0x18 == 0 → next`, before the draw-distance and sphere tests.
         if state.hidden[ii] || mask.as_ref().is_some_and(|m| !bits.visible(m)) {
             hist[0] += 1;
-            words.extend_from_slice(&[LOD_CULLED, 0, 0, 0, 0, 0, 0, 0]);
+            let hidden = &[LOD_CULLED, 0, 0, 0, 0, 0, 0, 0][..stride];
+            changed |= dst != hidden;
+            dst.copy_from_slice(hidden);
             continue;
         }
-        let (rec, bin) = record(inp, eye, rows, &state.fog, state.force_lod0, tans, scale);
+        let (rec, bin) = record(inp, eye, &rows, fog, state.force_lod0, planes, scale);
         hist[bin + 1] += 1;
-        words.extend_from_slice(&rec);
+        changed |= dst[..4] != rec;
+        dst[..4].copy_from_slice(&rec);
+        if state.compact { continue; }
         // `TieProc`'s sway block: the same shear as `ShrubProc`'s, phased by the matrix block's 512-byte page.
         let sway = match inp.sway {
             Some((mode, origin)) if state.sway => {
@@ -333,12 +360,12 @@ pub fn update_tie_lods(
             }
             _ => [0; 4],
         };
-        words.extend_from_slice(&sway);
+        dst[4..].copy_from_slice(&sway);
     }
     // Show / hide the instances whose drawn state changed (x & 0xff is the LOD, LOD_CULLED = not drawn).
     {
         let st = &mut *state;
-        for (ii, rec) in words.as_chunks::<8>().0.iter().enumerate() {
+        for (ii, rec) in words.chunks_exact(stride).enumerate() {
             st.lods[ii] = rec[0] & 0xff;
             let drawn = st.lods[ii] != LOD_CULLED;
             if !st.cpu_cull || drawn == st.shown[ii] || st.entities[ii].is_empty() { continue; }
@@ -352,9 +379,14 @@ pub fn update_tie_lods(
     if let Some(mut o) = occl {
         o.ties = crate::occlusion::CullCounts { occluded: hist[0], culled: hist[1], drawn: hist[2..].iter().sum() };
     }
-    let mut d = u32_bytes(&words);
-    d.extend_from_slice(&state.tail);
-    crate::asset_write::set_buffer(&mut buffers, &state.buffer, &d);
+    if cfg!(target_endian = "little") && state.compact {
+        if changed { crate::asset_write::set_buffer(&mut buffers, &state.buffer, bytemuck::cast_slice(&words)); }
+    } else {
+        let mut data = u32_bytes(&words);
+        data.extend_from_slice(&state.tail);
+        crate::asset_write::set_buffer(&mut buffers, &state.buffer, &data);
+    }
+    state.words = words;
     if std::mem::take(&mut state.records_dirty) {
         if let Some((b, bytes)) = &state.records { crate::asset_write::set_buffer(&mut buffers, b, bytes); }
     }

@@ -66,6 +66,12 @@ pub fn rotation_rows(rot: [f32; 3]) -> [V4; 3] {
     let r = rot.map(f32::to_bits);
     // add.xyz vf31, vf01, vf00: the MAC zero flags of this add decide which steps run.
     let a = [ps2::add(r[0], 0), ps2::add(r[1], 0), ps2::add(r[2], 0)];
+    // Pure yaw multiplies identity. Use the same VU polynomial and zero canonicalization.
+    if is_zero(a[0]) && is_zero(a[1]) && !is_zero(a[2]) {
+        let (s, c) = vu0_sin_cos(ps2::add(0, a[2]));
+        return [[ps2::add(0, c), ps2::add(0, s), 0, 0],
+            [ps2::sub(0, s), ps2::add(0, c), 0, 0], [0, 0, one, 0]];
+    }
     let (mut r0, mut r1, mut r2): (V4, V4, V4) = ([one, 0, 0, 0], [0, one, 0, 0], [0, 0, one, 0]);
     // Rows' = Y0 * row.x + Y1 * row.y + Y2 * row.z (`L5`), using the rows as they were before the step.
     let apply = |y0: V4, y1: V4, y2: V4, rows: [V4; 3]| rows.map(|row| mat3(y0, y1, y2, [row[0], row[1], row[2]]));
@@ -237,6 +243,26 @@ pub fn light_lod(submeshes: &[MobySubmesh], l: &MobyLights, table: &NormalTable)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yaw_only_rows_match_the_full_ps2_matrix_product() {
+        let tiny = [0, 0x8000_0000, 1, 0x8000_0001, 0x007f_ffff, 0x807f_ffff];
+        let yaw = [0, 0x8000_0000, 1, 0x0080_0000, ps2::ONE, 0xbf80_0000, PI_2,
+            PI, NEG_PI, 0x7f7f_ffff, 0xff7f_ffff, 0x7f80_0000, 0xff80_0000, 0x7fc0_1234];
+        for pitch in tiny {
+            for roll in tiny {
+                for z in yaw {
+                    let a = ps2::add(z, 0);
+                    let (s, c) = if is_zero(a) { (0, ps2::ONE) } else { vu0_sin_cos(ps2::add(0, a)) };
+                    let z0 = [ps2::add(0, c), ps2::add(0, s), 0, 0];
+                    let z1 = [ps2::sub(0, s), ps2::add(0, c), 0, 0];
+                    let z2 = [0, 0, ps2::ONE, 0];
+                    let expected = IDENTITY.map(|row| mat3(z0, z1, z2, [row[0], row[1], row[2]]));
+                    assert_eq!(rotation_rows([pitch, roll, z].map(f32::from_bits)), expected);
+                }
+            }
+        }
+    }
 
     fn f(x: f32) -> u32 { x.to_bits() }
     fn v(r: V4) -> [f32; 4] { r.map(f32::from_bits) }

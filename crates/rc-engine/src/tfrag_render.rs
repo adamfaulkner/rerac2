@@ -507,17 +507,23 @@ pub fn spawn_tfrags_on(
                     groups.push(crate::world_indices::IndexGroup { range: 3 * triangle..3 * triangle + 3, instance: fragment, lod: list });
                 }
             }
-            (b.indices.clone(), groups)
+            groups
         });
+        let indices = if cfg!(feature = "rg40xxh") && b.positions.len() <= usize::from(u16::MAX) + 1 {
+            Indices::U16(b.indices.into_iter().map(|i| i as u16).collect())
+        } else {
+            Indices::U32(b.indices)
+        };
+        let compact_indices = selection.map(|groups| (indices.clone(), groups));
         let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, b.positions)
                 .with_inserted_attribute(ATTRIBUTE_TFRAG_REF, VertexAttributeValues::Uint32x2(b.refs))
-                .with_inserted_indices(Indices::U32(b.indices));
+                .with_inserted_indices(indices);
         let mesh = meshes.add(if baked {
             mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, b.uvs)
                 .with_inserted_attribute(ATTRIBUTE_TFRAG_COLOR, VertexAttributeValues::Uint32(b.colors))
         } else { mesh });
-        let mut source = selection.map(|(indices, groups)| crate::world_indices::WorldIndices::terrain(&mesh, &modes, indices, groups));
+        let mut source = compact_indices.map(|(indices, groups)| crate::world_indices::WorldIndices::terrain(&mesh, &modes, indices, groups));
         for pass in passes {
             let mut e = commands.spawn((
                 Mesh3d(mesh.clone()),

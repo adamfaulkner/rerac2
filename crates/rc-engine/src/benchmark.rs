@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use std::{sync::atomic::{AtomicBool, AtomicU64, Ordering}, time::Instant};
 
 static MEASURING: AtomicBool = AtomicBool::new(false);
-static PHASE_US: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+static PHASE_US: [AtomicU64; 14] = [const { AtomicU64::new(0) }; 14];
 
 pub enum Phase {
     ActorUpdate = 0,
@@ -12,6 +12,15 @@ pub enum Phase {
     Camera = 2,
     PlacedActorRenderState = 3,
     Audio = 4,
+    CreatedActors,
+    PlacedActorLod,
+    PlacedPose,
+    TerrainLod,
+    TieLod,
+    Indices,
+    Particles,
+    Hud,
+    VertexDataUpload,
 }
 
 pub struct Scope(Option<(Phase, Instant)>);
@@ -212,6 +221,13 @@ mod linux {
             let first_input = if first_input == u64::MAX { "null".to_owned() } else { first_input.to_string() };
             MEASURING.store(false, Ordering::Relaxed);
             let phase_us = PHASE_US.each_ref().map(|phase| phase.load(Ordering::Relaxed));
+            println!(
+                "RC_BENCH_PHASE_US {{\"created_actors\":{},\"placed_actor_lod\":{},\"placed_pose\":{},\"terrain_lod\":{},\"tie_lod\":{},\"indices\":{},\"particles\":{},\"hud\":{},\"vertex_data_upload\":{}}}",
+                phase_us[Phase::CreatedActors as usize], phase_us[Phase::PlacedActorLod as usize],
+                phase_us[Phase::PlacedPose as usize], phase_us[Phase::TerrainLod as usize],
+                phase_us[Phase::TieLod as usize], phase_us[Phase::Indices as usize],
+                phase_us[Phase::Particles as usize], phase_us[Phase::Hud as usize], phase_us[Phase::VertexDataUpload as usize],
+            );
             println!(
                 "RC_BENCH {{\"level\":{},\"seconds\":{},\"fixed_ticks\":{},\"gameplay_ticks\":{},\"level_changed\":{},\"overflow\":{},\"start_tick\":{},\"end_tick\":{},\"first_input_tick\":{},\"fixed_us\":{},\"actor_us\":{},\"collision_snapshot_us\":{},\"camera_us\":{},\"placed_actor_render_state_us\":{},\"audio_us\":{},\"camera_sweep_rad\":{},\"displacement\":{},\"present_us\":{:?}}}",
                 window.level, bench.duration.as_secs(), window.fixed_ticks, window.gameplay_ticks,

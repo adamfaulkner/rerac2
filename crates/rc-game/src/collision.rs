@@ -128,8 +128,9 @@ struct Vert {
 /// Decodes the cell's vertices and their outcodes against the query box `[lo, hi]` (x1024 units
 /// relative to the cell centre, already truncated to 16 bits like the game's `ppach`). The
 /// compares are 16-bit wrapping subtractions (`psubh`) of the halfword coordinates.
-fn decode_vertices(cell: &CollisionCell, lo: [i16; 3], hi: [i16; 3]) -> Vec<Vert> {
-    cell.packed
+fn decode_vertices(cell: &CollisionCell, lo: [i16; 3], hi: [i16; 3], verts: &mut Vec<Vert>) {
+    verts.clear();
+    verts.extend(cell.packed
         .iter()
         .map(|pv| {
             let [x, y, z] = pv.fields();
@@ -141,8 +142,7 @@ fn decode_vertices(cell: &CollisionCell, lo: [i16; 3], hi: [i16; 3]) -> Vec<Vert
                 code |= (below as u32 | (above as u32) << 1) << (8 * k);
             }
             Vert { p: h.map(|v| itof0(v as i32)), code }
-        })
-        .collect()
+        }));
 }
 
 /// The triangles the kernels test, in order: every face record as `(v0, v1, v2)` (the face count
@@ -317,6 +317,7 @@ pub(crate) fn coll_line_live(mesh: &Collision, scene: Option<&MobyScene>, p0: [f
 /// The world-mesh walk of `CollLine_Fix` (0x211b58..0x211f94).
 fn line_world(mesh: &Collision, fl: u32, a1024: V3, b1024: V3, d: V3, list: &[(F, [i32; 3])], best_t: &mut F) -> Option<Best> {
     let mut best: Option<Best> = None;
+    let mut verts = Vec::new();
     for (i, &(t_enter, c)) in list.iter().enumerate() {
         let t_next = list.get(i + 1).map_or(ONE, |e| e.0);
         if t_enter == ONE { break; }
@@ -336,7 +337,7 @@ fn line_world(mesh: &Collision, fl: u32, a1024: V3, b1024: V3, d: V3, list: &[(F
         let centre = ci.map(itof0); // vf16
         let a_rel = vsub(a1024, centre); // vf14
         let b_rel = vsub(b1024, centre); // vf15
-        let verts = decode_vertices(cell, lo, hi);
+        decode_vertices(cell, lo, hi, &mut verts);
         for (vi, ty) in cell_triangles(cell) {
             let [v0, v1, v2] = vi.map(|i| verts[i as usize]);
             if v0.code & v1.code & v2.code != 0 || face_excluded(fl, ty) { continue; }
@@ -356,18 +357,16 @@ pub(crate) fn line_tri(fl: u32, d: V3, a_rel: V3, b_rel: V3, v0: V3, v1: V3, v2:
     let e1 = vsub(v1, v0);
     let e2 = vsub(v2, v0);
     let n = cross(e2, e1);
-    let dn = dot_x(d, n);
     let s0 = dot_x(vsub(v0, a_rel), n);
+    if fl & 0x10 == 0 && !neg(s0) { return None; }
     let s1 = dot_x(vsub(v0, b_rel), n);
-    let q = div(s0, dn);
-    if fl & 0x10 == 0 && (!neg(s0) || s1 as i32 <= 0) { return None; }
+    if fl & 0x10 == 0 && s1 as i32 <= 0 { return None; }
     if !neg(s0 ^ s1) { return None; }
+    let q = div(s0, dot_x(d, n));
+    if sub(best_t, q) as i32 <= 0 { return None; }
     let p = vmadds(vsub(a_rel, v0), d, q); // P - v0
-    let c0 = dot_x(cross(p, e1), n);
-    let c1 = dot_x(cross(e2, p), n);
-    let c2 = dot_x(cross(vsub(p, e1), vsub(e2, e1)), n);
-    let margin = sub(best_t, q);
-    if neg(c0) || neg(c1) || neg(c2) || margin as i32 <= 0 { return None; }
+    if neg(dot_x(cross(p, e1), n)) || neg(dot_x(cross(e2, p), n))
+        || neg(dot_x(cross(vsub(p, e1), vsub(e2, e1)), n)) { return None; }
     Some((q, p, n, e1, e2))
 }
 
@@ -431,7 +430,8 @@ impl Volume {
                     let cmin = [x, y, z].map(|v| itof0(v << 12));
                     let cmax = cmin.map(|v| add(v, K4096));
                     let p = [0, 1, 2].map(|k| min(max(cmin[k], self.c1024[k]), cmax[k]));
-                    let sq = vmul(vsub(p, self.c1024), vsub(p, self.c1024));
+                    let d = vsub(p, self.c1024);
+                    let sq = vmul(d, d);
                     let s = add(add(add(nrr, sq[0]), mul(ONE, sq[1])), mul(ONE, sq[2]));
                     if neg(s) { out.push([x, y, z]); }
                 }
@@ -592,10 +592,11 @@ pub(crate) fn coll_sphere_live(mesh: &Collision, scene: Option<&MobyScene>, cent
     let mut best_d = mul(vol.rr, BEST_SHRINK);
     let mut best: Option<Best> = None;
     if fl & 0x1 == 0 {
+        let mut verts = Vec::new();
         for c in vol.cells() {
             let Some(cell) = cell_of(mesh, c) else { continue };
             let (centre_f, c_rel, lo, hi) = vol.cell_frame(c);
-            let verts = decode_vertices(cell, lo, hi);
+            decode_vertices(cell, lo, hi, &mut verts);
             for (vi, ty) in cell_triangles(cell) {
                 let [v0, v1, v2] = vi.map(|i| verts[i as usize]);
                 if v0.code & v1.code & v2.code != 0 || face_excluded(fl, ty) { continue; }
@@ -619,10 +620,11 @@ pub(crate) fn coll_capsule_m(mesh: &Collision, scene: Option<&MobyScene>, base: 
     let mut best_d = mul(vol.rr, BEST_SHRINK);
     let mut best: Option<Best> = None;
     if fl & 0x1 == 0 {
+        let mut verts = Vec::new();
         for c in vol.cells() {
             let Some(cell) = cell_of(mesh, c) else { continue };
             let (centre_f, c_rel, lo, hi) = vol.cell_frame(c);
-            let verts = decode_vertices(cell, lo, hi);
+            decode_vertices(cell, lo, hi, &mut verts);
             for (vi, ty) in cell_triangles(cell) {
                 let [v0, v1, v2] = vi.map(|i| verts[i as usize]);
                 if v0.code & v1.code & v2.code != 0 || face_excluded(fl, ty) { continue; }
@@ -652,15 +654,17 @@ pub(crate) fn coll_capsule_m(mesh: &Collision, scene: Option<&MobyScene>, base: 
 pub(crate) fn coll_sphere_hero_groups(mesh: &Collision, centre: [f32; 3], radius: f32) -> Option<CollOutput> {
     const K64: F = 0x4280_0000;
     const INV64: F = 0x3c80_0000;
-    if mesh.hero_groups.is_empty() { return None; }
+    let groups = mesh.hero_groups();
+    if groups.is_empty() { return None; }
+    let candidates = mesh.hero_group_candidates(centre, radius);
     let r64 = mul(radius.to_bits(), K64); // vf30.x
     let c64 = vmuls(centre.map(f32::to_bits), K64); // vf31
     let lo = c64.map(|v| sub(v, r64)); // vf19
     let hi = c64.map(|v| add(v, r64)); // vf20
     let mut best_d = mul(r64, r64); // vf24.x, not shrunk
-    let kept: Vec<&rc_formats::collision::HeroGroup> = mesh
-        .hero_groups
-        .iter()
+    let kept = candidates.is_none().then_some(0..groups.len()).into_iter().flatten()
+        .chain(candidates.into_iter().flatten().copied())
+        .map(|i| &groups[i])
         .filter(|g| {
             let s = g.header.sphere.map(|v| itof0(v as i32));
             let rr = add(r64, s[3]);
@@ -669,8 +673,7 @@ pub(crate) fn coll_sphere_hero_groups(mesh: &Collision, centre: [f32; 3], radius
             let v = add(add(sub(sq[1], mul(rr, rr)), mul(ONE, sq[0])), mul(ONE, sq[2]));
             // bgtz on (v.y : dx²) as one 64-bit word.
             !(!neg(v) && !(v == 0 && sq[0] == 0))
-        })
-        .collect();
+        });
     let lo16 = lo.map(|v| ftoi0(v) as i16);
     let hi16 = hi.map(|v| ftoi0(v) as i16);
     let mut best: Option<Best> = None;

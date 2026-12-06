@@ -78,11 +78,16 @@ pub const ATTRIBUTE_TIE_MORPH: MeshVertexAttribute = MeshVertexAttribute::new("T
 pub const ATTRIBUTE_TIE_DELTA: MeshVertexAttribute = MeshVertexAttribute::new("TieDelta", 0x5449_4544, VertexFormat::Float32x3);
 const ATTRIBUTE_TIE_TEXTURE: MeshVertexAttribute = MeshVertexAttribute::new("TieTexture", 0x5449_4554, VertexFormat::Uint32);
 const ATTRIBUTE_TIE_INSTANCE: MeshVertexAttribute = MeshVertexAttribute::new("TieInstance", 0x5449_4553, VertexFormat::Uint32);
+const ATTRIBUTE_TIE_BAKED_INSTANCE: MeshVertexAttribute = MeshVertexAttribute::new("BakedTieInstance", 0x5449_4542, VertexFormat::Uint32);
 
 mod prop_batch;
 
 fn aranos_ladder(class: &LevelTieClass) -> bool {
     cfg!(feature = "rg40xxh") && crate::level_load::level_index() == 0 && class.o_class == 2845
+}
+
+fn strip_triangle(triangle: &tie::TieTriangle) -> bool {
+    triangle.a != triangle.b && triangle.b != triangle.c && triangle.c != triangle.a
 }
 
 fn coarse_lod(class: &LevelTieClass) -> Option<usize> {
@@ -93,7 +98,8 @@ fn coarse_lod(class: &LevelTieClass) -> Option<usize> {
     // Keep the full rung geometry on Aranos's first ladder.
     if aranos_ladder(class) { return Some(0); }
     class.class.lods.iter().rposition(|packets| packets.iter().any(|packet|
-        tie::tie_triangles(packet).iter().any(|triangle| class.texture_table_index(triangle.ad_gif).is_some())))
+        tie::tie_triangles(packet).iter().any(|triangle|
+            strip_triangle(triangle) && class.texture_table_index(triangle.ad_gif).is_some())))
 }
 
 /// Tie classes, instances and their lit colour tables after load.
@@ -272,13 +278,17 @@ impl Material for TieMaterial {
                 if key.bind_group_data == GsPass::Opaque { fragment.shader_defs.push("RERAC_WORLD_OPAQUE".into()); }
             }
         }
-        if layout.0.contains(ATTRIBUTE_TIE_INSTANCE) {
+        let baked = layout.0.contains(ATTRIBUTE_TIE_BAKED_INSTANCE);
+        if baked || layout.0.contains(ATTRIBUTE_TIE_INSTANCE) {
             attributes.retain(|attribute| attribute.shader_location != 4);
-            attributes.push(ATTRIBUTE_TIE_INSTANCE.at_shader_location(6));
+            let instance = if baked { ATTRIBUTE_TIE_BAKED_INSTANCE } else { ATTRIBUTE_TIE_INSTANCE };
+            attributes.push(instance.at_shader_location(6));
             descriptor.vertex.shader_defs.push("RERAC_TIE_INDEX_BATCH".into());
+            if baked { descriptor.vertex.shader_defs.push("RERAC_TIE_BAKED".into()); }
         }
-        if cfg!(feature = "rg40xxh") && std::env::var("RC_SWAY").as_deref() == Ok("0") {
+        if crate::tie_lod::compact_records() {
             descriptor.vertex.shader_defs.push("RERAC_TIE_NO_SWAY".into());
+            descriptor.vertex.shader_defs.push("RERAC_COMPACT_TIE_LOD".into());
         }
         descriptor.vertex.buffers = vec![layout.0.get_layout(&attributes)?];
         Ok(())
@@ -391,6 +401,7 @@ fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut us
         if fixed.is_some_and(|selected| selected != lod) { continue; }
         for (pi, pk) in packets.iter().enumerate() {
             for tri in tie::tie_triangles(pk) {
+                if !strip_triangle(&tri) { continue; }
                 let Some(tex) = c.texture_table_index(tri.ad_gif) else { *untextured += 1; continue };
                 let Some(ad) = c.class.ad_gifs.get(tri.ad_gif as usize) else { *untextured += 1; continue };
                 let k12 = ad.tex1.data_lo as u32 & 0xfff;
@@ -464,11 +475,17 @@ fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut us
 pub(crate) fn axes() -> Mat4 { Mat4::from_mat3(Mat3::from_cols(Vec3::X, Vec3::NEG_Z, Vec3::Y)) }
 
 /// The static storage record (`TieInst` in tie.wgsl): model (16 f32), centre xyz + draw distance, misc
-/// (x = bounding radius, y = the instance's first colour in the colour buffer, u32 bits). (Culling, LOD and fog come
-/// from the per-frame `tie_lod` buffer.)
-fn write_record(out: &mut Vec<u8>, model: &Mat4, centre: Vec3, dist: f32, radius: f32, first_colour: u32) {
+/// (bounding radius, start of the instance's static colour table, self-lit slot, live RGBA).
+fn write_record(
+    out: &mut Vec<u8>, model: &Mat4, centre: Vec3, dist: f32, radius: f32,
+    first_colour: u32, self_lit: Option<(u32, [u8; 4])>,
+) {
     for v in model.to_cols_array() { out.extend_from_slice(&v.to_le_bytes()); }
-    for v in [centre.x, centre.y, centre.z, dist, radius, f32::from_bits(first_colour), 0.0, 0.0] { out.extend_from_slice(&v.to_le_bytes()); }
+    for v in [centre.x, centre.y, centre.z, dist, radius] { out.extend_from_slice(&v.to_le_bytes()); }
+    out.extend_from_slice(&first_colour.to_le_bytes());
+    let (slot, colour) = self_lit.unwrap_or((u32::MAX, [0; 4]));
+    out.extend_from_slice(&slot.to_le_bytes());
+    out.extend_from_slice(&colour);
 }
 
 fn spawn_system(
@@ -549,7 +566,6 @@ fn spawn_ties_on(
     let a = axes();
     let mut bytes = Vec::with_capacity(ties.instances.len() * crate::tie_lod::RECORD_BYTES);
     let mut colour_bytes = Vec::new();
-    let mut self_lit = Vec::with_capacity(ties.instances.len());
     let mut models = Vec::with_capacity(ties.instances.len());
     let mut lod_inputs = Vec::with_capacity(ties.instances.len());
     // Aranos uses ties for room structures as well as small props.
@@ -593,11 +609,11 @@ fn spawn_ties_on(
             fixed_lod: ties.class_of[ii].and_then(|ci| fixed_lods.get(&ci).copied()) });
         let first = (colour_bytes.len() / 4) as u32;
         for c in &ties.colors[ii] { colour_bytes.extend_from_slice(c); }
-        self_lit.push(ties.class_of[ii].and_then(|ci| {
+        let self_lit = ties.class_of[ii].and_then(|ci| {
             let c = &ties.classes[ci].class.colours;
-            c.self_lit.map(|l| (first as usize + c.slots as usize, l[3]))
-        }));
-        write_record(&mut bytes, &model, centre, dist, radius, first);
+            c.self_lit.map(|colour| (u32::from(c.slots), colour))
+        });
+        write_record(&mut bytes, &model, centre, dist, radius, first, self_lit);
         models.push(model);
     }
     let inst_buffer = buffers.add(ShaderBuffer::dynamic(&bytes));
@@ -611,13 +627,21 @@ fn spawn_ties_on(
     // The records stay in the main world too: the game's movers rewrite them (crate::tie_lod).
     lod_state.set_records(inst_buffer.clone(), bytes);
     if colour_bytes.is_empty() { colour_bytes.resize(4, 0); }
-    let colour_buffer = buffers.add(ShaderBuffer::dynamic(&colour_bytes));
-    lod_state.set_colours(colour_buffer.clone(), self_lit);
+    let colour_buffer = buffers.add(ShaderBuffer::new(&colour_bytes, RenderAssetUsages::RENDER_WORLD));
     let lod_buffer = lod_state.buffer.clone();
     let tint = if crate::tie_lod::tint_enabled() { 1.0 } else { 0.0 };
     let merge_props = cfg!(feature = "rg40xxh") && layer.is_none() && crate::world_indices::enabled()
         && std::env::var("RC_PROP_BATCHES").as_deref() == Ok("1");
     let mut merged = prop_batch::PropBatches::default();
+    // The game's tie movers address members of its authored groups. Keep their
+    // vertices local so the live matrix still follows the game.
+    let moving_props = if merge_props && std::env::var("RC_SWAY").as_deref() == Ok("0")
+        && std::env::var("RC_BAKE_PROP_TRANSFORMS").as_deref() != Ok("0")
+    {
+        rc_formats::disc::gameplay::instance_groups(&level.gameplay, "tie_groups").ok().map(|groups| {
+            groups.into_iter().flatten().map(usize::from).collect::<HashSet<_>>()
+        })
+    } else { None };
 
     // Images (mip chain, raw GS alpha) and materials per (texture, wrap, blend).
     let mut fallback = Image::new_fill(
@@ -708,7 +732,8 @@ fn spawn_ties_on(
                     if let (Some(&lod), Some(mesh)) = (fixed_lods.get(&ci), meshes.get(&part.mesh)) {
                         let palette = &ties.classes[ci].class.colours;
                         let animated = palette.self_lit.map(|_| u32::from(palette.slots));
-                        if merged.append(&mat, part.tex_matrix, mesh, ii, lod, colors, animated) { continue; }
+                        let baked = moving_props.as_ref().filter(|ids| !ids.contains(&ii)).map(|_| model);
+                        if merged.append(&mat, part.tex_matrix, mesh, ii, lod, colors, animated, baked) { continue; }
                     }
                 }
                 batches.insert((part.mesh.id(), mat.id()));

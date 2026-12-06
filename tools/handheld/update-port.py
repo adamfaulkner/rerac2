@@ -9,14 +9,15 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import zipfile
 
-from update_port_remote import ENGINE, LAUNCHER, SHADER, sha256, update_order
+from update_port_remote import ENGINE, LAUNCHER, PROGRAM_CACHE, SHADER, sha256, update_order
 
 
 REPO = Path(__file__).resolve().parents[2]
 
 
-def snapshot(candidate, include_launcher):
+def snapshot(candidate, include_launcher, program_cache=None):
     files, paths = {}, {}
     for line in (candidate / 'SHA256SUMS').read_text().splitlines():
         digest, name = line.split('  ', 1)
@@ -39,6 +40,23 @@ def snapshot(candidate, include_launcher):
             path = REPO / 'packaging/portmaster' / Path(name).name
             files[name] = {'sha256': sha256(path), 'size': path.stat().st_size}
             paths[name] = path
+    if program_cache is not None:
+        with zipfile.ZipFile(program_cache) as seed:
+            entries = seed.infolist()
+            if (not entries or len({entry.filename for entry in entries}) != len(entries)
+                    or sum(entry.file_size for entry in entries) > 24 * 1024 * 1024):
+                raise ValueError('Invalid shader program seed inventory.')
+            for entry in entries:
+                if (not re.fullmatch(r'[0-9a-f]{16}\.glbin', entry.filename)
+                        or not 24 <= entry.file_size <= 4 * 1024 * 1024):
+                    raise ValueError(f'Invalid shader program seed entry {entry.filename}')
+                with seed.open(entry) as program:
+                    if program.read(8) != b'RRCGLB01':
+                        raise ValueError(f'Invalid shader program seed data in {entry.filename}')
+            if damaged := seed.testzip():
+                raise ValueError(f'Damaged shader program seed entry {damaged}')
+        files[PROGRAM_CACHE] = {'sha256': sha256(program_cache), 'size': program_cache.stat().st_size}
+        paths[PROGRAM_CACHE] = program_cache
     return files, paths
 
 
@@ -93,11 +111,12 @@ def main():
     parser.add_argument('--ssh-command', default='ssh -o ConnectTimeout=5 -o ServerAliveInterval=10',
                         help='SSH command and options, or a path to an enrolled SSH wrapper')
     parser.add_argument('--launcher', action='store_true', help='also update the two Python launcher scripts from this checkout')
+    parser.add_argument('--program-cache', type=Path, help='also update the archive of RG40XX H shader program binaries')
     parser.add_argument('--apply', action='store_true', help='install the changed files (default only checks)')
     args = parser.parse_args()
 
     candidate = args.candidate.resolve(strict=True)
-    files, sources = snapshot(candidate, args.launcher)
+    files, sources = snapshot(candidate, args.launcher, args.program_cache)
     script = Path(__file__).with_name('update_port_remote.py').read_text()
     command = [*shlex.split(args.ssh_command), args.host, shlex.join(['/usr/bin/python3', '-B', '-c', script])]
     check = call(command, {'files': files})
@@ -135,5 +154,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         raise SystemExit(str(error))
