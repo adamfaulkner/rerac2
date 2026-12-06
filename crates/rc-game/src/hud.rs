@@ -17,7 +17,8 @@
 //! **Health** (at (147, 10)): pills in groups of four (quarter sprites mirrored into a ring, `0x441560`): filled
 //! 0x1a / empty 0x19 up to 20 health (one row of five groups, 16.5 apart from (184, 29)), 0x1b / 0x18 above (rows of
 //! ten); the back 0x11 and outline 0x12 sprites sized by the pill count (`0x441238`); a raised limit blinks the new
-//! pills (180 ticks). Shown by `0x441d58(n)`.
+//! pills (180 ticks). Shown by `0x441d58(n)`. Below the pills, `0x441788` fills a 146×4 XP bar from the last
+//! health upgrade's XP threshold to the next, until the health limit reaches 80.
 //!
 //! **Weapon** (the panel's left half, `+0x0..+0x194`, [`WeaponPanel`]): the back and outline sprites 1 and 2 at (10,
 //! 10) (their frame = the ammo text's length − 3, 0..5), the item's icon (its row's `+0x2c`) 32 × 32 at (20, 15), the
@@ -35,9 +36,10 @@
 //! fader (`+0x10f8`: `0x1eff` clear to 0.5, then to alpha 0x80, 1/15 a tick) run forward and back with the panel.
 //!
 //! Not ported: the low-ammo red pulse (the faders
-//! `0x70202080` / `0x70242335` under a tenth of the most), the quick select ring, the XP bar (`+0xf4`), the vendor and
+//! `0x70202080` / `0x70242335` under a tenth of the most), the quick select ring, the vendor and
 //! the other screens of the GUI object, PAL's sizes.
 
+use crate::game::GameState;
 use crate::gui::{self, Quad, Tex};
 use rc_formats::disc::boot::Glyph;
 use rc_formats::disc::gui_sprite::Sprite;
@@ -890,12 +892,19 @@ impl Health {
     }
 
     /// `0x441a68`.
-    pub fn draw(&self, frame: i32, out: &mut Vec<Draw>) {
+    pub fn draw(&self, frame: i32, xp_progress: f32, out: &mut Vec<Draw>) {
         if !self.shown { return; }
         let Some((cols, spacing, origin, gap, scale, (back, outline, sf))) = self.layout() else { return };
         let bc = self.back_colour.sample().1;
         out.push(Draw::Sprite { id: back, pos: self.pos, scale: self.back_size.sample().0, frame: sf, colour: bc });
         out.push(Draw::Sprite { id: outline, pos: self.pos, scale: self.outline_size.sample().0, frame: sf, colour: self.outline_colour.sample().1 });
+        if self.max < 80 {
+            let pos = [self.pos[0] + 31.0, self.pos[1] + 39.0];
+            out.push(Draw::Bar { pos, size: [146.0, 4.0], colours: [0x6044_2d00; 2] });
+            if xp_progress > 0.0 {
+                out.push(Draw::Bar { pos, size: [146.0 * xp_progress, 4.0], colours: [0x8049_c1ff, 0x8000_1eff] });
+            }
+        }
         // `0x31dc30(−1, 0x22222222, 10)`: the blink between white and dark every 10 ticks.
         let blink_colour = if (frame / 10) % 2 == 0 { 0xffff_ffff } else { 0x2222_2222 };
         let small = self.max < 0x15;
@@ -952,11 +961,11 @@ impl Hud {
         if self.health.blink != 0 { self.health.blink -= 1; }
     }
 
-    pub fn draw(&self, bolts: u32) -> Vec<Draw> {
+    pub fn draw(&self, game: &GameState) -> Vec<Draw> {
         let mut out = Vec::new();
         self.weapon.draw(&mut out);
-        self.bolts.draw(bolts, '\'', &mut out);
-        self.health.draw(self.frame, &mut out);
+        self.bolts.draw(game.bolts, '\'', &mut out);
+        self.health.draw(self.frame, game.health_xp_progress(), &mut out);
         out
     }
 }
@@ -981,13 +990,14 @@ pub fn quads(draws: &[Draw], sprites: &HashMap<u32, Sprite>, glyphs: &[Glyph; 25
                 out.push(Quad { pos: [[x, y], [x + w, y], [x, y + h], [x + w, y + h]], uv: [[0.0, 0.0], [tw, 0.0], [0.0, th], [tw, th]], rgba: rgba(*colour), tex });
             }
             Draw::Bar { pos, size, colours } => {
-                // The strip's shading in 16 columns, each its share of the way from the left colour to the right.
+                // Flat bars need a single quad. Approximate shaded bars with 16 columns.
                 const STEPS: usize = 16;
                 let [x, y] = *pos;
                 let [w, h] = *size;
                 if w <= 0.0 { continue; }
-                for k in 0..STEPS {
-                    let (a, b) = (k as f32 / STEPS as f32, (k + 1) as f32 / STEPS as f32);
+                let steps = if colours[0] == colours[1] { 1 } else { STEPS };
+                for k in 0..steps {
+                    let (a, b) = (k as f32 / steps as f32, (k + 1) as f32 / steps as f32);
                     let c = lerp_rgba((a + b) * 0.5, colours[0], colours[1]);
                     let (x0, x1) = (x + w * a, x + w * b);
                     out.push(Quad { pos: [[x0, y], [x1, y], [x0, y + h], [x1, y + h]], uv: [[0.0; 2]; 4], rgba: rgba(c), tex: Tex::None });
@@ -1002,4 +1012,56 @@ pub fn quads(draws: &[Draw], sprites: &HashMap<u32, Sprite>, glyphs: &[Glyph; 25
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn health_bar_widths(hud: &Hud, game: &GameState) -> Vec<f32> {
+        hud.draw(game).into_iter().filter_map(|draw| match draw {
+            Draw::Bar { size, .. } => Some(size[0]),
+            _ => None,
+        }).collect()
+    }
+
+    #[test]
+    fn nanotech_bar_fills_from_kills_and_carries_xp_through_upgrades() {
+        let mut game = GameState { frame: 2, ..Default::default() };
+        let mut hud = Hud::new(game.max_health);
+        let mut hp = 4;
+        game.health_tick(&mut hp);
+        assert!(health_bar_widths(&hud, &game).is_empty());
+        hud.tick(hp, game.max_health, None, Some(360), None);
+        assert_eq!(health_bar_widths(&hud, &game), [146.0]);
+
+        game.kill_xp(1, 90 * 32, None, 0);
+        hud.tick(hp, game.max_health, None, game.show_health.take(), None);
+        assert_eq!(health_bar_widths(&hud, &game), [146.0, 73.0]);
+
+        game.kill_xp(2, 90 * 32, None, 0);
+        assert_eq!(health_bar_widths(&hud, &game), [146.0, 146.0]);
+        game.kill_xp(3, 105 * 32, None, 0);
+        game.health_tick(&mut hp);
+        hud.tick(hp, game.max_health, None, game.show_health.take(), None);
+        assert_eq!(hp, 5);
+        assert_eq!(health_bar_widths(&hud, &game), [146.0, 73.0]);
+    }
+
+    #[test]
+    fn nanotech_bar_tracks_the_final_health_upgrade() {
+        let mut game = GameState { frame: 2, xp: (77_555 + 1500) * 32, nanotech: [true; 10], ..Default::default() };
+        let mut hud = Hud::new(79);
+        let mut hp = 79;
+        game.health_tick(&mut hp);
+        hud.tick(hp, game.max_health, None, Some(360), None);
+        assert_eq!(hp, 79);
+        assert_eq!(health_bar_widths(&hud, &game), [146.0, 73.0]);
+
+        game.xp += 1500 * 32;
+        game.health_tick(&mut hp);
+        hud.tick(hp, game.max_health, None, None, None);
+        assert_eq!(hp, 80);
+        assert!(health_bar_widths(&hud, &game).is_empty());
+    }
 }

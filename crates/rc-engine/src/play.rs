@@ -2791,7 +2791,7 @@ fn draw_hud(
             quads.extend(rc_game::hud::screen_quads(&class_draws, &a.sprites, [Some((&a.glyphs, 1)), Some((&a.glyphs_2, 2)), font_3], &icon, &fx));
         }
         let mut draws = if p.ship.is_some() || screen { screen_draws } else { Vec::new() };
-        if p.ship.is_none() && !screen && !slots && !p.game.npc_busy { draws.extend(p.hud.draw(p.game.bolts)); }
+        if p.ship.is_none() && !screen && !slots && !p.game.npc_busy { draws.extend(p.hud.draw(&p.game)); }
         // The boss bar while a fight refreshes it (`0x2f2158`).
         if let (None, Some((f, _))) = (&p.ship, p.game.boss_bar) { rc_game::hud::boss_bar(f, p.game.boss_icon, &mut draws); }
         // The side meter while a weapon refreshes it (`0x2fc5c8`: the Sheepinator's drain).
