@@ -85,8 +85,8 @@ pub struct MeleeBlock {
     pub throw_pitch: f32,
     /// `0x18aa1e` (s16): the wrench hit a wall this swing.
     pub wall_hit: i16,
-    /// `0x18aa64`: the throw's catch timer.
-    pub catch_t: i32,
+    /// The returning wrench has asked Ratchet to play the catch portion of the throw.
+    pub(crate) catch_requested: bool,
     /// `0x18a980` / `0x18a990`: the wrench's sweep segment last tick (Ratchet's joint 0, the head).
     pub sweep_base: V3,
     pub sweep_head: V3,
@@ -143,6 +143,7 @@ impl Hero {
             0x15 | 0x83 => {
                 self.melee.row = 3;
                 if id == 0x15 {
+                    self.melee.catch_requested = false;
                     self.aim_search(env, 14.0, 0.523_598_8, -1.0);
                     self.melee.throw_toggle = (self.melee.throw_toggle == 0) as u32;
                 }
@@ -444,11 +445,6 @@ impl Hero {
                     }
                 }
                 if self.state != 0x15 { return None; }
-                if self.items.item == 10 && 0x64 < self.timer && self.melee.catch_t < 0x1a {
-                    // `0x2d2870(2)`: out of the throw's hold loop.
-                    anim.exit_loop(2);
-                    self.melee.catch_t = 0x1a;
-                }
                 None
             }
             0x83 => {
@@ -490,6 +486,15 @@ impl Hero {
                 None
             }
             _ => None,
+        }
+    }
+
+    /// Leave the throw's hold loop at its catch key when the wrench is about to return.
+    pub(super) fn wrench_catch(&mut self, anim: &mut dyn AnimCtl) {
+        let requested = std::mem::take(&mut self.melee.catch_requested);
+        if self.state == 0x15 && self.items.item == 10 && (requested || 100 < self.timer) {
+            let (looping, end) = anim.loop_state();
+            if looping && end < 0x1a { anim.exit_loop(0x1a); }
         }
     }
 

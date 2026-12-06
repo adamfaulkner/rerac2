@@ -254,6 +254,10 @@ fn flight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             if (l < 5.0 * s || far) && ctx.host.anim(m).is_some_and(|a| a.seq_b != 1) {
                 ctx.host.set_anim(m, 1, 0, 5);
             }
+            // Oozla 0x383f68: when the wrench is within four ticks, resume Ratchet's catch keys too.
+            if l < 4.0 * s || arrived || far {
+                ctx.hero.melee.catch_requested = true;
+            }
             if arrived { s = l; }
             set_pv_f(m, 0x60, s);
             if 0.0 < l { m.pos = add(m.pos, scale(d, s / l)); }

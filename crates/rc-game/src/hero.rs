@@ -668,6 +668,7 @@ pub fn hero_update(hero: &mut Hero, env: &Env, anim: &mut dyn AnimCtl) -> HeroTi
     hero.vehicle.dpad = std::array::from_fn(|k| env.pad.pressure[k].to_f32());
     if let Some(r) = hero.state_req.take() { hero.set_state(anim, env, r.id, r.play); }
     if let Some((blend, seq, frame)) = hero.anim_req.take() { hero.set_anim(anim, blend, seq, frame); }
+    hero.wrench_catch(anim);
     anim.advance(Pf::f(hero.anim_speed));
     hero.anim_frame = anim.view().frame;
     // `0x2d2888`'s `0x2d2278`: the back plays at his speed in its table's sequences (crate::hero::back).
