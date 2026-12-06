@@ -1,0 +1,264 @@
+//! Hands-off gameplay exploration. Built only into the QA executable.
+
+use bevy::{prelude::*, render::view::screenshot::{Screenshot, ScreenshotCaptured}};
+use rc_formats::collision::Collision;
+use rc_game::{
+    collision::{coll_line, QueryFlags},
+    game::GameState,
+    hero::{physics::V3, Hero},
+    pad::{button, PadInput},
+    ship::Flight,
+};
+use std::{collections::HashMap, path::PathBuf, sync::{Arc, atomic::{AtomicUsize, Ordering}},
+    time::{Duration, Instant}};
+
+const PROBE_TICKS: u64 = 36;
+const SAMPLE_TICKS: u64 = 240;
+const LOOK_TICKS: u64 = 300;
+
+pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
+    let Some(ticks) = std::env::var_os("RC_QA_TICKS") else { return Ok(()) };
+    anyhow::ensure!(std::env::var("RC_SETTINGS_FILE").as_deref() == Ok("0")
+        && std::env::var("RC_SAVE_DIR").as_deref() == Ok("0"), "QA needs isolated settings and saves");
+    let ticks: u64 = ticks.to_string_lossy().parse()?;
+    anyhow::ensure!(ticks > 0, "QA needs a positive tick budget");
+    let waypoints = std::env::var("RC_QA_WAYPOINTS").unwrap_or_default();
+    let waypoints = waypoints.split(';').filter(|p| !p.trim().is_empty()).map(|p| {
+        let coords = p.split(',').map(|n| n.trim().parse::<f32>()).collect::<Result<Vec<_>, _>>()?;
+        let point: V3 = coords.try_into().map_err(|_| anyhow::anyhow!("Waypoint needs x,y,z"))?;
+        anyhow::ensure!(point.iter().all(|n| n.is_finite()), "Nonfinite waypoint");
+        Ok(point)
+    }).collect::<anyhow::Result<Vec<_>>>()?;
+    let capture_dir = std::env::var_os("RC_QA_FRAMES").map(PathBuf::from);
+    if let Some(dir) = &capture_dir { std::fs::create_dir_all(dir)?; }
+    let interval = std::env::var("RC_QA_CAPTURE_EVERY").ok().map(|s| s.parse::<u64>())
+        .transpose()?.unwrap_or(SAMPLE_TICKS);
+    anyhow::ensure!(interval > 0, "QA capture interval must be positive");
+    app.insert_resource(Survey {
+        ticks: 0, budget: ticks, level: -1, active: 0, recoveries: 0, stalls: 0,
+        visited: HashMap::new(), hazards: HashMap::new(), probe_from: None, heading: 0.0, jump_at: None,
+        reading: None, pending: None, capture_dir,
+        images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: 36, interval, done_at: None,
+        waypoints, waypoint: 0, last_progress: None, stuck_probe: false,
+    }).add_systems(Update, publish);
+    Ok(())
+}
+
+#[derive(Resource)]
+pub(crate) struct Survey {
+    ticks: u64,
+    budget: u64,
+    level: i32,
+    active: u64,
+    recoveries: u32,
+    stalls: u32,
+    visited: HashMap<[i32; 3], u32>,
+    hazards: HashMap<[i32; 3], u32>,
+    probe_from: Option<V3>,
+    heading: f32,
+    jump_at: Option<u64>,
+    reading: Option<Reading>,
+    pending: Option<Reading>,
+    capture_dir: Option<PathBuf>,
+    images: Arc<AtomicUsize>,
+    shots: usize,
+    next_sample: u64,
+    interval: u64,
+    done_at: Option<Instant>,
+    waypoints: Vec<V3>,
+    waypoint: usize,
+    last_progress: Option<(Option<usize>, usize, u32, i32)>,
+    stuck_probe: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Reading {
+    tick: u64,
+    level: i32,
+    state: i32,
+    mode: i32,
+    pos: V3,
+    eye: V3,
+    forward: V3,
+    hp: i32,
+    ship: bool,
+    variant: i32,
+}
+
+fn position(v: V3) -> V3 {
+    v.map(|n| if n.is_finite() { n } else { 0.0 })
+}
+
+impl Survey {
+    pub(crate) fn step(&mut self, hero: &Hero, game: &GameState, ship: Option<&Flight>, eye: V3,
+        forward: V3, collision: Option<&Collision>, active: bool, scripted: bool) -> PadInput
+    {
+        if self.ticks >= self.budget { return PadInput::neutral(); }
+        self.ticks += 1;
+        let flight = ship.is_some() || matches!(game.level, 5 | 10 | 15 | 25);
+        let pos = position(ship.map_or(hero.pos, |s| s.pos));
+        if self.level != game.level {
+            println!("RC_QA {{\"event\":\"entry\",\"level\":{},\"tick\":{}}}", game.level, self.ticks);
+            self.level = game.level;
+            self.probe_from = None;
+            self.heading = hero.rot[2];
+            self.last_progress = None;
+        }
+        self.reading = Some(Reading {
+            tick: self.ticks, level: game.level, state: hero.state, mode: game.scenes.mode as i32,
+            pos, eye: position(eye), forward: position(forward), hp: ship.map_or(hero.hp, |s| s.hull),
+            ship: flight, variant: game.variant,
+        });
+        if !active { return PadInput::neutral(); }
+        self.active += 1;
+        if self.active % 12 == 1 {
+            // Cells include height and level so stacked paths and travel count separately.
+            *self.visited.entry(cell(game.level, pos)).or_default() += 1;
+        }
+        let progress = (game.last_checkpoint, game.missions.iter().filter(|&&s| s != 0).count(), game.bolts, game.variant);
+        if self.last_progress.replace(progress) != Some(progress) {
+            println!("RC_QA {{\"event\":\"progress\",\"tick\":{},\"level\":{},\"checkpoint\":{},\"mission_bytes\":{},\"bolts\":{},\"variant\":{}}}",
+                self.ticks, game.level, progress.0.map_or(-1, |i| i as i64), progress.1, progress.2, progress.3);
+        }
+        if scripted { return PadInput::neutral(); }
+        if flight { return flight_pad(self.active); }
+        let target = self.waypoints.get(self.waypoint).copied();
+        if target.is_some_and(|to| horizontal(pos, to) < 2.0 && (pos[2] - to[2]).abs() < 4.0) {
+            println!("RC_QA {{\"event\":\"waypoint\",\"index\":{},\"tick\":{},\"level\":{}}}", self.waypoint, self.ticks, game.level);
+            self.waypoint += 1;
+            self.probe_from = None;
+        }
+        let look = self.active % LOOK_TICKS >= LOOK_TICKS - 34;
+        if look {
+            self.probe_from = None;
+            return PadInput::neutral().rstick(0.64, 0.0);
+        }
+        if self.probe_from.is_none() || self.active % PROBE_TICKS == 0 {
+            let blocked = self.probe_from.is_some_and(|old| horizontal(old, pos) < 0.85);
+            if blocked && !self.stuck_probe {
+                self.stalls += 1;
+                println!("RC_QA {{\"event\":\"stall\",\"tick\":{},\"level\":{},\"pos\":{pos:?},\"state\":{}}}",
+                    self.ticks, game.level, hero.state);
+                self.pending = self.reading;
+            }
+            self.stuck_probe = blocked;
+            self.probe_from = Some(pos);
+            let target = self.waypoints.get(self.waypoint).copied();
+            let preferred = target.map_or(self.heading, |p| (p[1] - pos[1]).atan2(p[0] - pos[0]));
+            let (heading, jump) = self.choose_heading(pos, preferred, collision, blocked, game.level);
+            self.heading = heading;
+            if jump && hero.grounded() { self.jump_at = Some(self.active); }
+        }
+        let yaw = forward[1].atan2(forward[0]);
+        let angle = self.heading - yaw;
+        let mut input = PadInput::neutral().stick(-angle.sin(), -angle.cos());
+        if self.jump_at.is_some_and(|start| matches!(self.active - start, 0..=4 | 14..=19)) {
+            input = input.press(button::CROSS);
+        } else if self.active % 84 == 31 {
+            input = input.press(button::SQUARE);
+        } else if self.active % 120 == 77 {
+            input = input.press(button::CIRCLE);
+        }
+        input
+    }
+
+    fn choose_heading(&self, pos: V3, preferred: f32, collision: Option<&Collision>, blocked: bool, level: i32) -> (f32, bool) {
+        // Try the desired heading and its neighbours. Favour forward progress and new cells,
+        // but turn away from a wall or an unlandable drop before committing to a jump.
+        let candidate = |i: i32| {
+            let heading = preferred + i as f32 * std::f32::consts::FRAC_PI_6;
+            let (s, c) = heading.sin_cos();
+            let ahead = |d: f32, z: f32| [pos[0] + c * d, pos[1] + s * d, pos[2] + z];
+            let trace = |a, b| collision.and_then(|mesh| coll_line(mesh, a, b, QueryFlags(0)));
+            let wall = trace(ahead(0.0, 0.65), ahead(2.8, 0.65)).is_some();
+            let high_wall = wall && trace(ahead(0.0, 2.4), ahead(2.8, 2.4)).is_some();
+            let ground = trace(ahead(2.8, 2.4), ahead(2.8, -3.3)).is_some();
+            let landing = ground || trace(ahead(4.8, 2.1), ahead(4.8, -3.3)).is_some();
+            let key = cell(level, ahead(5.5, 0.0));
+            let visits = self.visited.get(&key).copied().unwrap_or(0);
+            let hazards = self.hazards.get(&key).copied().unwrap_or(0);
+            let continuity = (heading - self.heading).cos();
+            let score = 3.4 * (heading - preferred).cos() + continuity
+                - 2.4 * (visits as f32).ln_1p() - if high_wall { 12.0 } else if wall { 1.5 } else { 0.0 }
+                - if !landing { 10.0 } else if !ground { 1.5 } else { 0.0 }
+                - if blocked { 6.0 * continuity.max(0.0) } else { 0.0 }
+                - 9.0 * (hazards as f32).ln_1p();
+            (score, heading, !high_wall && (wall || !ground || blocked))
+        };
+        let (_, heading, jump) = (-5..=6).map(candidate).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+        (heading, jump)
+    }
+
+    pub(crate) fn recover(&mut self, hero: &Hero, level: i32) {
+        self.recoveries += 1;
+        let takeoff = self.probe_from.unwrap_or(hero.pos);
+        let heading = self.heading;
+        let ahead = [takeoff[0] + 5.5 * heading.cos(), takeoff[1] + 5.5 * heading.sin(), takeoff[2]];
+        *self.hazards.entry(cell(level, position(ahead))).or_default() += 1;
+        self.probe_from = None;
+        println!("RC_QA {{\"event\":\"recover\",\"tick\":{},\"level\":{level},\"pos\":{:?},\"state\":{}}}",
+            self.ticks, position(hero.pos), hero.state);
+        self.pending = self.reading;
+    }
+}
+
+fn cell(level: i32, pos: V3) -> [i32; 3] {
+    let [x, y, z] = pos.map(|n| (n / 6.0).floor() as i32);
+    [x, y, z + level * 4096]
+}
+fn horizontal(a: V3, b: V3) -> f32 { (a[0] - b[0]).hypot(a[1] - b[1]) }
+
+fn flight_pad(tick: u64) -> PadInput {
+    let phase = tick as f32 / 115.0;
+    // Cross also selects an available Challenge at the space combat menu.
+    PadInput::neutral().stick(phase.sin() * 0.8, (phase * 0.61).sin() * 0.30)
+        .press(if tick % 60 < 48 { button::CROSS } else { button::CIRCLE })
+}
+
+fn publish(mut commands: Commands, mut qa: ResMut<Survey>, mut exit: MessageWriter<AppExit>) {
+    let done = qa.ticks >= qa.budget;
+    let event = qa.pending.take().or_else(|| {
+        if qa.ticks >= qa.next_sample {
+            qa.next_sample += qa.interval;
+            qa.reading
+        } else { None }
+    });
+    if let Some(r) = event {
+        let file = format!("level-{:02}-tick-{:06}.png", r.level, r.tick);
+        println!("RC_QA {{\"event\":\"view\",\"tick\":{},\"level\":{},\"pos\":{:?},\"eye\":{:?},\"forward\":{:?},\"hp\":{},\"state\":{},\"mode\":{},\"ship\":{},\"variant\":{},\"image\":\"{file}\"}}",
+            r.tick, r.level, r.pos, r.eye, r.forward, r.hp, r.state, r.mode, r.ship, r.variant);
+        if let Some(dir) = &qa.capture_dir {
+            let path = dir.join(file);
+            let images = qa.images.clone();
+            commands.spawn(Screenshot::primary_window()).observe(move |shot: On<ScreenshotCaptured>| {
+                match shot.image.clone().try_into_dynamic() {
+                    Ok(img) => match img.to_rgb8().save(&path) {
+                        Ok(()) => { images.fetch_add(1, Ordering::Relaxed); }
+                        Err(e) => eprintln!("QA save {}: {e}", path.display()),
+                    },
+                    Err(e) => eprintln!("QA read {}: {e:?}", path.display()),
+                }
+            });
+            qa.shots += 1;
+        }
+    }
+    if done {
+        let images = qa.images.load(Ordering::Relaxed);
+        if images < qa.shots && qa.done_at.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3) { return; }
+        println!("RC_QA {{\"event\":\"end\",\"level\":{},\"ticks\":{},\"active_ticks\":{},\"cells\":{},\"stalls\":{},\"recoveries\":{},\"waypoints\":{},\"waypoints_total\":{},\"images\":{},\"shots\":{}}}",
+            qa.level, qa.ticks, qa.active, qa.visited.len(), qa.stalls, qa.recoveries, qa.waypoint, qa.waypoints.len(), images, qa.shots);
+        exit.write(AppExit::Success);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coverage_distinguishes_platforms_on_different_floors() {
+        assert_eq!(cell(0, [7.0, 2.0, 9.0]), cell(0, [8.0, 3.0, 9.0]));
+        assert_ne!(cell(0, [7.0, 2.0, 9.0]), cell(0, [7.0, 2.0, 15.0]));
+        assert_ne!(cell(0, [7.0, 2.0, 9.0]), cell(1, [7.0, 2.0, 9.0]));
+    }
+}

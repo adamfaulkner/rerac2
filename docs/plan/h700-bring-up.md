@@ -16,6 +16,9 @@ return on the RG40XX H. The handheld build uses 640×480 internally and on the
 panel. Its graphics profile is fixed at launch and the in-game display options
 are absent.
 
+Use the [immortal gameplay QA suite](immortal-qa.md) for automated exploration
+and visual review of the handheld build.
+
 ## 1. Build and qualify ARM64 locally
 
 - Adapt the first port's pinned Podman cross-builder, firmware rootfs and ELF
