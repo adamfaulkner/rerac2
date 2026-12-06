@@ -7,7 +7,8 @@
 //!   free to talk.
 //! * **The offer** ([`offer`]): can talk (`n` = 10, as every caller passes) → the second message box with the text
 //!   formatted (L01 `0x325830`, L08 `0x33e1e0`, L17 `0x332e50`, L18 `0x34b138`; `func_L01_00324550(text, ...)`: the
-//!   string by id, `vsprintf` into a buffer, `0x2ed8b8` → L00 `0x30eff8`); most callers then mark the talk record
+//!   string by id, `vsprintf` into a buffer, `0x2ed8b8` → L00 `0x30eff8`) and action prompt owner 0xd
+//!   (`0x31d778(0xd, 0, 1)`); most callers then mark the talk record
 //!   ([`mark`], below; not every offer does, so the callers mark it).
 //! * **The scene hide** ([`hide_in_scene`], [`show`]): while a talk scene the NPC asked for plays (the game in the scene
 //!   mode, `0x1a8f00` = 2) it is hidden (`+0x31` 0, mode | 1), and shown again when the scene is over (`0x371ba8`,
@@ -156,7 +157,7 @@ pub fn can_talk(w: &MobyWorld, id: usize, ctx: &Ctx, r: f32, n: i32) -> bool {
     n <= w.frame
 }
 
-/// `0x325830(text, args.., −1)`: the text by id formatted with `args` into the second message box for a tick.
+/// `0x325830(text, args.., −1)`: show the formatted text in the second message box and reserve Triangle for talk.
 pub fn say(ctx: &mut Ctx, text: i32, args: &[i32]) {
     use crate::msgbox::Request;
     let r = match *args {
@@ -165,6 +166,7 @@ pub fn say(ctx: &mut Ctx, text: i32, args: &[i32]) {
         [] => Request::SecondFormatted { text, n: 0, ticks: Some(1) },
     };
     ctx.game.messages.push(r);
+    ctx.game.prompt.force(0xd, 0, 1);
 }
 
 /// While Ratchet can talk to `id` ([`can_talk`] within `r`, from the tenth frame): the text in the second box

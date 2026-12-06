@@ -23,8 +23,7 @@
 //!
 //! Not ported: the classes' load wait (`0x305cc0` / `0x305ab0`: the port has every class), the game statistics
 //! counters, the d-pad's rumble (`0x31dc30` with its last flag), the dim layer `0x1a9054+0x3f9dc`, the items' tints
-//! (`0x42ddd8`) and XP bars (`+0x36f28`), the message box's veto
-//! (`0x1a8fb4`). Clank's ring (`0x2f9380` / `0x2f93c8` / `0x2f98d0`) is crate::hero::commands.
+//! (`0x42ddd8`) and XP bars (`+0x36f28`). Clank's ring (`0x2f9380` / `0x2f93c8` / `0x2f98d0`) is crate::hero::commands.
 
 use crate::hud::{Align, Draw, Fader};
 use crate::pad::{button, PadState};
@@ -101,9 +100,6 @@ struct Ring {
     closed: bool,
     /// `+0x378 + 0x4c·k`: the backs' colours.
     backs: [u32; SLOTS],
-    /// `+0x5d8`: the highlight's frame when shown, and its colour.
-    highlight: Option<f32>,
-    highlight_colour: u32,
     /// `gp−0x4e1c`: the pulse's frame counter (`0x31dc30`).
     pulse: i32,
 }
@@ -126,8 +122,6 @@ impl Default for Ring {
             keep: 0,
             closed: true,
             backs: [0x0044_2d00; SLOTS],
-            highlight: None,
-            highlight_colour: 0x70ff_feed,
             pulse: 0,
         }
     }
@@ -143,20 +137,18 @@ impl Ring {
         self.keep = n;
         if self.closed {
             self.closed = false;
-            self.highlight = None;
             for f in self.faders() { f.run(1); }
         }
     }
 
-    /// `0x443ac8(frame, 1)`: the highlight at `frame`, its colour the pulse (`0x31dc30(0x60442d00, 0x70fffeed, 20)`:
-    /// a triangle over 40 frames, from the second colour; a d-pad press starts it over).
-    fn highlight(&mut self, frame: f32, dpad: bool) {
+    /// The selected slot's highlight pulses over 40 frames. A d-pad press restarts the pulse.
+    fn highlight(&mut self, frame: f32, dpad: bool) -> Draw {
         if dpad { self.pulse = 0; }
         self.pulse += 1;
         let i = self.pulse % 40;
         let t = if i < 20 { i as f32 / 20.0 } else { 1.0 - (i - 20) as f32 / 20.0 };
-        self.highlight_colour = crate::hud::lerp_rgba(t, 0x70ff_feed, 0x6044_2d00);
-        self.highlight = Some(frame);
+        let colour = crate::hud::lerp_rgba(t, 0x70ff_feed, 0x6044_2d00);
+        Draw::Sprite { id: 0x10, pos: RING_AT, scale: [1.0, 1.0], frame, colour }
     }
 
     /// `0x443c08`'s part: the backs' colours by their slots, the faders, the close.
@@ -171,7 +163,6 @@ impl Ring {
             self.keep -= 1;
             if self.keep == 0 && !self.closed {
                 self.closed = true;
-                self.highlight = None;
                 for f in self.faders() { f.run(-1); }
             }
         }
@@ -199,9 +190,6 @@ impl Ring {
             let pos = [((a.cos() * 82.14) as i32 + 0x6d) as f32, ((a.sin() * 76.442) as i32 + 0xbd) as f32];
             out.push(Draw::Icon { id: s.icon, frame: 0, pos, size: [32.0, 32.0], colour: icon_colour });
         }
-        if let Some(frame) = self.highlight {
-            out.push(Draw::Sprite { id: 0x10, pos: RING_AT, scale: [1.0, 1.0], frame, colour: self.highlight_colour });
-        }
     }
 }
 
@@ -224,13 +212,16 @@ impl QuickSelect {
     /// `0x2fcc78`: the hold is live.
     pub fn live(&self) -> bool { self.hold == 3 }
 
-    /// `0x3706f0`'s part, first in the frame: the hold's frame; then with Quick Select Pause on (`pause`), △ within
-    /// the last 10 frames (`0x330240(0x10, gp−0x6038)`, the frames since a message box, at most 10) with the game free
-    /// for it (`ok`: past its first 8 frames, not dying or in a vehicle, the wrench not flying, not in a scene) asks
-    /// for the hold, and once it is live the game stops in the ring's mode (GUI mode 4 kind 7): true.
-    pub fn main_loop(&mut self, pad: &PadState, pause: bool, ok: bool) -> bool {
+    /// `0x3706f0`: with Quick Select Pause on, a △ press within the prompt's free frames starts the hold.
+    /// The window is zero while interaction or another gameplay state takes priority. Once the hold is live,
+    /// the game stops in the ring's mode (GUI mode 4 kind 7).
+    pub fn main_loop(&mut self, pad: &PadState, pause: bool, free_frames: i32) -> bool {
+        if pause && (pad.held & button::TRIANGLE == 0 || pad.pressed_within(button::TRIANGLE, free_frames).is_none()) {
+            self.hold = 0;
+            return false;
+        }
         self.hold_tick(pad.held);
-        if !(pause && ok && pad.pressed_within(button::TRIANGLE, 10).is_some()) { return false; }
+        if !pause { return false; }
         self.request();
         if !self.live() { return false; }
         self.open();
@@ -343,13 +334,16 @@ impl QuickSelect {
     /// `0x2f8db8` (the highlight, the name and the ammo), then the ring (`0x444900`). `name` gives a text id's
     /// bytes.
     pub fn draw(&mut self, slots: &[Slot; SLOTS], pad: &PadState, name: &dyn Fn(u32) -> Vec<u8>, out: &mut Vec<Draw>) {
+        let mut highlight = None;
         let mut texts = Vec::new();
         if let Some(s) = self.screen {
             let a = (s.fade as f32 / 8.0).clamp(0.0, 1.0);
             let b = (s.name_fade as f32 / 8.0).clamp(0.0, 1.0);
             let dpad = pad.pressed_unmirrored & (button::UP | button::DOWN | button::LEFT | button::RIGHT) != 0;
             if s.cursor >= 0 && slots[s.cursor as usize].used() {
-                self.ring.highlight(((s.cursor + 7) % 8) as f32, dpad);
+                if !self.ring.closed {
+                    highlight = Some(self.ring.highlight(((s.cursor + 7) % 8) as f32, dpad));
+                }
                 let slot = slots[s.cursor as usize];
                 let f = a * b;
                 let white = crate::hud::lerp_rgba(f, 0x00f0_f0f0, 0x80f0_f0f0);
@@ -367,6 +361,7 @@ impl QuickSelect {
             }
         }
         self.ring.draw(slots, out);
+        out.extend(highlight);
         out.extend(texts);
     }
 }
@@ -394,6 +389,86 @@ fn split_name(t: &[u8]) -> (&[u8], Option<&[u8]>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn releasing_paused_selection_requires_a_new_hold() {
+        use crate::pad::PadInput;
+
+        let mut qs = QuickSelect::default();
+        let mut pad = PadState::default();
+        let slots = [Slot::default(); SLOTS];
+        let held = PadInput::neutral().press(button::TRIANGLE).bytes();
+        let neutral = PadInput::neutral().bytes();
+        let mut paused = false;
+        for _ in 0..20 {
+            pad.update(Some(&held), false);
+            paused |= qs.main_loop(&pad, true, if paused { 0 } else { 10 });
+            if paused { qs.update(&pad, &slots, true, true); }
+        }
+        assert!(paused);
+
+        pad.update(Some(&neutral), false);
+        qs.main_loop(&pad, true, 0);
+        assert!(qs.update(&pad, &slots, true, true).contains(&Out::Resume));
+        for _ in 0..12 {
+            pad.update(Some(&neutral), false);
+            assert!(!qs.main_loop(&pad, true, 10));
+            qs.update(&pad, &slots, true, false);
+        }
+
+        pad.update(Some(&held), false);
+        assert!(!qs.main_loop(&pad, true, 10), "a fresh tap cannot immediately pause gameplay");
+    }
+
+    #[test]
+    fn triangle_pressed_during_a_prompt_cannot_arm_paused_quick_select() {
+        use crate::pad::PadInput;
+
+        let mut qs = QuickSelect::default();
+        let mut pad = PadState::default();
+        let held = PadInput::neutral().press(button::TRIANGLE).bytes();
+
+        // The player presses Triangle two frames before the interaction lease clears.
+        // The held button should stay ineligible as the history window grows.
+        for tick in 0i32..=9 {
+            pad.update(Some(&held), false);
+            assert!(!qs.main_loop(&pad, true, (tick - 1).max(0)));
+        }
+    }
+
+    #[test]
+    fn unpaused_highlight_disappears_after_equipping() {
+        use crate::pad::PadInput;
+
+        let mut qs = QuickSelect::default();
+        let mut pad = PadState::default();
+        let mut slots = [Slot::default(); SLOTS];
+        slots[0] = Slot { item: 0x1e, icon: 1, ..Default::default() };
+        let mut draws = Vec::new();
+        let highlight = |draws: &[Draw]| draws.iter().any(|draw| matches!(draw, Draw::Sprite { id: 0x10, .. }));
+        let mut equipped = Vec::new();
+
+        qs.open();
+        for tick in 0..40 {
+            let buttons = match tick {
+                10 => button::TRIANGLE | button::UP,
+                0..20 => button::TRIANGLE,
+                _ => 0,
+            };
+            pad.update(Some(&PadInput::neutral().press(buttons).bytes()), false);
+            qs.main_loop(&pad, false, 10);
+            equipped.extend(qs.update(&pad, &slots, false, false).into_iter().filter_map(|out| {
+                if let Out::Equip(item) = out { Some(item) } else { None }
+            }));
+            qs.ring_tick(&slots);
+            draws.clear();
+            qs.draw(&slots, &pad, &|_| b"Lancer".to_vec(), &mut draws);
+            if tick == 19 { assert!(highlight(&draws)); }
+        }
+        assert_eq!(equipped, [0x1e]);
+        assert!(!qs.is_open());
+        assert!(!highlight(&draws));
+    }
 
     #[test]
     fn names_split_like_the_game() {

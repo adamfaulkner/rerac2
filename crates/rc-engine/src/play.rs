@@ -859,8 +859,14 @@ fn tick(
     // game stops in the ring's mode until △ lets go; only the ring and its screen run then.
     let qs_pause = card.as_deref().is_some_and(|c| c.save.u8(rc_game::save::Scope::Global, rc_game::menus::opt::QS_PAUSE) != 0);
     // `0x330240(0x10, 0x1a8fb8, 0)`: △ counts only within the frames since the prompt lease was freed (rc_game::prompt).
-    let qs_ok = !p.qs_paused && 7 < p.game.frame && !matches!(p.hero.state, 0x6f | 0x31) && p.hero.items.flying != 2 && p.hero.mode < 2 && 0 < p.game.prompt.free_frames;
-    if p.qs.main_loop(&p.pad, qs_pause, qs_ok) { p.qs_paused = true; }
+    let qs_free_frames = if !p.qs_paused && 7 < p.game.frame && !matches!(p.hero.state, 0x6f | 0x31)
+        && p.hero.items.flying != 2 && p.hero.mode < 2 && p.game.prompt.owner == 0
+    {
+        p.game.prompt.free_frames
+    } else {
+        0
+    };
+    if p.qs.main_loop(&p.pad, qs_pause, qs_free_frames) { p.qs_paused = true; }
     if p.qs_paused {
         if p.hero.mode == 1 {
             clank_ring_frame(&mut p.qs, &mut p.qs_paused, &mut p.pad, &mut p.game, &mut p.hero, qs_pause);

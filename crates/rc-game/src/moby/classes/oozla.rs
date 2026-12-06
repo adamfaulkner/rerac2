@@ -1928,7 +1928,7 @@ fn states_0ace(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             if !crate::moby::talk::can_talk(w, id, ctx, 2.5, 10) { return; }
             ctx.game.show_bolts = Some(0xb4);
             let text = if state == 3 { 0x1300 } else { 0x12fe };
-            ctx.game.messages.push(crate::msgbox::Request::SecondFormatted { text, n: price, ticks: Some(1) });
+            crate::moby::talk::say(ctx, text, &[price]);
             crate::moby::talk::mark(w, id, ctx);
             if state == 4 && ctx.hero.items.pressed & crate::pad::button::TRIANGLE != 0 && ctx.game.scenes.queue.push(0x28) {
                 ctx.game.scenes.start_queue(ctx.hero.hp);
