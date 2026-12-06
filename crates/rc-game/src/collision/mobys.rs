@@ -117,9 +117,18 @@ impl MobySource for Without<'_> {
 /// with the same inputs); only joint primitives (kinds 2 / 4) read it. Zeros without class data.
 pub fn pose_joints(class: Option<&MobyAnimClass>, anim: &AnimState, snap: Option<&MobyFrame>, count: usize) -> Vec<[F; 4]> {
     let Some(class) = class.filter(|_| count > 0) else { return vec![[0; 4]; count] };
-    let chains: Vec<Vec<u8>> = (0..count.min(256)).map(|j| (0..=j as u8).collect()).collect();
-    let refs: Vec<&[u8]> = chains.iter().map(Vec::as_slice).collect();
-    moby_anim::joint_translations(class, anim, snap, &refs)
+    static JOINTS: [u8; 256] = {
+        let mut indices = [0; 256];
+        let mut i = 0;
+        while i < indices.len() {
+            indices[i] = i as u8;
+            i += 1;
+        }
+        indices
+    };
+    static PREFIXES: std::sync::LazyLock<[&[u8]; 256]> = std::sync::LazyLock::new(||
+        std::array::from_fn(|i| &JOINTS[..=i]));
+    moby_anim::joint_translations(class, anim, snap, &PREFIXES[..count.min(256)])
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -162,11 +171,15 @@ impl PoseCache {
 /// The moby grid: per cell, the moby indices in list order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MobyGrid {
-    pub(crate) cells: Vec<Vec<u16>>,
+    // A tick's collision view shares the unchanged rows with the live grid.
+    rows: [std::sync::Arc<[Vec<u16>; GRID_DIM as usize]>; GRID_DIM as usize],
 }
 
 impl Default for MobyGrid {
-    fn default() -> Self { MobyGrid { cells: vec![Vec::new(); (GRID_DIM * GRID_DIM) as usize] } }
+    fn default() -> Self {
+        let empty = std::sync::Arc::new(std::array::from_fn(|_| Vec::new()));
+        Self { rows: std::array::from_fn(|_| empty.clone()) }
+    }
 }
 
 /// `psubsb` of the cell `(x, y, x, y)` bytes and the rectangle: inside when `x ≥ x0, y ≥ y0, x ≤ x1, y ≤ y1`
@@ -184,10 +197,16 @@ impl MobyGrid {
     /// would read past it).
     pub(crate) fn cell(&self, x: u32, y: u32) -> &[u16] {
         let i = y.wrapping_mul(GRID_DIM).wrapping_add(x) as usize;
-        self.cells.get(i).map_or(&[], Vec::as_slice)
+        let width = GRID_DIM as usize;
+        self.rows.get(i / width).map_or(&[], |row| row[i % width].as_slice())
     }
 
-    fn cell_mut(&mut self, x: u8, y: u8) -> Option<&mut Vec<u16>> { self.cells.get_mut(y as usize * GRID_DIM as usize + x as usize) }
+    fn cell_mut(&mut self, x: u8, y: u8) -> Option<&mut Vec<u16>> {
+        let width = GRID_DIM as usize;
+        let i = y as usize * width + x as usize;
+        let row = self.rows.get_mut(i / width)?;
+        Some(&mut std::sync::Arc::make_mut(row)[i % width])
+    }
 
     /// The rectangle word `MobyBuildMatrix` computes from a bounding sphere (x1024 world, radius w):
     /// bytes `{x0, y0, x1, y1}` = low bytes of `(vftoi0(c) ∓ vftoi0(r)) >> 14` (arithmetic).
@@ -220,17 +239,44 @@ impl MobyGrid {
                 if rect_contains(new, x, y) { return; }
                 if let Some(c) = self.cell_mut(x, y) {
                     // (The game traps when the index is missing.)
-                    if let Some(p) = c.iter().position(|&e| e == index) { c.swap_remove(p); }
+                    if let Some(p) = c.iter().position(|&e| e == index) {
+                        c.swap_remove(p);
+                    }
                 }
             });
         }
-        if (new as i32) < 0 { return; }
-        each(new, &mut |x, y| {
-            if rect_contains(old, x, y) { return; }
-            if let Some(c) = self.cell_mut(x, y) { c.push(index); }
-        });
+        if (new as i32) >= 0 {
+            each(new, &mut |x, y| {
+                if rect_contains(old, x, y) { return; }
+                if let Some(c) = self.cell_mut(x, y) {
+                    c.push(index);
+                }
+            });
+        }
     }
 
+}
+
+#[cfg(test)]
+mod grid_tests {
+    use super::*;
+
+    #[test]
+    fn snapshots_follow_independent_grid_changes() {
+        let mut left = MobyGrid::default();
+        left.update(7, u32::MAX, 0);
+        let mut right = left.clone();
+        let mut snapshot = left.clone();
+        left.update(8, u32::MAX, 0);
+        right.update(9, u32::MAX, 0);
+        snapshot.clone_from(&left);
+        assert_eq!(snapshot.cell(0, 0), &[7, 8]);
+        snapshot.clone_from(&right);
+        assert_eq!(snapshot.cell(0, 0), &[7, 9]);
+        right.update(7, 0, u32::MAX);
+        snapshot.clone_from(&right);
+        assert_eq!(snapshot.cell(0, 0), &[9]);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -471,6 +517,15 @@ pub(super) fn volume_pass(sc: &MobyScene, fl: u32, vol: &Volume, h: Option<F>, i
 /// with a hit template, a hit record for every listed moby with `mode & 0x4000` (done by the caller:
 /// `moby_update::services::sphere_mobys_in`). Returns the list (the kernel returns its length).
 pub(crate) fn coll_sphere_mobys(sc: &MobyScene, centre: [f32; 3], radius: f32, flags: super::QueryFlags, ignore: Option<usize>) -> Vec<usize> {
+    coll_sphere_mobys_matching(sc, centre, radius, flags, ignore, |_, _| true)
+}
+
+/// Preserve candidate and pose-cache order while skipping intersection
+/// tests on geometry that the caller cannot use.
+pub(crate) fn coll_sphere_mobys_matching(
+    sc: &MobyScene, centre: [f32; 3], radius: f32, flags: super::QueryFlags, ignore: Option<usize>,
+    include: impl Fn(&CollMoby, &MobyCollision) -> bool,
+) -> Vec<usize> {
     let fl = flags.0;
     let Some(vol) = Volume::new(centre, radius, None) else { return Vec::new() };
     let c = vol.c1024;
@@ -497,6 +552,7 @@ pub(crate) fn coll_sphere_mobys(sc: &MobyScene, centre: [f32; 3], radius: f32, f
                 let Some(blob) = sc.classes.get(&m.o_class) else { continue };
                 let n = joint_count(blob, fl);
                 let joints = if n != 0 { sc.joints(id, m.key, n) } else { Vec::new() };
+                if !include(&m, blob) { continue; }
                 let pos = vmuls(m.position, K1024);
                 let mut hit = false;
                 if !blob.vertices.is_empty() {

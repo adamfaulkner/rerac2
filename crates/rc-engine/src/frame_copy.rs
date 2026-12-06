@@ -58,6 +58,7 @@ pub struct FrameCopyPlugin;
 
 impl Plugin for FrameCopyPlugin {
     fn build(&self, app: &mut App) {
+        if crate::display_blend::fast_effects() { return; }
         let mut images = app.world_mut().resource_mut::<Assets<Image>>();
         let size = UVec2::ONE;
         let (copy, shown) = (images.add(frame_image(size)), images.add(frame_image(size)));

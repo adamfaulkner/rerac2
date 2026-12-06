@@ -46,6 +46,7 @@ use bevy::ui_render::prelude::{MaterialNode, UiMaterial, UiMaterialKey, UiMateri
 use rc_formats::texture::Texture;
 
 const SHADER_PATH: &str = "shaders/hud.wgsl";
+pub(crate) mod retained;
 /// Render layer of the offscreen HUD camera and its mesh.
 pub const HUD_LAYER: usize = 29;
 /// The GS draw buffer (NTSC).
@@ -89,7 +90,7 @@ const FULL_SCISSOR: [i32; 4] = [0, W - 1, 0, H - 1];
 
 
 /// The frame's 2D primitive list, in draw order.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hud2d {
     pub prims: Vec<Prim>,
     scissor: [i32; 4],
@@ -284,10 +285,16 @@ impl UiMaterial for HudComposite {
         if let Some(f) = descriptor.fragment.as_mut() {
             f.entry_point = Some(entry.into());
             f.shader_defs.push(ShaderDefVal::Bool("HUD_COMPOSITE".into(), true));
+            if fast_hud() { f.shader_defs.push("RERAC_FAST_HUD".into()); }
             for t in f.targets.iter_mut().flatten() { t.blend = Some(blend); }
         }
         descriptor.vertex.shader_defs.push(ShaderDefVal::Bool("HUD_COMPOSITE".into(), true));
     }
+}
+
+pub fn fast_hud() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("RC_FAST_HUD").as_deref() == Ok("1"))
 }
 
 /// The composites' scaling uniform for the HUD option (crate::graphics): x = 1 bilinear (Original: the TV showed the
@@ -394,6 +401,9 @@ impl Layer {
             Name::new("2d layer camera (offscreen)"),
         )).id();
         let mesh = meshes.add(empty_mesh());
+        if retained::enabled() {
+            commands.entity(camera).insert(retained::Retained::new(mesh.id(), atlas_handle.id()));
+        }
         let prims = commands.spawn((
             Mesh2d(mesh.clone()),
             MeshMaterial2d(material),
@@ -411,7 +421,7 @@ impl Layer {
         )).id();
         // Its pixels with an alpha above 1, right after it, in two nodes in this order ([`OVER_SUB_BLEND`]); they go
         // with it (children).
-        for (part, z) in [(Part::OverSub, -2), (Part::OverOut, -1)] {
+        for (part, z) in [(Part::OverSub, -2), (Part::OverOut, -1)].into_iter().filter(|_| !fast_hud()) {
             commands.spawn((
                 Node { position_type: PositionType::Absolute, left: Val::Px(0.0), top: Val::Px(0.0), width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
                 MaterialNode(composites.add(HudComposite { image: target.clone(), scaling, part })),
@@ -429,16 +439,70 @@ impl Layer {
     /// The mesh of a primitive list.
     pub fn build(&self, d: &Hud2d) -> Mesh { build_mesh(&d.prims, &d.fine, &d.add, &self.frames) }
 
-    /// Rewrites texture `i`'s texels (its own size, raw GS bytes): a movie's picture.
+    /// Rewrites texture `i`'s texels (its own size, raw GS bytes).
     pub fn write(&self, images: &mut Assets<Image>, i: usize, rgba: &[u8]) {
-        let Some(&[x, y, w, h]) = self.frames.get(i) else { return };
         let Some(mut img) = images.get_mut(&self.atlas) else { return };
-        let Some(data) = img.data.as_mut() else { return };
-        for row in 0..h.min(rgba.len() as u32 / (w * 4).max(1)) {
-            let src = &rgba[(row * w * 4) as usize..((row + 1) * w * 4) as usize];
-            let dst = (((y + row) * ATLAS_W + x) * 4) as usize;
-            data[dst..dst + src.len()].copy_from_slice(src);
+        if let Some(&region) = self.frames.get(i) { write_region(&mut img, region, rgba); }
+    }
+
+    pub fn write_movie(&self, commands: &mut Commands, images: &mut Assets<Image>, i: usize, rgba: Vec<u8>) {
+        if !cfg!(feature = "rg40xxh") {
+            self.write(images, i, &rgba);
+            return;
         }
+        let Some(&[x, y, w, h]) = self.frames.get(i) else { return };
+        let h = h.min(rgba.len() as u32 / (w * 4).max(1));
+        if w == 0 || h == 0 { return; }
+        let Some(atlas) = images.get_mut_untracked(self.atlas.id()) else { return };
+        // Preserve the current pixels if another slot later triggers an atlas rebuild.
+        write_region(atlas, [x, y, w, h], &rgba);
+        commands.entity(self.entities[0]).insert(MovieUpload {
+            atlas: self.atlas.id(), region: [x, y, w, h], rgba: std::sync::Arc::new(rgba),
+        });
+    }
+}
+
+fn write_region(image: &mut Image, [x, y, w, h]: [u32; 4], rgba: &[u8]) {
+    let Some(data) = image.data.as_mut() else { return };
+    for row in 0..h.min(rgba.len() as u32 / (w * 4).max(1)) {
+        let src = &rgba[(row * w * 4) as usize..((row + 1) * w * 4) as usize];
+        let dst = (((y + row) * ATLAS_W + x) * 4) as usize;
+        data[dst..dst + src.len()].copy_from_slice(src);
+    }
+}
+
+#[derive(Component, Clone)]
+struct MovieUpload {
+    atlas: AssetId<Image>,
+    region: [u32; 4],
+    rgba: std::sync::Arc<Vec<u8>>,
+}
+
+#[derive(Resource, Default)]
+struct MovieUploads(Vec<MovieUpload>);
+
+fn extract_movies(
+    movies: bevy::render::Extract<Query<&MovieUpload, Changed<MovieUpload>>>,
+    mut uploads: ResMut<MovieUploads>,
+) {
+    uploads.0.clear();
+    uploads.0.extend(movies.iter().cloned());
+}
+
+fn upload_movies(
+    mut uploads: ResMut<MovieUploads>,
+    images: Res<bevy::render::render_asset::RenderAssets<bevy::render::texture::GpuImage>>,
+    queue: Res<bevy::render::renderer::RenderQueue>,
+) {
+    use bevy::render::render_resource::{Origin3d, TexelCopyBufferLayout, TexelCopyTextureInfo, TextureAspect};
+    for MovieUpload { atlas, region: [x, y, width, height], rgba } in uploads.0.drain(..) {
+        let Some(image) = images.get(atlas) else { continue };
+        queue.write_texture(
+            TexelCopyTextureInfo { texture: &image.texture, mip_level: 0, aspect: TextureAspect::All, origin: Origin3d { x, y, z: 0 } },
+            &rgba,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) },
+            Extent3d { width, height, depth_or_array_layers: 1 },
+        );
     }
 }
 
@@ -446,7 +510,18 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
+        use bevy::render::{ExtractSchedule, Render, RenderApp, RenderSystems};
         app.add_plugins((Material2dPlugin::<HudMaterial>::default(), UiMaterialPlugin::<HudComposite>::default())).add_systems(PostUpdate, (apply_scaling, size_layers));
+        if cfg!(feature = "rg40xxh") {
+            app.sub_app_mut(RenderApp)
+                .init_resource::<MovieUploads>()
+                .add_systems(ExtractSchedule, extract_movies)
+                .add_systems(Render, upload_movies.in_set(RenderSystems::PrepareResources));
+        }
+        if retained::enabled() {
+            app.add_systems(PreUpdate, retained::prepare_visibility)
+                .add_systems(Last, retained::reuse_unchanged.after(bevy::asset::AssetEventSystems));
+        }
     }
 }
 

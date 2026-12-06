@@ -76,6 +76,25 @@ pub const ATTRIBUTE_TIE_INFO: MeshVertexAttribute = MeshVertexAttribute::new("Ti
 pub const ATTRIBUTE_TIE_MORPH: MeshVertexAttribute = MeshVertexAttribute::new("TieMorph", 0x5449_454d, VertexFormat::Uint32);
 /// Per vertex: class-space morph delta (world units; fat vertices are drawn at position + k·delta).
 pub const ATTRIBUTE_TIE_DELTA: MeshVertexAttribute = MeshVertexAttribute::new("TieDelta", 0x5449_4544, VertexFormat::Float32x3);
+const ATTRIBUTE_TIE_TEXTURE: MeshVertexAttribute = MeshVertexAttribute::new("TieTexture", 0x5449_4554, VertexFormat::Uint32);
+const ATTRIBUTE_TIE_INSTANCE: MeshVertexAttribute = MeshVertexAttribute::new("TieInstance", 0x5449_4553, VertexFormat::Uint32);
+
+mod prop_batch;
+
+fn aranos_ladder(class: &LevelTieClass) -> bool {
+    cfg!(feature = "rg40xxh") && crate::level_load::level_index() == 0 && class.o_class == 2845
+}
+
+fn coarse_lod(class: &LevelTieClass) -> Option<usize> {
+    static COARSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*COARSE.get_or_init(|| std::env::var("RC_COARSE_TIES").as_deref() == Ok("1")) {
+        return None;
+    }
+    // Keep the full rung geometry on Aranos's first ladder.
+    if aranos_ladder(class) { return Some(0); }
+    class.class.lods.iter().rposition(|packets| packets.iter().any(|packet|
+        tie::tie_triangles(packet).iter().any(|triangle| class.texture_table_index(triangle.ad_gif).is_some())))
+}
 
 /// Tie classes, instances and their lit colour tables after load.
 pub struct LevelTies {
@@ -136,7 +155,14 @@ pub fn load_ties(core: &LevelCore, core_data: &[u8], gs_ram: &[u8], gameplay: &[
     // texture entry, MXL = ty − 1, MIPTBP1 from mipmap / pad) and the same paging layout (fun_002370c0:
     // square base level, mip 1 right after it), so the tfrag mip decoder applies.
     let t0 = Instant::now();
-    let used: HashSet<usize> = classes.iter().flat_map(|c| (0..c.class.ad_gifs.len()).filter_map(|a| c.texture_table_index(a as u16))).collect();
+    let used: HashSet<usize> = classes.iter().flat_map(|class| {
+        if let Some(lod) = coarse_lod(class) {
+            class.class.lods[lod].iter().flat_map(tie::tie_triangles)
+                .filter_map(|triangle| class.texture_table_index(triangle.ad_gif)).collect::<Vec<_>>()
+        } else {
+            (0..class.class.ad_gifs.len()).filter_map(|a| class.texture_table_index(a as u16)).collect()
+        }
+    }).collect();
     let mut mips = HashMap::new();
     let mut mip_fallbacks = 0;
     for idx in used {
@@ -199,7 +225,9 @@ pub struct TieMaterial {
 
 crate::vertex_data::vertex_data_material!(TieMaterial, TieMaterialBase, GsPass, |m: &TieMaterial| GsPass::from(m),
     {
-        #[texture(0)] #[sampler(1)] texture: Handle<Image>,
+        #[cfg_attr(not(feature = "rg40xxh"), texture(0))]
+        #[cfg_attr(feature = "rg40xxh", texture(0, dimension = "2d_array"))]
+        #[sampler(1)] texture: Handle<Image>,
         #[uniform(3)] params: TieParams,
     },
     {
@@ -228,13 +256,31 @@ impl Material for TieMaterial {
         crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize_world(descriptor);
-        descriptor.vertex.buffers = vec![layout.0.get_layout(&[
+        gs_state::specialize_world_sampling(descriptor);
+        let mut attributes = vec![
             Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
             Mesh::ATTRIBUTE_UV_0.at_shader_location(1),
             ATTRIBUTE_TIE_INFO.at_shader_location(2),
             ATTRIBUTE_TIE_MORPH.at_shader_location(3),
             ATTRIBUTE_TIE_DELTA.at_shader_location(4),
-        ])?];
+        ];
+        if cfg!(feature = "rg40xxh") {
+            attributes.push(ATTRIBUTE_TIE_TEXTURE.at_shader_location(5));
+            descriptor.vertex.shader_defs.push("RERAC_TIE_TEXTURE_ARRAY".into());
+            if let Some(fragment) = descriptor.fragment.as_mut() {
+                fragment.shader_defs.push("RERAC_TIE_TEXTURE_ARRAY".into());
+                if key.bind_group_data == GsPass::Opaque { fragment.shader_defs.push("RERAC_WORLD_OPAQUE".into()); }
+            }
+        }
+        if layout.0.contains(ATTRIBUTE_TIE_INSTANCE) {
+            attributes.retain(|attribute| attribute.shader_location != 4);
+            attributes.push(ATTRIBUTE_TIE_INSTANCE.at_shader_location(6));
+            descriptor.vertex.shader_defs.push("RERAC_TIE_INDEX_BATCH".into());
+        }
+        if cfg!(feature = "rg40xxh") && std::env::var("RC_SWAY").as_deref() == Ok("0") {
+            descriptor.vertex.shader_defs.push("RERAC_TIE_NO_SWAY".into());
+        }
+        descriptor.vertex.buffers = vec![layout.0.get_layout(&attributes)?];
         Ok(())
     }
 }
@@ -295,6 +341,7 @@ struct Part {
     /// The colour indices its vertices read ([`colour_index`]), and whether a vertex is black.
     slots: BTreeSet<u32>,
     black: bool,
+    atlas_alpha: Option<AlphaRange>,
 }
 
 #[derive(Default)]
@@ -320,7 +367,7 @@ struct Stats {
     build: Duration,
 }
 
-fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut usize) -> Vec<Part> {
+fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut usize, atlas: Option<&crate::world_atlas::WorldAtlas>) -> Vec<Part> {
     #[derive(Default)]
     struct B {
         pos: Vec<[f32; 3]>,
@@ -328,22 +375,29 @@ fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut us
         uv: Vec<[f32; 2]>,
         info: Vec<u32>,
         morph: Vec<u32>,
+        metadata: Vec<u32>,
         idx: Vec<u32>,
         remap: HashMap<(usize, usize, u16, u32), u32>,
         tris: [usize; 3],
         slots: BTreeSet<u32>,
         black: bool,
+        atlas_alpha: Option<AlphaRange>,
     }
-    let mut by_key: BTreeMap<(usize, SamplerKey, Option<u8>), B> = BTreeMap::new();
+    let mut by_key: BTreeMap<(usize, SamplerKey, Option<u8>, bool), B> = BTreeMap::new();
     let scale = c.class.header.scale;
     let n = &c.class.colours;
+    let fixed = coarse_lod(c);
     for (lod, packets) in c.class.lods.iter().enumerate() {
+        if fixed.is_some_and(|selected| selected != lod) { continue; }
         for (pi, pk) in packets.iter().enumerate() {
             for tri in tie::tie_triangles(pk) {
                 let Some(tex) = c.texture_table_index(tri.ad_gif) else { *untextured += 1; continue };
                 let Some(ad) = c.class.ad_gifs.get(tri.ad_gif as usize) else { *untextured += 1; continue };
                 let k12 = ad.tex1.data_lo as u32 & 0xfff;
-                let b = by_key.entry((tex, SamplerKey::of(ad), pk.tex_matrix())).or_default();
+                let key = SamplerKey::of(ad);
+                let b = by_key.entry((tex, key, pk.tex_matrix(), false)).or_default();
+                let metadata = atlas.and_then(|a| a.entries.get(&tex)).map_or(0, |entry|
+                    entry.metadata | u32::from(key.clamp_s) << 8 | u32::from(key.clamp_t) << 9);
                 b.tris[lod] += 1;
                 for vi in [tri.a, tri.b, tri.c] {
                     let v = *b.remap.entry((lod, pi, vi, k12)).or_insert_with(|| {
@@ -355,6 +409,7 @@ fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut us
                         let [c0, c1, c2, c3] = if black { [0; 4] } else { vx.colors.map(|s| colour_index(s, n)) };
                         b.info.push(c0 | c1 << 10 | k12 << 20);
                         b.morph.push(c2 | (black as u32) << 10 | (vx.is_fat() as u32) << 12 | (lod as u32) << 13 | c3 << 16);
+                        if cfg!(feature = "rg40xxh") { b.metadata.push(metadata); }
                         if black { b.black = true; } else { b.slots.extend([c0, c1, c2, c3]); }
                         (b.pos.len() - 1) as u32
                     });
@@ -363,9 +418,31 @@ fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut us
             }
         }
     }
+    let by_key = if let Some(atlas) = atlas {
+        let mut merged: BTreeMap<_, B> = BTreeMap::new();
+        for ((texture, _, matrix, _), part) in by_key {
+            let alpha = atlas.entries[&texture].alpha;
+            let key = (usize::MAX, SamplerKey { clamp_s: false, clamp_t: false }, matrix,
+                (alpha.min, alpha.max) == (0x80, 0x80));
+            let result = merged.entry(key).or_default();
+            let base = result.pos.len() as u32;
+            result.pos.extend(part.pos);
+            result.delta.extend(part.delta);
+            result.uv.extend(part.uv);
+            result.info.extend(part.info);
+            result.morph.extend(part.morph);
+            result.metadata.extend(part.metadata);
+            result.idx.extend(part.idx.into_iter().map(|i| i + base));
+            for (total, count) in result.tris.iter_mut().zip(part.tris) { *total += count; }
+            result.slots.extend(part.slots);
+            result.black |= part.black;
+            result.atlas_alpha = Some(result.atlas_alpha.map_or(alpha, |prior| prior.union(alpha)));
+        }
+        merged
+    } else { by_key };
     by_key
         .into_iter()
-        .map(|((texture, skey, tex_matrix), b)| {
+        .map(|((texture, skey, tex_matrix, _), b)| {
             let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, b.pos)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, b.uv)
@@ -373,7 +450,11 @@ fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut us
                 .with_inserted_attribute(ATTRIBUTE_TIE_MORPH, VertexAttributeValues::Uint32(b.morph))
                 .with_inserted_attribute(ATTRIBUTE_TIE_DELTA, b.delta)
                 .with_inserted_indices(Indices::U32(b.idx));
-            Part { texture, skey, mesh: meshes.add(mesh), tex_matrix, triangles: b.tris, slots: b.slots, black: b.black }
+            let mesh = if cfg!(feature = "rg40xxh") {
+                mesh.with_inserted_attribute(ATTRIBUTE_TIE_TEXTURE, VertexAttributeValues::Uint32(b.metadata))
+            } else { mesh };
+            Part { texture, skey, mesh: meshes.add(mesh), tex_matrix, triangles: b.tris, slots: b.slots, black: b.black,
+                atlas_alpha: b.atlas_alpha }
         })
         .collect()
 }
@@ -442,9 +523,23 @@ fn spawn_ties_on(
     // Class meshes, only for classes something instances, in class order (asset ids follow it).
     let used: BTreeSet<usize> = ties.class_of.iter().flatten().copied().collect();
     st.classes_used = used.len();
+    // Missing retail textures still use the magenta fallback. Only merge
+    // classes whose selected mesh textures all have atlas entries.
+    let atlas = if cfg!(feature = "rg40xxh") && std::env::var("RC_TIE_ATLAS").as_deref() != Ok("0") {
+        crate::world_atlas::build(&ties.mips, images)
+    } else { None };
     let mut parts: HashMap<usize, Vec<Part>> = HashMap::new();
+    let fixed_lods: HashMap<usize, u32> = used.iter().filter_map(|&ci|
+        coarse_lod(&ties.classes[ci]).map(|lod| (ci, lod as u32))).collect();
     for &ci in &used {
-        let p = build_parts(&ties.classes[ci], meshes, &mut st.untextured);
+        let class = &ties.classes[ci];
+        let lod = fixed_lods.get(&ci).copied();
+        let supported = atlas.as_ref().filter(|atlas| class.class.lods.iter().enumerate()
+            .filter(|(i, _)| lod.is_none_or(|lod| lod == *i as u32))
+            .flat_map(|(_, packets)| packets.iter().flat_map(tie::tie_triangles))
+            .filter_map(|triangle| class.texture_table_index(triangle.ad_gif))
+            .all(|texture| atlas.entries.contains_key(&texture)));
+        let p = build_parts(class, meshes, &mut st.untextured, supported);
         st.meshes += p.len();
         st.vertices += p.iter().map(|p| meshes.get(&p.mesh).map_or(0, |m| m.count_vertices())).sum::<usize>();
         parts.insert(ci, p);
@@ -457,6 +552,11 @@ fn spawn_ties_on(
     let mut self_lit = Vec::with_capacity(ties.instances.len());
     let mut models = Vec::with_capacity(ties.instances.len());
     let mut lod_inputs = Vec::with_capacity(ties.instances.len());
+    // Aranos uses ties for room structures as well as small props.
+    let short_props = cfg!(feature = "rg40xxh") && crate::level_load::level_index() != 0
+        && std::env::var("RC_SHORT_PROPS").as_deref() == Ok("1");
+    let compact_endako = cfg!(feature = "rg40xxh") && layer.is_none() && crate::level_load::level_index() == 3
+        && std::env::var("RC_ENDAKO_PROP_DISTANCE").as_deref() == Ok("1");
     for (ii, inst) in ties.instances.iter().enumerate() {
         let model = a * Mat4::from_cols_array_2d(&inst.world_matrix());
         let (sphere, dists) = match ties.class_of[ii] {
@@ -469,7 +569,13 @@ fn spawn_ties_on(
         let (centre, radius) = (game_to_bevy([sphere[0], sphere[1], sphere[2]]), sphere[3]);
         // Instance +0x04 is an s32 (720 on every Novalis tie); the loader converts it with cvt.s.w.
         let dist = (inst.draw_distance as f32).min(DRAW_DISTANCE_CAP);
-        let lod_dist = if ties.class_of[ii].is_some() { dist } else { 0.0 };
+        let lod_dist = if ties.class_of[ii].is_none() { 0.0 }
+            // Endako's layered city backdrop has more prop geometry than any
+            // of the opening areas. Keep nearby props and give large buildings
+            // a longer range than street details.
+            else if compact_endako { dist.min((radius * 18.0).max(30.0).min(44.0 + radius.max(0.0) * 1.75)) }
+            else if short_props { dist.min((radius * 40.0).max(28.0)) }
+            else { dist };
         // TieProc's wind sway: `(flags_24 & 6) >> 1` for a class it does not skip (`& 9`).
         let sway = match ties.class_of[ii] {
             Some(ci) => {
@@ -483,7 +589,8 @@ fn spawn_ties_on(
             }
             None => None,
         };
-        lod_inputs.push(crate::tie_lod::TieLodInput { sphere, dist: lod_dist, dists, sway });
+        lod_inputs.push(crate::tie_lod::TieLodInput { sphere, dist: lod_dist, dists, sway,
+            fixed_lod: ties.class_of[ii].and_then(|ci| fixed_lods.get(&ci).copied()) });
         let first = (colour_bytes.len() / 4) as u32;
         for c in &ties.colors[ii] { colour_bytes.extend_from_slice(c); }
         self_lit.push(ties.class_of[ii].and_then(|ci| {
@@ -493,24 +600,35 @@ fn spawn_ties_on(
         write_record(&mut bytes, &model, centre, dist, radius, first);
         models.push(model);
     }
-    let inst_buffer = buffers.add(ShaderBuffer::new(&bytes, RenderAssetUsages::default()));
-    let mut lod_state = crate::tie_lod::TieLodState::new(lod_inputs, level.occlusion.objects.tie.clone(), level.fog, buffers);
+    let inst_buffer = buffers.add(ShaderBuffer::dynamic(&bytes));
+    let mut occlusion = level.occlusion.objects.tie.clone();
+    for (bits, class) in occlusion.iter_mut().zip(&ties.class_of) {
+        if class.is_some_and(|ci| aranos_ladder(&ties.classes[ci])) {
+            *bits = rc_formats::occlusion::OcclBits::ALWAYS;
+        }
+    }
+    let mut lod_state = crate::tie_lod::TieLodState::new(lod_inputs, occlusion, level.fog, buffers);
     // The records stay in the main world too: the game's movers rewrite them (crate::tie_lod).
     lod_state.set_records(inst_buffer.clone(), bytes);
     if colour_bytes.is_empty() { colour_bytes.resize(4, 0); }
-    let colour_buffer = buffers.add(ShaderBuffer::new(&colour_bytes, RenderAssetUsages::default()));
-    lod_state.set_colours(colour_buffer.clone(), colour_bytes, self_lit);
+    let colour_buffer = buffers.add(ShaderBuffer::dynamic(&colour_bytes));
+    lod_state.set_colours(colour_buffer.clone(), self_lit);
     let lod_buffer = lod_state.buffer.clone();
     let tint = if crate::tie_lod::tint_enabled() { 1.0 } else { 0.0 };
+    let merge_props = cfg!(feature = "rg40xxh") && layer.is_none() && crate::world_indices::enabled()
+        && std::env::var("RC_PROP_BATCHES").as_deref() == Ok("1");
+    let mut merged = prop_batch::PropBatches::default();
 
     // Images (mip chain, raw GS alpha) and materials per (texture, wrap, blend).
-    let fallback = images.add(Image::new_fill(
+    let mut fallback = Image::new_fill(
         Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
         TextureDimension::D2,
         &[255, 0, 255, 0x80],
         TextureFormat::Rgba8Unorm,
         RenderAssetUsages::RENDER_WORLD,
-    ));
+    );
+    if cfg!(feature = "rg40xxh") { crate::world_atlas::array_view(&mut fallback); }
+    let fallback = images.add(fallback);
     let mut image_cache: HashMap<(usize, SamplerKey), (Handle<Image>, AlphaRange, u32)> = HashMap::new();
     let mut image_for = |tex: usize, skey: SamplerKey, images: &mut Assets<Image>| {
         image_cache
@@ -533,6 +651,7 @@ fn spawn_ties_on(
                     img.texture_descriptor.mip_level_count = levels.len() as u32;
                     img.data = Some(rgba);
                     img.sampler = ImageSampler::Descriptor(skey.descriptor());
+                    if cfg!(feature = "rg40xxh") { crate::world_atlas::array_view(&mut img); }
                     (images.add(img), range, levels.len() as u32 - 1)
                 }
                 None => {
@@ -566,8 +685,11 @@ fn spawn_ties_on(
             for l in 0..3 { st.triangles[l] += part.triangles[l]; }
             // Af of every slot the part reads (a vertex's is an average of four of them; 0 for a black vertex).
             let vertex_alpha = AlphaRange::of(part.slots.iter().map(|&s| colors.get(s as usize).map_or(0, |c| c[3])).chain(part.black.then_some(0)));
-            let (image, texel_alpha, mxl) = image_for(part.texture, part.skey, images);
-            for pass in gs_state::draws(gs_state::AREF_WORLD, texel_alpha, vertex_alpha) {
+            let (image, texel_alpha, mxl) = match (&atlas, part.atlas_alpha) {
+                (Some(atlas), Some(alpha)) => (atlas.image.clone(), alpha, 6),
+                _ => image_for(part.texture, part.skey, images),
+            };
+            for pass in gs_state::world_draws(texel_alpha, vertex_alpha) {
                 let mat = mats
                     .entry((part.texture, part.skey, part.tex_matrix, pass))
                     .or_insert_with(|| {
@@ -582,6 +704,13 @@ fn spawn_ties_on(
                         })
                     })
                     .clone();
+                if merge_props && pass == GsPass::Opaque {
+                    if let (Some(&lod), Some(mesh)) = (fixed_lods.get(&ci), meshes.get(&part.mesh)) {
+                        let palette = &ties.classes[ci].class.colours;
+                        let animated = palette.self_lit.map(|_| u32::from(palette.slots));
+                        if merged.append(&mat, part.tex_matrix, mesh, ii, lod, colors, animated) { continue; }
+                    }
+                }
                 batches.insert((part.mesh.id(), mat.id()));
                 let mut e = commands.spawn((
                     Mesh3d(part.mesh.clone()),
@@ -600,6 +729,7 @@ fn spawn_ties_on(
         }
         lod_state.set_entities(ii, spawned);
     }
+    if merge_props { st.entities += merged.spawn(commands, meshes, &lod_buffer, &mut batches); }
     commands.insert_resource(lod_state);
     for (ii, c) in ties.colors.iter().enumerate() {
         let Some(ci) = ties.class_of[ii] else { continue };
@@ -607,7 +737,7 @@ fn spawn_ties_on(
         st.clamped_slots += slots.iter().filter(|&&s| c.get(s as usize).is_some_and(|c| c[..3].contains(&243))).count();
     }
     st.draw_batches = batches.len();
-    st.images = image_cache.len();
+    st.images = image_cache.len() + usize::from(atlas.is_some());
     st.blended_materials = mats.keys().filter(|k| k.3 != GsPass::Opaque).count();
     st.build = t0.elapsed();
     st

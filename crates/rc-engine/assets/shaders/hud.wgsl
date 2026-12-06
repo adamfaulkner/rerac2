@@ -158,9 +158,16 @@ fn composite(in: UiVertexOutput) -> @location(0) vec4<f32> {
     // lock markers) adds its colour, as the GS adds it onto the frame (in linear light: exact over black). Discarding
     // those dropped every additive draw outside the HUD's covered areas.
     // Above 1: `composite_over_sub` / `composite_over_out` (the GS blend with As > 1 subtracts the frame).
+#ifdef RERAC_FAST_HUD
+    if c.a <= 0.0 && max(c.r, max(c.g, c.b)) <= 0.0 {
+        discard;
+    }
+#endif
+#ifndef RERAC_FAST_HUD
     if c.a > 1.0 {
         discard;
     }
+#endif
     if c.a <= 0.0 {
         let add = to_linear(clamp(c.rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
         if max(add.r, max(add.g, add.b)) <= 0.0 {

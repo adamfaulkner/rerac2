@@ -24,6 +24,7 @@ struct CompilationContext<'a> {
     immediates_items: &'a mut Vec<naga::back::glsl::ImmediateItem>,
     multiview_mask: Option<NonZeroU32>,
     clip_distance_count: &'a mut u32,
+    link_bindings: &'a mut Vec<String>,
 }
 
 impl CompilationContext<'_> {
@@ -89,6 +90,7 @@ impl CompilationContext<'_> {
         }
 
         for (name, location) in reflection_info.varying {
+            self.link_bindings.push(format!("{naga_stage:?}:{name}:{}:{}", location.location, location.index));
             match naga_stage {
                 naga::ShaderStage::Vertex => {
                     assert_eq!(location.index, 0);
@@ -217,13 +219,13 @@ impl super::Device {
         }
     }
 
-    fn create_shader(
+    fn prepare_shader(
         gl: &glow::Context,
         naga_stage: naga::ShaderStage,
         stage: &crate::ProgrammableStage<super::ShaderModule>,
         context: CompilationContext,
         program: glow::Program,
-    ) -> Result<glow::Shader, crate::PipelineError> {
+    ) -> Result<String, crate::PipelineError> {
         use naga::back::glsl;
         let pipeline_options = glsl::PipelineOptions {
             shader_stage: naga_stage,
@@ -309,7 +311,7 @@ impl super::Device {
             program,
         );
 
-        unsafe { Self::compile_shader(gl, &output, naga_stage, stage.module.label.as_deref()) }
+        Ok(output)
     }
 
     unsafe fn create_pipeline<'a>(
@@ -403,6 +405,8 @@ impl super::Device {
         let mut has_stages = wgt::ShaderStages::empty();
         let mut shaders_to_delete = ArrayVec::<_, { crate::MAX_CONCURRENT_SHADER_STAGES }>::new();
         let mut clip_distance_count = 0;
+        let mut link_bindings = Vec::new();
+        let mut prepared = Vec::new();
 
         for &(naga_stage, stage) in &shaders {
             has_stages |= map_naga_stage(naga_stage);
@@ -417,34 +421,47 @@ impl super::Device {
                 immediates_items: pc_item,
                 multiview_mask,
                 clip_distance_count: &mut clip_distance_count,
+                link_bindings: &mut link_bindings,
             };
 
-            let shader = Self::create_shader(gl, naga_stage, stage, context, program)?;
-            shaders_to_delete.push(shader);
+            let source = Self::prepare_shader(gl, naga_stage, stage, context, program)?;
+            prepared.push((naga_stage, source, stage.module.label.as_deref()));
         }
 
         // Create empty fragment shader if only vertex shader is present
         if has_stages == wgt::ShaderStages::VERTEX {
             let shader_src = format!("#version {glsl_version}\n void main(void) {{}}",);
             log::debug!("Only vertex shader is present. Creating an empty fragment shader",);
-            let shader = unsafe {
-                Self::compile_shader(
-                    gl,
-                    &shader_src,
-                    naga::ShaderStage::Fragment,
-                    Some("(wgpu internal) dummy fragment shader"),
-                )
-            }?;
-            shaders_to_delete.push(shader);
+            prepared.push((naga::ShaderStage::Fragment, shader_src, Some("(wgpu internal) dummy fragment shader")));
         }
 
-        for &shader in shaders_to_delete.iter() {
-            unsafe { gl.attach_shader(program, shader) };
+        for (name, (register, slot)) in &name_binding_map {
+            link_bindings.push(format!("binding:{name}:{register:?}:{slot}"));
         }
-        unsafe { gl.link_program(program) };
+        link_bindings.push(format!("samplers:{sampler_map:?}"));
 
-        for shader in shaders_to_delete {
-            unsafe { gl.delete_shader(shader) };
+        // Reflection is rebuilt on hits: uniforms and GL locations belong to
+        // this new program. Only driver compilation/linking is bypassed.
+        #[cfg(native)]
+        let disk = super::program_binary::Entry::new(gl, &prepared, &mut link_bindings);
+        #[cfg(native)]
+        let restored = disk.as_ref().is_some_and(|entry| entry.restore(gl, program));
+        #[cfg(not(native))]
+        let restored = false;
+        if !restored {
+            #[cfg(native)]
+            if disk.is_some() {
+                unsafe { gl.program_binary_retrievable_hint(program, true) };
+            }
+            for (stage, source, label) in &prepared {
+                let shader = unsafe { Self::compile_shader(gl, source, *stage, *label) }?;
+                shaders_to_delete.push(shader);
+            }
+            for &shader in &shaders_to_delete {
+                unsafe { gl.attach_shader(program, shader) };
+            }
+            unsafe { gl.link_program(program) };
+            for shader in shaders_to_delete { unsafe { gl.delete_shader(shader) }; }
         }
 
         log::debug!("\tLinked program {program:?}");
@@ -456,6 +473,11 @@ impl super::Device {
         }
         if !msg.is_empty() {
             log::debug!("\tLink message: {msg}");
+        }
+
+        #[cfg(native)]
+        if !restored {
+            if let Some(entry) = disk { entry.store(gl, program); }
         }
 
         if !private_caps.contains(PrivateCapabilities::SHADER_BINDING_LAYOUT) {
@@ -551,7 +573,10 @@ impl crate::Device for super::Device {
                 .private_caps
                 .contains(PrivateCapabilities::BUFFER_ALLOCATION);
 
-        if emulate_map && desc.usage.intersects(wgt::BufferUses::MAP_WRITE) {
+        let cpu_write_staging = self.shared.workarounds.contains(super::Workarounds::CPU_WRITE_STAGING)
+            && desc.usage == (wgt::BufferUses::MAP_WRITE | wgt::BufferUses::COPY_SRC);
+        if cpu_write_staging || (emulate_map && desc.usage.intersects(wgt::BufferUses::MAP_WRITE)) {
+            self.counters.buffers.add(1);
             return Ok(super::Buffer {
                 raw: None,
                 target,
@@ -603,11 +628,16 @@ impl crate::Device for super::Device {
                     map_flags |= glow::MAP_COHERENT_BIT;
                 }
             }
-            // TODO: may also be required for other calls involving `buffer_sub_data_u8_slice` (e.g. copy buffer to buffer and clear buffer)
-            if desc.usage.intersects(wgt::BufferUses::QUERY_RESOLVE) {
-                map_flags |= glow::DYNAMIC_STORAGE_BIT;
+            // CPU staging copies to immutable storage use glBufferSubData.
+            // The storage flag never belongs in a glMapBufferRange access mask.
+            let mut storage_flags = map_flags;
+            if desc.usage.intersects(wgt::BufferUses::QUERY_RESOLVE)
+                || (self.shared.workarounds.contains(super::Workarounds::CPU_WRITE_STAGING)
+                    && desc.usage.contains(wgt::BufferUses::COPY_DST))
+            {
+                storage_flags |= glow::DYNAMIC_STORAGE_BIT;
             }
-            unsafe { gl.buffer_storage(target, raw_size, None, map_flags) };
+            unsafe { gl.buffer_storage(target, raw_size, None, storage_flags) };
         } else {
             assert!(!is_coherent);
             let usage = if is_host_visible {

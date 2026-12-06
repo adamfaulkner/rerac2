@@ -1,7 +1,7 @@
 #!/bin/sh
 # muOS Ports uses the content launcher. Preserve its return route through SETUP_APP.
 set -e
-port=$(CDPATH='' cd -- "$(dirname -- "$0")/rerac2" && pwd -P)
+port=$(CDPATH='' cd -- /mnt/sdcard/ports/rerac2 && pwd -P)
 case "$port" in /mnt/sdcard/*) ;; *) echo 'ReRAC2 must be installed on SD2.' >&2; exit 1 ;; esac
 if ! awk '$2 == "/mnt/sdcard" && $4 ~ /(^|,)rw(,|$)/ { found = 1 } END { exit !found }' /proc/mounts; then
     echo 'SD2 is not mounted read/write.' >&2

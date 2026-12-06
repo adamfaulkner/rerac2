@@ -108,7 +108,7 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 w.mobys[id].set_state(2, -1);
             }
             tick(w, id, ctx);
-            w.register_draw(id);
+            if !cfg!(feature = "rg40xxh") || !crate::fx::fast_effects() { w.register_draw(id); }
         }
         2 => {
             if !ctx.level.in_cuboid(w.mobys[id].pv_i(0xc), cam) {
@@ -190,19 +190,16 @@ pub(crate) fn follow(path: &[[f32; 4]], closed: bool, t: f32, pos: &mut V3, rot:
     if end { i = n - 2; }
     let mut f = t - i as f32;
     if end && 1.0 < f { f = 1.0; }
-    let (mut i0, mut i1, mut i2) = (i, i + 1, i + 2);
-    if n <= i2 {
-        i0 %= n;
-        i1 %= n;
-        i2 %= n;
-    }
-    let p = |k: i32| { let q = path[k.rem_euclid(n) as usize]; [q[0], q[1], q[2]] };
-    let (a, b) = (p(i0), p(i1));
+    let p = |k: i32| {
+        let q = path.get(k as usize).unwrap_or_else(|| &path[k.rem_euclid(n) as usize]);
+        [q[0], q[1], q[2]]
+    };
+    let (a, b) = (p(i), p(i + 1));
     *pos = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * f);
     let d = if end {
         sub(b, a)
     } else {
-        let (u, v) = (sub(b, a), sub(p(i2), b));
+        let (u, v) = (sub(b, a), sub(p(i + 2), b));
         std::array::from_fn(|k| u[k] + (v[k] - u[k]) * f)
     };
     rot[1] = -atan2(len2(d), d[2]);
@@ -215,17 +212,21 @@ pub(crate) fn follow(path: &[[f32; 4]], closed: bool, t: f32, pos: &mut V3, rot:
 /// / 0x0b13's 1. A drawn one banks into its turn (−50 × the yaw's change, at most 45°, 30°/s), glows
 /// ([`member_glows`]) and 0x09b0 blinks.
 fn tick(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
-    let Some(path) = usize::try_from(w.mobys[id].pv_i(0)).ok().and_then(|p| ctx.level.paths.get(p)).filter(|p| 2 <= p.len()).cloned() else { return };
+    let level = ctx.level;
+    let Some(path) = usize::try_from(w.mobys[id].pv_i(0)).ok().and_then(|p| level.paths.get(p)).filter(|p| 2 <= p.len()) else { return };
+    let g = w.mobys[id].group as usize;
+    let member_count = w.groups.get(g).map_or(0, Vec::len);
     let closed = w.mobys[id].pv_s(0x70) != 0;
     let n = path.len() as f32;
     let step = w.mobys[id].pv_f(0x14);
-    for m in group(w, id) {
+    for member in 0..member_count {
+        let m = w.groups[g][member];
         let x = &mut w.mobys[m];
         let yaw = x.rot[2];
         let mut t = x.pv_f(0x10) + x.pv_f(0x7c) * x.pv_f(0x80).sin();
         if n <= t { t -= n } else if t < 0.0 { t += n }
         let (mut pos, mut rot) = (x.pos, x.rot);
-        follow(&path, closed, t, &mut pos, &mut rot);
+        follow(path, closed, t, &mut pos, &mut rot);
         x.pos = pos;
         x.rot = rot;
         let b = add_rot(x.pv_f(0x68), x.pv_f(0x6c));
@@ -298,14 +299,14 @@ fn member_glows(w: &mut MobyWorld, m: usize, ctx: &mut Ctx) {
     let x = &w.mobys[m];
     let d = dist(ctx.host.camera_pos(), x.pos);
     let (s, pos, reach) = (x.pv_f(0x78), x.pos, [x.pv_i(0x90), x.pv_i(0x94)]);
-    let offsets: Vec<V3> = (0..n).map(|j| x.pv_v(0x30 + 0x10 * j)).collect();
+    let offsets = || (0..n).map(|j| x.pv_v(0x30 + 0x10 * j));
     let Some(sys) = ctx.parts.as_deref_mut() else { return };
     let rng = &mut ctx.game.rng;
     if d < reach[0] as f32 {
-        for &o in &offsets { particles::glow_def(sys, rng, s * near_size, 0.5, o, m, pos, reach[0] as i16, false, near, 2, 0); }
+        for o in offsets() { particles::glow_def(sys, rng, s * near_size, 0.5, o, m, pos, reach[0] as i16, false, near, 2, 0); }
     }
     if d < reach[1] as f32 {
-        for &o in &offsets { particles::glow_def(sys, rng, s * far_size, 0.6, o, m, pos, reach[1] as i16, false, far, 2, 1); }
+        for o in offsets() { particles::glow_def(sys, rng, s * far_size, 0.6, o, m, pos, reach[1] as i16, false, far, 2, 1); }
     }
 }
 

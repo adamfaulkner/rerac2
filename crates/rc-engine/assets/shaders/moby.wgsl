@@ -17,7 +17,7 @@
 // defs select the half of the alpha-test split this draw is (gs_state.rs). Fog: the moby VU1 program (13859) clamps the F lane between the same
 // view-context fog terms as the tfrag program after adding the fog offset, so the tfrag fog uniform is reused.
 
-#import rerac::vertex_data::{data_mat4f, data_u32, data_vec2f, data_vec4f, data_vec4u}
+#import rerac::vertex_data::{data_record_mat4f, data_u32, data_vec2f, data_record_vec4f, data_record_vec4u}
 #import bevy_pbr::{
     mesh_functions,
     view_transformations::{position_world_to_clip, position_world_to_view},
@@ -51,7 +51,11 @@ struct MobyInst {
     misc: vec4<u32>,
 }
 
+#ifdef RERAC_MOBY_TEXTURE_ARRAY
+@group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d_array<f32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d<f32>;
+#endif
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var tex_sampler: sampler;
 #ifdef RERAC_VERTEX_DATA_TEXTURES
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> fog: MobyFog;
@@ -96,10 +100,10 @@ struct MobyLod {
 fn instance_at(i: u32) -> MobyInst {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     let o = i * 52u;
-    return MobyInst(data_mat4f(insts, o),
-        array(data_vec4f(insts, o + 16u), data_vec4f(insts, o + 20u), data_vec4f(insts, o + 24u)),
-        array(data_vec4f(insts, o + 28u), data_vec4f(insts, o + 32u), data_vec4f(insts, o + 36u)),
-        data_vec4f(insts, o + 40u), data_vec4f(insts, o + 44u), data_vec4u(insts, o + 48u));
+    return MobyInst(data_record_mat4f(insts, o),
+        array(data_record_vec4f(insts, o + 16u), data_record_vec4f(insts, o + 20u), data_record_vec4f(insts, o + 24u)),
+        array(data_record_vec4f(insts, o + 28u), data_record_vec4f(insts, o + 32u), data_record_vec4f(insts, o + 36u)),
+        data_record_vec4f(insts, o + 40u), data_record_vec4f(insts, o + 44u), data_record_vec4u(insts, o + 48u));
 #else
     return insts[i];
 #endif
@@ -108,8 +112,8 @@ fn instance_at(i: u32) -> MobyInst {
 fn lod_at(i: u32) -> MobyLod {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     let o = i * 16u;
-    return MobyLod(data_vec4u(lods, o),
-        array(data_vec4f(lods, o + 4u), data_vec4f(lods, o + 8u), data_vec4f(lods, o + 12u)));
+    return MobyLod(data_record_vec4u(lods, o),
+        array(data_record_vec4f(lods, o + 4u), data_record_vec4f(lods, o + 8u), data_record_vec4f(lods, o + 12u)));
 #else
     return lods[i];
 #endif
@@ -117,7 +121,7 @@ fn lod_at(i: u32) -> MobyLod {
 
 fn joint_at(i: u32) -> mat4x4<f32> {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
-    return data_mat4f(palette, i * 16u);
+    return data_record_mat4f(palette, i * 16u);
 #else
     return palette[i];
 #endif
@@ -154,6 +158,9 @@ struct MobyVertex {
 struct MobyVertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
+#ifdef RERAC_MOBY_TEXTURE_ARRAY
+    @location(3) @interpolate(flat) layer: i32,
+#endif
     // Gouraud RGBA / 128, screen-space linear like the GS.
 #ifdef RERAC_GLES
     @location(1) color: vec4<f32>,
@@ -173,6 +180,11 @@ fn s16(x: i32) -> i32 { return (x << 16u) >> 16u; }
 @vertex
 fn vertex(v: MobyVertex) -> MobyVertexOutput {
     var out: MobyVertexOutput;
+    var vertex_id = v.vid;
+#ifdef RERAC_MOBY_TEXTURE_ARRAY
+    out.layer = i32(vertex_id >> 23u);
+    vertex_id &= 0x7fffffu;
+#endif
     let tag = mesh_functions::get_tag(v.instance_index);
     let inst = instance_at(tag);
     let lod = lod_at(tag);
@@ -183,11 +195,12 @@ fn vertex(v: MobyVertex) -> MobyVertexOutput {
     // drawn with job joint count 0, for which MobyAnimEval only writes the identity (moby_render build_parts).
     let count = (v.skin.x >> 16u) & 0xffu;
     let j = vec3<u32>(v.skin.y & 0xffu, (v.skin.y >> 8u) & 0xffu, (v.skin.y >> 16u) & 0xffu);
-    var m = joint_at(base + j.x);
+    var m: mat4x4<f32>;
     if (count == 0u) {
         m = mat4x4<f32>(vec4<f32>(1.0, 0.0, 0.0, 0.0), vec4<f32>(0.0, 1.0, 0.0, 0.0), vec4<f32>(0.0, 0.0, 1.0, 0.0), vec4<f32>(0.0, 0.0, 0.0, 1.0));
-    }
-    if (count >= 2u) {
+    } else if (count == 1u) {
+        m = joint_at(base + j.x);
+    } else {
         let w = vec3<f32>(f32(v.skin.z & 0x3ffu), f32((v.skin.z >> 10u) & 0x3ffu), f32((v.skin.z >> 20u) & 0x3ffu)) / 256.0;
         m = joint_at(base + j.x) * w.x + joint_at(base + j.y) * w.y;
         if (count >= 3u) {
@@ -206,7 +219,7 @@ fn vertex(v: MobyVertex) -> MobyVertexOutput {
 
     let mode = inst.misc.y;
     if (mode == 1u) {
-        out.color = unpack4x8unorm(color_at(inst.misc.z + v.vid)) * (255.0 / 128.0);
+        out.color = unpack4x8unorm(color_at(inst.misc.z + vertex_id)) * (255.0 / 128.0);
         out.color.a = alpha / 128.0;
     } else if (mode == 2u) {
         out.color = vec4<f32>(1.0, 1.0, 1.0, alpha / 128.0);
@@ -215,9 +228,14 @@ fn vertex(v: MobyVertex) -> MobyVertexOutput {
         let te = normal_at((v.skin.x >> 8u) & 0xffu);
         let n = vec3<f32>(ta.x * te.x, ta.y * te.x, te.y);
         let np = (m[0] * n.x + m[1] * n.y + m[2] * n.z).xyz;
+#ifdef RERAC_FAST_ACTORS
+        let d = dot(vec3<f32>(inst.light_rows[0].x, inst.light_rows[1].x, inst.light_rows[2].x), np);
+        let s = inst.light_colors[0] * max(d, d * inst.neg_k.x);
+#else
         let d = inst.light_rows[0] * np.x + inst.light_rows[1] * np.y + inst.light_rows[2] * np.z;
         let f = max(d, d * inst.neg_k);
         let s = inst.light_colors[0] * f.x + inst.light_colors[1] * f.y + inst.light_colors[2] * f.z;
+#endif
         let q = inverseSqrt(np.x * np.x + np.y * np.y + np.z * np.z);
         let c = vec4<f32>(inst.ambient.xyz, alpha) + floor(s * q * 128.0);
         let mult = vec4<i32>(unpack4x8unorm(v.skin.w) * 255.0 + 0.5);
@@ -262,7 +280,11 @@ fn fragment(raw: MobyVertexOutput) -> @location(0) vec4<f32> {
     in.color *= raw.position.w;
     in.fog *= raw.position.w;
 #endif
+#ifdef RERAC_MOBY_TEXTURE_ARRAY
+    let t = textureSample(tex, tex_sampler, in.uv, in.layer);
+#else
     let t = textureSample(tex, tex_sampler, in.uv);
+#endif
     var rgb = min(t.rgb * in.color.rgb, vec3<f32>(1.0));
     if (fog.color.w > 0.5) {
         rgb = mix(fog.color.rgb, rgb, in.fog);

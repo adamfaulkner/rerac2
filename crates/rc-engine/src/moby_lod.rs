@@ -94,6 +94,15 @@ pub struct ProcPick {
     pub shine: u8,
 }
 
+/// Use the opaque pass for a distant actor with no scripted blend or glow.
+pub fn coarse_distance_fade(mut pick: ProcPick, alpha: u8, mode: u16) -> ProcPick {
+    if pick.fading && pick.alpha != 0 && alpha == 0x80 && mode & 0x2218 == 0 {
+        pick.alpha = alpha;
+        pick.fading = false;
+    }
+    pick
+}
+
 /// Why a moby is not drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cull {

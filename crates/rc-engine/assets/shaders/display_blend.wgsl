@@ -10,13 +10,29 @@
 
 #define_import_path rerac::display_blend
 
+#ifdef RC_FAST_EFFECTS
+// The main target blends in linear light; decode before premultiplying.
+fn effect_linear(cs: vec3<f32>) -> vec3<f32> {
+    let s = cs / 255.0;
+    return select(s / 12.92, pow((s + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4)), s > vec3<f32>(0.04045));
+}
+#endif
+
 // ALPHA 0x48 (`Cs·As + Cd`).
 fn gs_add(cs: vec3<f32>, as_: f32) -> vec4<f32> {
+#ifdef RC_FAST_EFFECTS
+    return vec4<f32>(min(effect_linear(cs) * (as_ / 128.0), vec3<f32>(1.0)), 0.0);
+#else
     return vec4<f32>(min(floor(cs * as_ / 128.0), vec3<f32>(255.0)) / 255.0, 0.0);
+#endif
 }
 
 // ALPHA 0x44 (`(Cs − Cd)·As + Cd`); As above 0x80 clamps to 1 in the destination factor.
 fn gs_mix(cs: vec3<f32>, as_: f32) -> vec4<f32> {
     let a = min(as_ / 128.0, 1.0);
+#ifdef RC_FAST_EFFECTS
+    return vec4<f32>(effect_linear(cs) * a, a);
+#else
     return vec4<f32>(cs / 255.0 * a, a);
+#endif
 }

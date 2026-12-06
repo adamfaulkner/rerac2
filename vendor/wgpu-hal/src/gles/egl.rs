@@ -9,6 +9,16 @@ use parking_lot::{MappedMutexGuard, Mutex, MutexGuard, RwLock};
 /// The amount of time to wait while trying to obtain a lock to the adapter context
 const CONTEXT_LOCK_TIMEOUT_SECS: u64 = 6;
 
+#[cfg(target_os = "linux")]
+static PRESENT_OBSERVER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// Observe successful surface presents on the render thread. The callback
+/// must be thread-safe and must not call back into the renderer.
+#[cfg(target_os = "linux")]
+pub fn set_present_observer(observer: fn()) -> Result<(), fn()> {
+    PRESENT_OBSERVER.set(observer)
+}
+
 const EGL_CONTEXT_FLAGS_KHR: i32 = 0x30FC;
 const EGL_CONTEXT_OPENGL_DEBUG_BIT_KHR: i32 = 0x0001;
 const EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT: i32 = 0x30BF;
@@ -1191,6 +1201,11 @@ impl Surface {
                 log::error!("make_current(null) failed: {e}");
                 crate::SurfaceError::Lost
             })?;
+
+        #[cfg(target_os = "linux")]
+        if let Some(observer) = PRESENT_OBSERVER.get() {
+            observer();
+        }
 
         Ok(())
     }

@@ -188,6 +188,7 @@ pub struct Moby {
     pub uid: i16,
     pub rows: [V3; 3],
     pub rot: V3,
+    rotation_cache: Option<([u32; 3], [V3; 3])>,
     /// The placed instance this moby was spawned from (the engine's instance index), if any.
     pub instance: Option<usize>,
     /// `+0xa8`: its hit record ([`hits::HitLog`]), −1 none.
@@ -430,7 +431,7 @@ impl Moby {
             index, bsphere: [0.0; 4], pos: [0.0; 3], state: 0, group: -1, slot: 0, alpha: 0x80, scale: 0.0, update_dist: 0,
             drawn: 0, draw_dist: 0, mode: 0, update: None, pvars: Vec::new(), has_collision: false, coll_disable: 0, coll_type: None,
             grid_rect: GRID_NONE, o_class, rebuilds: 0, mission: 0, sub_index: 0, uid: 0, rows: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            rot: [0.0; 3], instance: None, hit_slot: -1, parent: None, pvar_index: -1, bolts: 0, xp: 0, timer: 0, drops: 0, prev_state: 0, sub_state: 0, state_ticks: 0, once: 0, drive: false, manips: Vec::new(), joint_scales: Vec::new(), joint_moves: Vec::new(), joint_nodes: Vec::new(), serial: 0, freed_at: 0,
+            rot: [0.0; 3], rotation_cache: None, instance: None, hit_slot: -1, parent: None, pvar_index: -1, bolts: 0, xp: 0, timer: 0, drops: 0, prev_state: 0, sub_state: 0, state_ticks: 0, once: 0, drive: false, manips: Vec::new(), joint_scales: Vec::new(), joint_moves: Vec::new(), joint_nodes: Vec::new(), serial: 0, freed_at: 0,
             // `0x311418`: `+0x38` = 0x40404000000000.
             light: 0, ambient: [0x40; 3], glow: 0, piece: None, bangles: 0, shine: 0, shadow_range: 0, shadow_slab: [0.0; 2], shadow_dir: 0,
         };
@@ -622,7 +623,8 @@ pub struct MobyWorld {
     /// The level load's pass ([`MobyWorld::load_pass`]) has run.
     pub loaded: bool,
     pub mobys: Vec<Moby>,
-    pub classes: Vec<ClassInfo>,
+    classes: Vec<ClassInfo>,
+    class_slots: std::collections::HashMap<i16, usize>,
     pub grid: MobyGrid,
     /// A rebuild moved a moby's sphere since the flag was last cleared (the engine's collision snapshot and poses
     /// follow then).
@@ -843,11 +845,24 @@ pub struct SpawnData {
 impl MobyWorld {
     /// The class table from the level's classes in core-index order (slot = that order).
     pub fn new(mut classes: Vec<ClassInfo>) -> MobyWorld {
-        for (i, c) in classes.iter_mut().enumerate() { c.slot = i.min(CLASS_SLOTS - 1) as u8; }
-        MobyWorld { mobys: Vec::new(), classes, grid: MobyGrid::new(), changed: true, hits: Default::default(), groups: Vec::new(), ..Default::default() }
+        let mut class_slots = std::collections::HashMap::with_capacity(classes.len());
+        for (i, c) in classes.iter_mut().enumerate() {
+            c.slot = i.min(CLASS_SLOTS - 1) as u8;
+            class_slots.entry(c.o_class).or_insert(i);
+        }
+        MobyWorld { mobys: Vec::new(), classes, class_slots, grid: MobyGrid::new(), changed: true, hits: Default::default(), groups: Vec::new(), ..Default::default() }
     }
 
-    pub fn class(&self, o_class: i16) -> Option<&ClassInfo> { self.classes.iter().find(|c| c.o_class == o_class) }
+    pub fn class(&self, o_class: i16) -> Option<&ClassInfo> { self.class_slots.get(&o_class).map(|&i| &self.classes[i]) }
+
+    fn class_mut(&mut self, o_class: i16) -> Option<&mut ClassInfo> {
+        let &slot = self.class_slots.get(&o_class)?;
+        Some(&mut self.classes[slot])
+    }
+
+    pub(crate) fn set_class_kind(&mut self, o_class: i16, kind: i16) {
+        if let Some(c) = self.class_mut(o_class) { c.kind = kind; }
+    }
 
     /// The loader's static spawn (`0x3012a0`, the moby instance loop): per record, `InitMobyInstance` with its
     /// class, then uid `+0xb2` (word 4), mission `+0xb0` (word 1), sub-index `+0xb1` (word 2's low nibble, | 0x80
@@ -890,7 +905,7 @@ impl MobyWorld {
             // `0x30d810` (L08; the loop's `*(u16 *)(class + 0x44) |= record[0x1c]`): the record's mode bits go into
             // its class's header too, so the class's later mobys (`InitMobyInstance` reads `+0x44`: the created and
             // the thrown, as crate::moby::classes::mortar's) carry them — the framework's 0x20 among them.
-            if let Some(c) = self.classes.iter_mut().find(|c| c.o_class == b.o_class as i16) { c.mode |= b.mode_bits as u16; }
+            if let Some(c) = self.class_mut(b.o_class as i16) { c.mode |= b.mode_bits as u16; }
             m.mode |= b.mode_bits as u16;
             (m.light, m.ambient) = (b.light_word(), b.ambient_rgb());
             m.instance = Some(i);
@@ -964,9 +979,8 @@ impl MobyWorld {
 
     /// The target list (`0x1fac60`): the run list's mobys with mode 0x1000, in run order.
     pub fn targets(&self, cam: V3) -> Vec<crate::hero::melee::Target> {
-        self.run_list(cam)
+        self.run_list_with_mode(cam, mode::TARGET)
             .into_iter()
-            .filter(|&i| self.mobys[i].mode & mode::TARGET != 0)
             .map(|i| {
                 let m = &self.mobys[i];
                 let kind = self.class(m.o_class).map_or(0, |c| c.kind);
@@ -981,15 +995,34 @@ impl MobyWorld {
     /// (`d² − dx² − dy² − dz² ≥ 0`). An active moby of a group flags the group instead (every member is added after
     /// the walk; the port has no groups yet). The additions go to per-slot lists, chained in slot order.
     pub fn run_list(&self, cam: V3) -> Vec<usize> {
-        let mut slots: Vec<Vec<usize>> = vec![Vec::new(); CLASS_SLOTS];
+        self.run_list_with_mode(cam, 0)
+    }
+
+    fn run_list_with_mode(&self, cam: V3, required: u16) -> Vec<usize> {
+        thread_local! {
+            static SLOTS: std::cell::RefCell<Vec<Vec<usize>>> =
+                std::cell::RefCell::new(vec![Vec::new(); CLASS_SLOTS]);
+        }
+        SLOTS.with_borrow_mut(|slots| {
+            for slot in slots.iter_mut() { slot.clear(); }
+            self.fill_run_slots(cam, required, slots);
+            slots.concat()
+        })
+    }
+
+    fn fill_run_slots(&self, cam: V3, required: u16, slots: &mut [Vec<usize>]) {
         let mut flagged = vec![false; self.groups.len()];
         for m in &self.mobys {
             if m.state == 0xff { break; }
             if m.state >= 0x80 || m.mode & mode::NO_UPDATE != 0 { continue; }
-            let d = m.update_dist as f32;
-            let [dx, dy, dz] = [m.pos[0] - cam[0], m.pos[1] - cam[1], m.pos[2] - cam[2]];
-            let near = ((d * d - dx * dx) - dy * dy) - dz * dz >= 0.0;
-            if !(m.drawn != 0 || m.update_dist == 0xff || near) { continue; }
+            // A member can activate a group even when it does not itself match the filter.
+            if m.group < 0 && m.mode & required != required { continue; }
+            if m.drawn == 0 && m.update_dist != 0xff {
+                let d = m.update_dist as f32;
+                let [dx, dy, dz] = [m.pos[0] - cam[0], m.pos[1] - cam[1], m.pos[2] - cam[2]];
+                let near = ((d * d - dx * dx) - dy * dy) - dz * dz >= 0.0;
+                if !near { continue; }
+            }
             match usize::try_from(m.group) {
                 Ok(g) => if let Some(f) = flagged.get_mut(g) { *f = true },
                 Err(_) => slots[m.slot as usize].push(m.index),
@@ -1000,10 +1033,11 @@ impl MobyWorld {
             if !flagged[g] { continue; }
             for &i in members {
                 let m = &self.mobys[i];
-                if m.state < 0x80 && m.mode & mode::NO_UPDATE == 0 { slots[m.slot as usize].push(i); }
+                if m.state < 0x80 && m.mode & mode::NO_UPDATE == 0 && m.mode & required == required {
+                    slots[m.slot as usize].push(i);
+                }
             }
         }
-        slots.concat()
     }
 
     /// `0x32e398`: one tick of the moby loop over the run list for the camera at `cam`. Each moby still alive when
@@ -1083,9 +1117,12 @@ impl MobyWorld {
 
     /// Adds a class the level's table does not have (the gadget classes `0x306018` loads), with the next slot.
     pub fn add_class(&mut self, mut c: ClassInfo) {
-        if self.class(c.o_class).is_some() { return; }
-        c.slot = self.classes.len().min(CLASS_SLOTS - 1) as u8;
-        self.classes.push(c);
+        if let std::collections::hash_map::Entry::Vacant(entry) = self.class_slots.entry(c.o_class) {
+            let slot = self.classes.len();
+            entry.insert(slot);
+            c.slot = slot.min(CLASS_SLOTS - 1) as u8;
+            self.classes.push(c);
+        }
     }
 
     /// `DeleteMoby` `0x311688`: state 0xfd for a placed moby (gone for good), 0xfe for a created one (free from two
@@ -1160,8 +1197,17 @@ impl MobyWorld {
         let m = &mut self.mobys[id];
         if m.state >= 0x80 { return; }
         if m.mode & mode::KEEP_ROWS == 0 {
-            let r = rc_formats::moby_light::rotation_rows(m.rot).map(|row| [f32::from_bits(row[0]), f32::from_bits(row[1]), f32::from_bits(row[2])]);
-            m.rows = r;
+            let key = m.rot.map(f32::to_bits);
+            let rows = match m.rotation_cache {
+                Some((prior, rows)) if prior == key => rows,
+                _ => {
+                    let rows = rc_formats::moby_light::rotation_rows(m.rot).map(|row|
+                        [f32::from_bits(row[0]), f32::from_bits(row[1]), f32::from_bits(row[2])]);
+                    m.rotation_cache = Some((key, rows));
+                    rows
+                }
+            };
+            m.rows = rows;
             if m.mode & mode::MIRROR != 0 { m.rows[1] = scale(m.rows[1], -1.0); }
         }
         let s = sphere.unwrap_or([0.0; 4]);

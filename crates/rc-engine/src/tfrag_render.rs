@@ -50,6 +50,7 @@ const SHADER_PATH: &str = "shaders/tfrag.wgsl";
 
 /// Per vertex: (global vertex-info index, tfrag index | strip list << 16 | TEX1 K (s12, 1/16) << 18).
 pub const ATTRIBUTE_TFRAG_REF: MeshVertexAttribute = MeshVertexAttribute::new("TfragRef", 0x5446_5246, VertexFormat::Uint32x2);
+const ATTRIBUTE_TFRAG_COLOR: MeshVertexAttribute = MeshVertexAttribute::new("TfragColor", 0x5446_434C, VertexFormat::Uint32);
 
 /// Tfrag material: texture × vertex colour, GS MODULATE semantics, no lighting; LOD/morph data in storage buffers.
 #[derive(Asset, TypePath, Debug, Clone)]
@@ -73,7 +74,9 @@ pub struct TfragMaterial {
 
 crate::vertex_data::vertex_data_material!(TfragMaterial, TfragMaterialBase, GsPass, |m: &TfragMaterial| GsPass::from(m),
     {
-        #[texture(0)] #[sampler(1)] texture: Handle<Image>,
+        #[cfg_attr(not(feature = "rg40xxh"), texture(0))]
+        #[cfg_attr(feature = "rg40xxh", texture(0, dimension = "2d_array"))]
+        #[sampler(1)] texture: Handle<Image>,
         #[uniform(3)] lod: TfragLodUniform,
     },
     {
@@ -122,13 +125,33 @@ impl Material for TfragMaterial {
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         crate::render_compat::specialize(descriptor);
-        descriptor.primitive.cull_mode = None;
-        key.bind_group_data.specialize_world(descriptor);
-        // Own position (bounds only) and the (vertex-info, tfrag | list) reference; everything else is in storage.
-        descriptor.vertex.buffers = vec![layout.0.get_layout(&[
+        let mut attributes = vec![
             Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
             ATTRIBUTE_TFRAG_REF.at_shader_location(1),
-        ])?];
+        ];
+        if layout.0.contains(ATTRIBUTE_TFRAG_COLOR) {
+            descriptor.vertex.shader_defs.push("RERAC_FAST_TERRAIN".into());
+            if crate::world_indices::enabled() && std::env::var("RC_LOD_TINT").as_deref() != Ok("1")
+                && std::env::var("RC_TERRAIN_CPU_SELECTION").as_deref() == Ok("1") {
+                descriptor.vertex.shader_defs.push("RERAC_TERRAIN_CPU_SELECTION".into());
+            }
+            attributes.extend([
+                Mesh::ATTRIBUTE_UV_0.at_shader_location(2),
+                ATTRIBUTE_TFRAG_COLOR.at_shader_location(3),
+            ]);
+        }
+        if cfg!(feature = "rg40xxh") {
+            descriptor.vertex.shader_defs.push("RERAC_TERRAIN_ARRAY".into());
+            if let Some(fragment) = &mut descriptor.fragment {
+                fragment.shader_defs.push("RERAC_TERRAIN_ARRAY".into());
+                if key.bind_group_data == GsPass::Opaque { fragment.shader_defs.push("RERAC_WORLD_OPAQUE".into()); }
+            }
+        }
+        descriptor.primitive.cull_mode = None;
+        key.bind_group_data.specialize_world(descriptor);
+        gs_state::specialize_world_sampling(descriptor);
+        // Own position (bounds only) and the (vertex-info, tfrag | list) reference; everything else is in storage.
+        descriptor.vertex.buffers = vec![layout.0.get_layout(&attributes)?];
         Ok(())
     }
 }
@@ -172,10 +195,65 @@ struct Batch {
     positions: Vec<[f32; 3]>,
     refs: Vec<[u32; 2]>,
     indices: Vec<u32>,
+    uvs: Vec<[f32; 2]>,
+    colors: Vec<u32>,
     /// Range of the slot-colour alphas (Af) of the tfrags drawn here (None before the first triangle).
     vertex_alpha: Option<AlphaRange>,
     /// (tfrag, list, vertex-info index, K) → vertex, so shared strip vertices stay shared.
     remap: HashMap<(u32, u8, u16, u32), u32>,
+}
+
+type TerrainBatches = BTreeMap<(i32, SamplerKey), Batch>;
+
+/// Batch opaque textures with equal dimensions, mip counts and hardware wrapping.
+/// Alpha-tested and blended batches keep their original order.
+fn batch_opaque_terrain(
+    batches: &mut TerrainBatches,
+    level: &LoadedLevel,
+    images: &mut Assets<Image>,
+) -> Vec<(Handle<Image>, u32, Batch)> {
+    let mut groups: BTreeMap<(SamplerKey, u32, u32, usize), Vec<_>> = BTreeMap::new();
+    for (&(texture, sampler), batch) in batches.iter() {
+        if !batch.colors.iter().all(|&color| color >> 24 == 0x80) { continue; }
+        let Ok(index) = usize::try_from(texture) else { continue };
+        let Some(levels) = level.tfrag_lod.mips.get(index).and_then(Option::as_deref) else { continue };
+        let Some(base) = levels.first() else { continue };
+        if !levels.iter().all(|level| level.rgba.iter().skip(3).step_by(4).all(|&a| a == 255)) { continue; }
+        groups.entry((sampler, base.width, base.height, levels.len())).or_default().push((texture, levels));
+    }
+
+    let before = batches.len();
+    let mut combined = Vec::new();
+    for ((sampler, width, height, mips), group) in groups {
+        for textures in group.chunks(240).filter(|textures| textures.len() > 1) {
+            let mut rgba = Vec::new();
+            let mut mesh = Batch::default();
+            for (layer, &(texture, levels)) in textures.iter().enumerate() {
+                for level in levels { rgba.extend_from_slice(&level.rgba); }
+                let b = batches.remove(&(texture, sampler)).expect("grouped terrain texture");
+                let base = mesh.positions.len() as u32;
+                mesh.positions.extend(b.positions);
+                mesh.refs.extend(b.refs.into_iter().map(|[_, info]| [layer as u32, info]));
+                mesh.uvs.extend(b.uvs);
+                mesh.colors.extend(b.colors);
+                mesh.indices.extend(b.indices.into_iter().map(|index| base + index));
+            }
+            for alpha in rgba.iter_mut().skip(3).step_by(4) { *alpha = 0x80; }
+            let layers = crate::render_compat::array_texture_layers(textures.len() as u32);
+            rgba.resize(rgba.len() / textures.len() * layers as usize, 0);
+            let mut img = Image::new_uninit(
+                Extent3d { width, height, depth_or_array_layers: layers },
+                TextureDimension::D2, TextureFormat::Rgba8Unorm, RenderAssetUsages::RENDER_WORLD,
+            );
+            img.texture_descriptor.mip_level_count = mips as u32;
+            img.data = Some(rgba);
+            img.sampler = ImageSampler::Descriptor(sampler.descriptor());
+            crate::world_atlas::array_view(&mut img);
+            combined.push((images.add(img), mips as u32 - 1, mesh));
+        }
+    }
+    println!("terrain texture arrays: {} opaque textures in {} batches", before - batches.len(), combined.len());
+    combined
 }
 
 pub struct TfragSceneStats {
@@ -290,11 +368,14 @@ pub fn spawn_tfrags_on(
     layer: Option<&bevy::camera::visibility::RenderLayers>,
 ) -> TfragSceneStats {
     let t0 = Instant::now();
-    let (slot_bytes, vinfo_bytes, _slot_base, vinfo_base, missing_rgba) = build_storage(level);
+    let baked = std::env::var("RC_FAST_TERRAIN").as_deref() == Ok("1");
+    let (slot_bytes, vinfo_bytes, _slot_base, vinfo_base, missing_rgba) = if baked {
+        (vec![0; 16], vec![0; 16], Vec::new(), vec![0; level.tfrags.len()], 0)
+    } else { build_storage(level) };
     if missing_rgba > 0 { warn!("{missing_rgba} tfrag positions had no RGBA entry; used 0x80 grey"); }
     // Batch key: texture index and wrap state. TEX1 K differs between ad-gifs of one texture (49 values on the
     // disc), so it travels per vertex (bits 18..29 of the reference) instead of splitting batches.
-    let mut batches: BTreeMap<(i32, SamplerKey), Batch> = BTreeMap::new();
+    let mut batches = TerrainBatches::new();
     let mut n_tris = [0usize; 3];
     let (mut min, mut max) = ([f32::MAX; 3], [f32::MIN; 3]);
     for (ti, t) in level.tfrags.iter().enumerate() {
@@ -313,7 +394,14 @@ pub fn spawn_tfrags_on(
                         let p = t.world_position(vi as usize);
                         if list == 0 { for k in 0..3 { min[k] = min[k].min(p[k]); max[k] = max[k].max(p[k]); } }
                         b.positions.push(game_to_bevy(p).to_array());
-                        b.refs.push([vinfo_base[ti] + vi as u32, ti as u32 | (list as u32) << 16 | k12 << 18]);
+                        let reference = if baked { 0 } else { vinfo_base[ti] + vi as u32 };
+                        b.refs.push([reference, ti as u32 | (list as u32) << 16 | k12 << 18]);
+                        if baked {
+                            let entry = &t.vertex_info[vi as usize];
+                            b.uvs.push([entry.s as f32 / 4096.0, entry.t as f32 / 4096.0]);
+                            let color = t.rgba.get(t.position_index(vi as usize)).map_or([0x80; 4], |c| [c.r, c.g, c.b, c.a]);
+                            b.colors.push(u32::from_le_bytes(color));
+                        }
                         let v = (b.positions.len() - 1) as u32;
                         b.remap.insert((ti as u32, list as u8, vi, k12), v);
                         v
@@ -338,20 +426,28 @@ pub fn spawn_tfrags_on(
         level.tfrag_lod.block.unknown_8, level.tfrag_lod.block.lod_distances(), lod_base.k666, lod_base.k667, lod_base.k668, lod_base.k669
     );
 
-    let fallback = images.add(Image::new_fill(
+    let mut fallback = Image::new_fill(
         Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
         TextureDimension::D2,
         &[255, 0, 255, 0x80], // alpha is the raw GS At (0x80 = opaque)
         TextureFormat::Rgba8Unorm,
         RenderAssetUsages::RENDER_WORLD,
-    ));
+    );
+    if cfg!(feature = "rg40xxh") { crate::world_atlas::array_view(&mut fallback); }
+    let fallback = images.add(fallback);
     // Image, texel alpha range (all levels) and MXL per (texture, sampler state).
     let mut image_cache: HashMap<(i32, SamplerKey), (Handle<Image>, AlphaRange, u32)> = HashMap::new();
     let mut n_blend = 0usize;
     let mut n_vertices = 0;
-    let n_meshes = batches.len();
-    for (bi, ((tex_index, skey), b)) in batches.into_iter().enumerate() {
-        let (image, texel_alpha, mxl) = image_cache
+    let terrain_arrays = if cfg!(feature = "rg40xxh") && baked && std::env::var("RC_TERRAIN_ATLAS").as_deref() == Ok("1") {
+        batch_opaque_terrain(&mut batches, level, images)
+    } else { Vec::new() };
+    let n_meshes = batches.len() + terrain_arrays.len();
+    let n_arrays = terrain_arrays.len();
+    let mut scenery: Vec<_> = batches.into_iter().map(|((tex, sampler), batch)| (Some((tex, sampler)), None, batch)).collect();
+    scenery.extend(terrain_arrays.into_iter().map(|(image, mxl, batch)| (None, Some((image, AlphaRange::OPAQUE, mxl)), batch)));
+    for (bi, (source_texture, array_texture, b)) in scenery.into_iter().enumerate() {
+        let (image, texel_alpha, mxl) = if let Some((tex_index, skey)) = source_texture { image_cache
             .entry((tex_index, skey))
             .or_insert_with(|| match usize::try_from(tex_index).ok().and_then(|i| level.tfrag_lod.mips.get(i)).and_then(|m| m.as_ref()) {
                 Some(levels) => {
@@ -377,6 +473,7 @@ pub fn spawn_tfrags_on(
                     img.texture_descriptor.mip_level_count = levels.len() as u32;
                     img.data = Some(rgba);
                     img.sampler = ImageSampler::Descriptor(skey.descriptor());
+                    if cfg!(feature = "rg40xxh") { crate::world_atlas::array_view(&mut img); }
                     (images.add(img), range, levels.len() as u32 - 1)
                 }
                 None => {
@@ -384,23 +481,43 @@ pub fn spawn_tfrags_on(
                     (fallback.clone(), AlphaRange::OPAQUE, 0)
                 }
             })
-            .clone();
+            .clone()
+        } else {
+            array_texture.expect("terrain array texture")
+        };
         n_vertices += b.positions.len();
         let vertex_alpha = b.vertex_alpha.unwrap_or(AlphaRange::OPAQUE);
-        let passes = gs_state::draws(gs_state::AREF_WORLD, texel_alpha, vertex_alpha);
+        let passes = gs_state::world_draws(texel_alpha, vertex_alpha);
         if passes != [GsPass::Opaque] {
             n_blend += 1;
-            info!("tfrag tex {tex_index} {skey:?}: texel alpha {texel_alpha:?}, vertex alpha {vertex_alpha:?}: draws {passes:?}");
+            info!("tfrag tex {source_texture:?}: texel alpha {texel_alpha:?}, vertex alpha {vertex_alpha:?}: draws {passes:?}");
         }
         let mut lod = lod_base;
         // MXL = ty - 1: GS LOD = log2(1/Q) + K, level = nearest, clamped to 0..MXL (K comes per vertex).
         lod.tex = Vec4::new(0.0, mxl as f32, 0.0, 0.0);
-        let mesh = meshes.add(
-            Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        let selection = crate::world_indices::enabled().then(|| {
+            let mut groups: Vec<crate::world_indices::IndexGroup> = Vec::new();
+            for (triangle, indices) in b.indices.chunks_exact(3).enumerate() {
+                let reference = b.refs[indices[0] as usize][1];
+                let fragment = (reference & 0xffff) as usize;
+                let list = (reference >> 16) & 3;
+                if let Some(group) = groups.last_mut().filter(|g| g.instance == fragment && g.lod == list) {
+                    group.range.end += 3;
+                } else {
+                    groups.push(crate::world_indices::IndexGroup { range: 3 * triangle..3 * triangle + 3, instance: fragment, lod: list });
+                }
+            }
+            (b.indices.clone(), groups)
+        });
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, b.positions)
                 .with_inserted_attribute(ATTRIBUTE_TFRAG_REF, VertexAttributeValues::Uint32x2(b.refs))
-                .with_inserted_indices(Indices::U32(b.indices)),
-        );
+                .with_inserted_indices(Indices::U32(b.indices));
+        let mesh = meshes.add(if baked {
+            mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, b.uvs)
+                .with_inserted_attribute(ATTRIBUTE_TFRAG_COLOR, VertexAttributeValues::Uint32(b.colors))
+        } else { mesh });
+        let mut source = selection.map(|(indices, groups)| crate::world_indices::WorldIndices::terrain(&mesh, &modes, indices, groups));
         for pass in passes {
             let mut e = commands.spawn((
                 Mesh3d(mesh.clone()),
@@ -416,8 +533,9 @@ pub fn spawn_tfrags_on(
                 // Morphing moves vertices toward parents that can lie outside this batch's bounds.
                 NoFrustumCulling,
                 crate::pre_shadow::WorldDrawOrder([crate::pre_shadow::WorldDrawOrder::TFRAG, bi as u32, 0, 0, 0]),
-                Name::new(format!("tfrag tex {tex_index} {pass:?}")),
+                Name::new(format!("tfrag tex {source_texture:?} batch {bi} {pass:?}")),
             ));
+            if let Some(source) = source.take() { e.insert(source); }
             if let Some(l) = layer { e.insert(l.clone()); }
         }
     }
@@ -428,7 +546,7 @@ pub fn spawn_tfrags_on(
         vertices: n_vertices,
         meshes: n_meshes,
         blended_meshes: n_blend,
-        images: image_cache.len(),
+        images: image_cache.len() + n_arrays,
         mesh_build,
         upload: t0.elapsed(),
         min,

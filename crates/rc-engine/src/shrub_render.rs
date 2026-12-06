@@ -212,6 +212,7 @@ impl Material for ShrubMaterial {
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         crate::render_compat::specialize(descriptor);
+        if fast_shrubs() { descriptor.vertex.shader_defs.push("RERAC_FAST_SHRUBS".into()); }
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize_world(descriptor);
         descriptor.vertex.buffers = vec![layout.0.get_layout(&[
@@ -242,6 +243,7 @@ impl Plugin for ShrubRenderPlugin {
 #[derive(Component, Clone, Copy)]
 struct ShrubCull {
     centre: Vec3,
+    radius: f32,
     d: f32,
     f: f32,
     variant: u8,
@@ -262,18 +264,25 @@ pub fn detail_fade(f: f32, d: f32, scale: f32) -> f32 {
 }
 
 fn cull_system(
-    cams: Query<&Transform, (With<Camera3d>, Without<crate::sky_render::SkyCamera>)>,
+    cams: Query<(&Transform, Option<&Projection>), (With<Camera3d>, Without<crate::sky_render::SkyCamera>)>,
     mut q: Query<(&ShrubCull, &mut Visibility)>,
     gfx: Res<crate::graphics::GraphicsSettings>,
 ) {
-    let Some(cam) = cams.iter().next() else { return };
+    let Some((cam, projection)) = cams.iter().next() else { return };
     let (eye, fwd) = (cam.translation, *cam.forward());
     let scale = gfx.detail.lod_scale();
+    let (tx, ty) = crate::game_camera::projection_tans(projection);
+    let (right, up) = (*cam.right(), *cam.up());
     for (c, mut vis) in &mut q {
-        let z = (c.centre - eye).dot(fwd);
+        let offset = c.centre - eye;
+        let z = offset.dot(fwd);
         let mut show = !c.hidden && z <= c.d + CULL_MARGIN;
         let f = detail_fade(c.f, c.d, scale);
-        if f >= 0.0 {
+        if fast_shrubs() {
+            let radius = c.radius * 1.25 + CULL_MARGIN;
+            show &= z + radius >= 0.0 && offset.dot(right).abs() <= z * tx + radius
+                && offset.dot(up).abs() <= z * ty + radius && (f < 0.0 || z < f + CULL_MARGIN);
+        } else if f >= 0.0 {
             show &= z < f + 8.0 + CULL_MARGIN;
             if c.variant == 2 { show &= z > f - CULL_MARGIN; }
         } else if c.variant == 2 {
@@ -409,6 +418,21 @@ pub fn runtime_draw_distance(c: &LevelShrubClass, inst: &ShrubInstance) -> f32 {
     d.min(DRAW_DISTANCE_CAP)
 }
 
+pub(crate) fn fast_shrubs() -> bool {
+    static FAST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FAST.get_or_init(|| cfg!(feature = "rg40xxh") && std::env::var("RC_FAST_SHRUBS").as_deref() == Ok("1"))
+}
+
+/// Match the mesh and sprite cutoffs so the two stay mutually exclusive.
+pub(crate) fn draw_distances(c: &LevelShrubClass, inst: &ShrubInstance, radius: f32, has_sprite: bool) -> (f32, f32) {
+    let distance = runtime_draw_distance(c, inst);
+    let fade = billboard_f(c).unwrap_or(-1.0);
+    if !fast_shrubs() { return (distance, fade); }
+    let distance = distance.min((radius * 28.0).clamp(24.0, 112.0));
+    let fade = if has_sprite { (fade * 0.55).min(distance - 8.0) } else { -1.0 };
+    (distance, fade)
+}
+
 /// The storage record (`ShrubInst` in shrub.wgsl): model (16 f32), centre xyz + D, origin xyz + F, 24 palette words,
 /// then the class's 24 normals `LightShrubs` lights with, packed as the raw s16 (x | y << 16, z) for the point lights
 /// (crate::world_lights; the centre is their origin). The normals travel in the record rather than in a buffer of
@@ -493,6 +517,7 @@ impl ShrubSway {
         let model = axes() * Mat4::from_cols_array_2d(&m);
         let c: [f32; 3] = std::array::from_fn(|k| m[0][k] * bsphere[0] + m[1][k] * bsphere[1] + m[2][k] * bsphere[2] + m[3][k]);
         let (centre, origin) = (game_to_bevy(c), game_to_bevy([m[3][0], m[3][1], m[3][2]]));
+        let radius = bsphere[3] * model.x_axis.truncate().length().max(model.y_axis.truncate().length()).max(model.z_axis.truncate().length());
         if let Some((_, bytes)) = self.records.as_mut() {
             let at = ii * RECORD_BYTES;
             if let Some(rec) = bytes.get_mut(at..at + RECORD_BYTES) {
@@ -505,6 +530,7 @@ impl ShrubSway {
         let t = Transform::from_matrix(model);
         for (e, cull) in self.entities.get_mut(ii).into_iter().flatten() {
             cull.centre = centre;
+            cull.radius = radius;
             commands.entity(*e).insert((t, *cull));
         }
         for s in self.instances.iter_mut().filter(|s| s.0 as usize == ii) { s.2 = [m[3][0], m[3][1], m[3][2]]; }
@@ -535,6 +561,7 @@ impl ShrubSway {
 
     /// crate::world_lights: the shrubs' nibble lists (instance order) and the bank bytes.
     pub fn set_point_lights(&mut self, lists: &[u16], bank: &[u8], buffers: &mut Assets<ShaderBuffer>) {
+        if fast_shrubs() { return; }
         let n = self.len;
         for (i, &l) in lists.iter().take(n).enumerate() { self.data[n * 8 + i * 8..n * 8 + i * 8 + 4].copy_from_slice(&(l as u32).to_le_bytes()); }
         self.data[n * 16..n * 16 + bank.len()].copy_from_slice(bank);
@@ -616,18 +643,19 @@ fn spawn_shrubs_on(
     for (ii, inst) in shrubs.instances.iter().enumerate() {
         let model = a * Mat4::from_cols_array_2d(&inst.world_matrix());
         let origin = game_to_bevy(inst.matrix[3][..3].try_into().unwrap());
-        let (centre, d, f) = match shrubs.class_of[ii] {
+        let (centre, radius, d, f) = match shrubs.class_of[ii] {
             Some(ci) => {
                 let c = &shrubs.classes[ci];
                 let s = instance_centre(&c.class, inst);
-                (game_to_bevy([s[0], s[1], s[2]]), runtime_draw_distance(c, inst), billboard_f(c).unwrap_or(-1.0))
+                let (distance, fade) = draw_distances(c, inst, s[3], shrubs.billboard_mips.contains_key(&ci));
+                (game_to_bevy([s[0], s[1], s[2]]), s[3], distance, fade)
             }
-            None => (origin, 0.0, -1.0),
+            None => (origin, 0.0, 0.0, -1.0),
         };
         let normals = shrubs.class_of[ii].map_or(&[][..], |ci| &shrubs.classes[ci].class.normals[..]);
         write_record(&mut bytes, &model, centre, d, origin, f, &shrubs.palettes[ii], normals);
         models.push(model);
-        culls.push(ShrubCull { centre, d, f, variant: 0, hidden: false });
+        culls.push(ShrubCull { centre, radius, d, f, variant: 0, hidden: false });
     }
     // In the main world too: the game's movers rewrite the records (`ShrubSway::move_instance`).
     let inst_buffer = buffers.add(ShaderBuffer::new(&bytes, RenderAssetUsages::default()));
@@ -637,7 +665,7 @@ fn spawn_shrubs_on(
     let data = ShrubSway::initial_data(n);
     let sway_buffer = buffers.add(ShaderBuffer::new(&data, RenderAssetUsages::default()));
     let mut sway = ShrubSway {
-        enabled: sway_enabled(), buffer: sway_buffer.clone(), len: n, instances: Vec::new(), last_tick: None, data,
+        enabled: sway_enabled() && !fast_shrubs(), buffer: sway_buffer.clone(), len: n, instances: Vec::new(), last_tick: None, data,
         records: Some((inst_buffer.clone(), bytes)), entities: vec![Vec::new(); shrubs.instances.len()], records_dirty: false,
     };
 
@@ -674,8 +702,8 @@ fn spawn_shrubs_on(
         let Some(ci) = shrubs.class_of[ii] else { st.no_class += 1; continue };
         let c = &shrubs.classes[ci];
         if c.class.header.mode_bits & 1 != 0 { st.skipped_class += 1; continue; }
-        if let Some(f) = billboard_f(c) {
-            if f == 0.0 { st.billboard_only += 1; continue; }
+        if culls[ii].f >= 0.0 {
+            if culls[ii].f == 0.0 { st.billboard_only += 1; continue; }
             st.billboard_mesh += 1;
         }
         let mode = (c.class.header.mode_bits & 6) >> 1;
@@ -696,10 +724,14 @@ fn spawn_shrubs_on(
         for (pi, part) in parts[&ci].iter().enumerate() {
             st.triangles += part.triangles;
             let (image, texel_alpha, mxl) = image_for(part.texture, part.skey, images);
-            let lists = [
+            let lists = if fast_shrubs() {
+                let pass = if texel_alpha.is_opaque() { GsPass::Opaque }
+                    else { GsPass::OpaqueTested { aref: gs_state::AREF_SHRUB_OPAQUE.min(texel_alpha.max).max(1) } };
+                [(1u8, vec![pass]), (2u8, Vec::new())]
+            } else { [
                 (1u8, gs_state::draws(gs_state::AREF_SHRUB_OPAQUE, texel_alpha, AlphaRange::OPAQUE)),
                 (2u8, gs_state::draws(gs_state::AREF_SHRUB_FADING, texel_alpha, fading)),
-            ];
+            ] };
             for (list, passes) in lists {
                 for pass in passes {
                     let mat = mats

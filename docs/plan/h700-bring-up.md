@@ -10,10 +10,11 @@ because upstream's game data and reference work use it. Keep v1.01 in the
 disc regression tests. Both revisions passed the local format, save and
 effect-table checks. [Local verification](../workflows/local-porting.md)
 
-While the handheld is unavailable, use the [local H700 simulation workflow](../workflows/h700-local.md)
-to play at 640×480 and replay the bring-up scenes under software GLES. QEMU
-can exercise the ARM userspace, loader and graphics API with Mesa. Record
-hardware presentation, timing, thermals and native menu return on the H700.
+Use the [local H700 validation workflow](../workflows/h700-local.md) for ARM ABI
+and loader checks. Measure gameplay, presentation, thermals and native menu
+return on the RG40XX H. The handheld build uses 640×480 internally and on the
+panel. Its graphics profile is fixed at launch and the in-game display options
+are absent.
 
 ## 1. Build and qualify ARM64 locally
 
@@ -27,9 +28,8 @@ hardware presentation, timing, thermals and native menu return on the H700.
   versions against the pinned muOS runtime. Use the firmware's graphics
   libraries for Mali. In the existing Cortex-A53 QEMU/PRoot setup, check
   `--version-json`, valid and invalid data directories, and the portable
-  format and save tests. Freeze a v2.00 desktop Oozla trace for comparison.
-  If the inherited ARM software-rendering VM can run this Bevy/winit build,
-  use it to replay that route, capture a frame and rehearse unforced exit.
+  format and save tests. Replay the Oozla route and capture the physical
+  display on the handheld.
 - Reuse the Raspberry Pi's ReRAC snapshot
   (`backups/ratchet/2026-11-23T174500Z/`) for the pinned muOS image and
   runtime rootfs. Start from the first port's
@@ -43,16 +43,17 @@ hardware presentation, timing, thermals and native menu return on the H700.
 Begin physical tests after handheld access is authorized. Match the booted
 firmware and libraries to the selected runtime and confirm the idle native
 menu and actual SD2 mount. Reuse the original port's native muOS application
-handoff in a dedicated ReRAC2 directory on SD2. Stage one versioned engine
-and one verified v2.00 dataset with the same receipt. Put run settings,
-saves and logs under ReRAC2's directory.
+handoff and install the PortMaster entry on SD2. Transfer the verified v2.00
+dataset once, then reuse its receipt. Keep trial engines, shader caches and
+logs in RAM and stream evidence to the host. Preserve the installed data and
+saves when promoting a verified executable and launcher.
 
 1. Run the offscreen ES 3.1 integer-texture probe through the target runtime
    and check exact packed-word readback. Run the native EGL window probe
    separately at 640×480. Confirm visible output, unforced exit and stable
    return to the native menu. Record the Mali adapter, driver and actual
    context version, and keep the renderer within the ES 3.1 feature set.
-2. Run Aranos at 640×480 output and 416 lines internally, 4:3,
+2. Run Aranos at native 640×480, 4:3,
    `WGPU_BACKEND=gl RC_MSAA=0 RC_AUDIO=0`. Capture the actual window and
    check the world, lighting, HUD and integer-data log. Repeat with the
    arrival cutscene and its ship screen, then an Oozla walk and jump.
@@ -63,9 +64,10 @@ saves and logs under ReRAC2's directory.
 
 ## 3. Measure before tuning
 
-Use normal clocks and the same input route, data and settings for control
-and candidate. Start with post-opening Aranos, Oozla's foliage and fog,
-and a busy Maktar route. Separate timed runs from frame-exact screenshots.
+Use normal clocks and the same input route, data, settings and shader-cache
+state for control and candidate. Run the Aranos interior, the Oozla walk and
+jump and camera sweeps around Maktar and Endako. Separate timed runs from
+framebuffer captures.
 Use the first port's five-second warmup, 45-second screen and 90-second
 confirmation. Record successful EGL presents, p5 FPS and p95/p99 frame
 intervals, fixed and actual gameplay ticks, CPU and GL time, memory peaks,
@@ -75,16 +77,16 @@ off and repeat the retained preset with audio on.
 
 | Evidence | First change to test |
 | --- | --- |
-| Frame time falls with render resolution | Add 320p and 240p internal options, keeping 640×480 output and readable HUD text. Try 192p if the difference warrants it. Measure shadows and AA separately. |
+| The GPU is stalled on world or effects draws | Keep native 640×480 and simplify shadow, lighting, foliage and effect passes. Compare performance and the physical display. |
 | GLES texture updates or draw submission dominate the slow frames | Count uploaded bytes, update calls and wait time. Test skipping unchanged or invisible updates, then batching compatible draws while preserving blend order. |
 | Fixed updates consume the frame budget | Profile actor updates, visibility and animation. Shorten the measured hot paths while checking the reference replay and gameplay tick rate. |
 | Level changes or long sessions stall or run short of memory | Measure process and graphics peaks around level loading and transitions. Shorten staging lifetimes and cap caches where the measurements show pressure. |
 
-Change one factor per trial. Interleave an unchanged control, reverse the
-order for promising trials, and confirm the gain on a second route. Use the
-first port's feasibility gate as a starting target. Mean and the final
-three present windows should exceed 30 FPS with fixed and actual gameplay
-clocks in the 57–63 Hz band. Keep 60 rendered FPS as the longer-term target.
+Interleave an unchanged control for optimizations whose effect is unclear.
+Confirm the shipping build on all four routes with audio. The overall measured
+rate and each of the last three five-second windows must reach 20 FPS.
+Fixed and gameplay clocks must stay within 57–63 Hz. Keep the raw timing and
+scripted input receipts with the install artifact.
 
 ## 4. Promote a playable package
 

@@ -552,7 +552,7 @@ impl Hero {
         // from 0.5 ahead and 0.55 up; while invincible past 27 ticks 17° and level. Not with the Lock On mod's lock
         // held (`0x18b270`, crate::moby::lock_on): the look below then.
         if let Some((id, up)) = aim.filter(|_| self.items.lock.is_none()) {
-            if let Some(t) = env.targets.iter().find(|t| t.id == id) {
+            if let Some(t) = env.targets().iter().find(|t| t.id == id) {
                 let p = [t.pos[0], t.pos[1], t.pos[2] + up];
                 let from = self.local_point(0.5, 0.0, 0.55);
                 let mut y = sub_rot(atan2(p[0] - from[0], p[1] - from[1]), self.rot[2]).clamp(-1.029_744_4, 1.029_744_4);
@@ -574,7 +574,7 @@ impl Hero {
         let yaw = self.rot[2];
         if self.frame % 7 == 0 {
             let (mut best, mut best_score, mut best_prio) = (None, 1e8f32, 0.0f32);
-            for t in env.targets {
+            for t in env.targets() {
                 let Some(look) = t.look else { continue };
                 let d = dist2(pos, t.pos);
                 if (look[0] as f32) < d { continue; }
@@ -593,7 +593,7 @@ impl Hero {
             self.posture.look_at = best;
         }
         let Some(id) = self.posture.look_at else { return };
-        let Some(t) = env.targets.iter().find(|t| t.id == id) else {
+        let Some(t) = env.targets().iter().find(|t| t.id == id) else {
             self.posture.look_at = None;
             return;
         };
@@ -701,7 +701,7 @@ impl Hero {
         let at = |x: f32| add(self.pos, add(scale(self.rows[0], x), scale(self.rows[2], h)));
         let from = at(self.cap_radius - 0.02);
         let Some(o) = env.line(from, at(1.3), 2) else { return };
-        let crate_hit = o.moby.and_then(|m| env.classes.get(m)).is_some_and(|&c| (500..=540).contains(&c));
+        let crate_hit = o.moby.and_then(|m| env.actor_class(m)).is_some_and(|c| (500..=540).contains(&c));
         if using && crate_hit { return; }
         let k = (1.3 - (dist(self.pos, o.point) - self.cap_radius)) * 0.961_538_5;
         let pitch = (k * -1.221_730_6).clamp(-1.221_730_6, -0.523_598_85);

@@ -26,6 +26,7 @@ fn pick<T: GfxOption>(v: u8) -> T { T::ALL.get(v as usize).copied().unwrap_or(T:
 
 /// Setting `s` to value `v` (a row's index), saved.
 pub fn apply(s: Setting, v: u8, g: &mut GraphicsSettings, d: &mut DisplaySettings) {
+    if cfg!(feature = "rg40xxh") { return; }
     match s {
         Setting::Preset => *g = g.with_preset(if v == 1 { Preset::Enhanced } else { Preset::Original }),
         Setting::AntiAliasing => g.aa = pick::<AntiAliasing>(v),

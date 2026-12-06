@@ -1,10 +1,11 @@
 # ReRAC2 PortMaster build for RG40XX H
 
-The initial port targets AArch64 on muOS 2601.0 Jacaranda. It uses the same
+The port targets AArch64 on muOS 2601.0 Jacaranda. It uses the same
 Westonpack, private seatd, X11/EGL handoff and muOS controller mapping as the
-first ReRAC port. ReRAC2 requests its GLES integer-texture renderer at 640×480,
-416 internal lines, with audio enabled. It keeps its own data, memory card and
-settings on SD2.
+first ReRAC port. The RG40XX H build draws into a fixed 640×480 frame and
+opens fullscreen on the 640×480 panel. The launcher sets the graphics preset
+and enables audio. The handheld's pause and title menus omit Port Options.
+ReRAC2 keeps its game data, memory card and settings on SD2.
 
 ## Install the device check
 
@@ -28,9 +29,10 @@ tools/package/portmaster.py --device-check work/handheld/gles31-probe.aarch64 \
 
 Use the first ReRAC port's pinned `localhost/rerac-handheld:bringup-2601.0`
 image. Set `bridge` to a frozen ReRAC bridge runtime `candidate/` from the
-backup. It needs `build-info.json`, `seatd.aarch64`, the runtime helpers and
-`runtime/compat/libcrusty-cleanup.so`. The validated candidate available with
-the reference checkout is `work/handheld/20261205T204816Z-build-bridge-runtime-7ffe24a668b6/candidate/`.
+backup. It needs `build-info.json`, `seatd.aarch64`, the runtime helpers,
+`runtime/compat/libcrusty-cleanup.so` and `runtime/compat/libfb-pan.so`. The
+validated candidate in the reference checkout is
+`work/handheld/20261205T204816Z-build-bridge-runtime-7ffe24a668b6/candidate/`.
 
 From the ReRAC2 checkout:
 
@@ -44,11 +46,18 @@ podman run --rm --pull=never --userns keep-id --security-opt label=disable \
   tools/handheld/build-portmaster.sh /bridge work/handheld/rg40xxh-port
 ```
 
-The build freezes the ARM engine, extractor and separate debug symbols in
+The Cortex-A53 release uses ThinLTO and one codegen unit. The build freezes
+the ARM engine, extractor and separate debug symbols in
 `work/handheld/rg40xxh-port/arm/`. The install archive is
 `work/handheld/rg40xxh-port/portmaster/rerac2.zip`. It contains the launch
 script, runtime helpers, binaries, shaders and metadata. Supply the player's
 verified disc extraction separately. [PortMaster packaging](https://portmaster.games/contribute/porting/packaging/)
+
+To ship a shader seed, pass `--program-cache` with the folder of `.glbin`
+files captured on the RG40XX H to `tools/package/portmaster.py` alongside
+the frozen ARM candidate and bridge. The package stores them in one
+archive. The launcher extracts them into its private RAM session and the
+driver checks compatibility before using each entry.
 
 Before installing, run `tools/handheld/check-arm.sh` on the `arm/` directory
 with the pinned muOS rootfs and the user's verified data. The command and
@@ -60,7 +69,83 @@ Set the Ports install location to SD2 and install the ZIP from SD2's
 `ports/autoinstall/` directory.
 Use the Westonpack 0.2 runtime recorded for muOS 2601.0. Copy the extracted
 Going Commando data folder contents into the installed `rerac2/data/` and
-launch **ReRAC2** from **Ports**. Hold **Start + Select** for two seconds to
-exit. The package README also records the controls and session log locations.
-Mali presentation, controls and clean menu return still need a handheld run.
+launch **ReRAC2** from **Ports**. Press **Menu + Start** to exit.
+The package README also records the controls and session log locations.
+Device runs verify the native Mali presentation and menu return.
 [PortMaster installation](https://portmaster.games/installation/installing-ports/)
+
+## Update an installed port over SSH
+
+Keep the install ZIP for first installs and changes to the bundled runtime or
+PortMaster metadata. For engine and shader work, build only the game. Use the
+same Cargo target directory each time to reuse the cross-build cache.
+
+```sh
+candidate="work/handheld/engine-$(date -u +%Y%m%dT%H%M%SZ)"
+podman run --rm --pull=never --userns keep-id --security-opt label=disable \
+  -v "$PWD:/workspace/rerac2" -v rerac-handheld-cargo:/home/dev/.cargo \
+  -w /workspace/rerac2 localhost/rerac-handheld:bringup-2601.0 \
+  env CARGO_TARGET_DIR=/workspace/rerac2/target/handheld-thin \
+  tools/handheld/build-arm.sh --engine-only "$candidate"
+```
+
+Close ReRAC2 and use the console's SSH host or alias. The first command
+shows which files would change and how many bytes would be written to SD2.
+Add `--apply` to install them.
+
+```sh
+python3 -B tools/handheld/update-port.py muos "$candidate"
+python3 -B tools/handheld/update-port.py muos "$candidate" --apply
+```
+
+When both machines have `zstd`, the updater looks for the installed engine's
+checksum in the sibling ARM build directories and sends a binary delta if it
+finds a match. Use `--base` to point to a build stored elsewhere. Use
+`--ssh-command` to pass an existing SSH wrapper or options and `--launcher`
+to include the two package-owned Python launcher scripts from this checkout.
+
+The updater keeps staging and rollback copies in RAM, verifies the replacement
+files, and writes only changed files to SD2. A binary delta reduces network
+traffic. The replacement executable is written once in full. Use the RAM-backed
+benchmark override below for performance experiments that require zero SD2 writes.
+
+## Time gameplay on the handheld
+
+Pass `RERAC2_BENCH_CASE` into the normal muOS launcher handoff. The test
+uses the installed engine and verified v2.00 extraction, keeps the normal
+clock and 640×480 output, and exits on its own after a five-second warmup
+and timed interval. Use the same engine and graphics settings for each comparison.
+
+| Case | Input during the benchmark |
+| --- | --- |
+| `aranos` | Post-opening camera sweep of the ship interior |
+| `oozla` | Forward walk and jump near the landing, followed by a foliage and fog camera sweep |
+| `maktar` | Camera sweep around the resort's starting area |
+| `endako` | Camera sweep of the city from the landing |
+
+Start with `RERAC2_BENCH_SECONDS=30 RERAC2_BENCH_AUDIO=1`. Repeat a
+promising build for 90 seconds on every route. Capture the launcher's
+stdout on the host for each run. The benchmark launcher keeps its private
+session files and logs in a RAM-backed `/dev/rerac2-bench-*` directory and
+removes the session on exit.
+The installed game data is mounted read-only and memory card and settings
+writes are disabled. Check that muOS returns and that the display shows
+the intended route. The EGL count measures render-thread swaps.
+
+For a diagnostic run, set `RERAC2_BENCH_TRACE=1` to capture render-pass and
+slow-frame logs. Use regular runs for FPS comparisons. To test another build
+without updating SD2, set `RERAC2_BENCH_TREE` to a private
+`/tmp/rerac2-candidate-*` directory containing its executable and shaders.
+The worker mounts that directory read-only over the installed engine for the
+duration of the test.
+
+```sh
+python3 packaging/portmaster/benchmark.py oozla 45 work/handheld/oozla.log
+```
+
+The FPS target is 20 or more for the whole run and each of the final three
+five-second windows. The summary also reports p5 and p25 FPS using the
+inverse of the p95 and p75 inter-present times, following the first port's
+convention. A qualifying run also records fixed and gameplay rates within
+57–63 Hz, the requested scripted input and camera motion. The Oozla route
+also needs measured player displacement.

@@ -21,3 +21,22 @@ reported by GLES 3.1 drivers, allowing Naga to validate the sample index.
 The PortMaster launcher can opt into EGL symbol lookup through the process
 with `WGPU_GLES_USE_GLOBAL_EGL=1`. This lets the Westonpack cleanup shim
 interpose on EGL context binding and teardown.
+
+The Linux EGL backend also exposes an opt-in callback after a surface
+swap and context release succeed. ReRAC2 uses it to time the handheld
+benchmark without counting app updates as presents.
+
+The native GLES queue can keep identical framebuffer attachments within a
+submit with `WGPU_GLES_FRAMEBUFFER_REUSE=1`. The optimization from the
+original port skips detaching and reattaching textures that are already
+bound. `WGPU_GLES_SKIP_EMPTY=1` also skips graphics state resets for empty
+and debug-marker-only command buffers.
+
+The native GLES program cache uses `WGPU_GLES_PROGRAM_CACHE_DIR`. It
+validates the source, bindings, and driver identity before loading a binary
+and falls back to compilation on a miss. Device trials use a RAM directory
+and create their own Going Commando programs.
+
+`WGPU_GLES_CPU_STAGING=1` uses CPU-backed pure upload buffers for native
+GLES. The queue still uses regular GL buffers for resources that the GPU
+reads or writes directly.

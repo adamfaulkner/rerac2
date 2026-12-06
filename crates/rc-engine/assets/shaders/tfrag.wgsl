@@ -49,7 +49,7 @@
 // tfrag) and the bank (8 × 8 f32 as u32 bits) follow the draw modes in `modes`; a slot's normal is packed in its
 // last word. (No bindings of their own: a changed material layout reorders draws and changes lightless frames.)
 
-#import rerac::vertex_data::{data_u32, data_vec2f, data_vec3f, data_words}
+#import rerac::vertex_data::{data_record_vec4u, data_u32, data_vec2u, data_words}
 #import bevy_pbr::view_transformations::{position_world_to_clip, position_world_to_view}
 #import rerac::world_lights::{WorldLight, NO_LIGHTS}
 
@@ -93,7 +93,11 @@ struct VInfo {
     p2: u32,
 }
 
+#ifdef RERAC_TERRAIN_ARRAY
+@group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d_array<f32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d<f32>;
+#endif
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var tex_sampler: sampler;
 #ifdef RERAC_VERTEX_DATA_TEXTURES
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> fog: TfragFog;
@@ -120,7 +124,9 @@ struct VInfo {
 fn slot_at(i: u32) -> Slot {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     let o = i * 8u;
-    return Slot(data_vec3f(slots, o), data_u32(slots, o + 3u), data_u32(slots, o + 4u), data_u32(slots, o + 5u), data_u32(slots, o + 6u), data_u32(slots, o + 7u));
+    let a = data_record_vec4u(slots, o);
+    let b = data_record_vec4u(slots, o + 4u);
+    return Slot(bitcast<vec3<f32>>(a.xyz), a.w, b.x, b.y, b.z, b.w);
 #else
     return slots[i];
 #endif
@@ -129,7 +135,9 @@ fn slot_at(i: u32) -> Slot {
 fn vinfo_at(i: u32) -> VInfo {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     let o = i * 6u;
-    return VInfo(data_vec2f(vinfos, o), data_u32(vinfos, o + 2u), data_u32(vinfos, o + 3u), data_u32(vinfos, o + 4u), data_u32(vinfos, o + 5u));
+    let a = data_record_vec4u(vinfos, o);
+    let b = data_vec2u(vinfos, o + 4u);
+    return VInfo(bitcast<vec2<f32>>(a.xy), a.z, a.w, b.x, b.y);
 #else
     return vinfos[i];
 #endif
@@ -155,13 +163,29 @@ fn mode_count() -> u32 {
 // level, bilinear inside it); 1 Smooth = L unrounded, the two nearest levels blended by the sampler (no switch line);
 // 2 Sharp = the GPU's own level from the UV footprint `duv` (dx, dy), anisotropic. The sampler's mip filter is linear:
 // an integer level reads that level alone, as the GS does.
-fn sample_world(uv: vec2<f32>, l: f32, mxl: f32, duv: vec4<f32>) -> vec4<f32> {
+fn sample_world(uv: vec2<f32>, l: f32, mxl: f32, duv: vec4<f32>, layer: i32) -> vec4<f32> {
+#ifdef RERAC_FAST_WORLD_MIPS
+    return textureSampleLevel(tex, tex_sampler, uv, layer, clamp(l, 0.0, mxl));
+#else
+#ifdef RERAC_FIXED_TEXTURE_FILTER
+    let mode = 0.0;
+#else
     let mode = fog.tex_mode.x;
+#endif
     if mode > 1.5 {
+#ifdef RERAC_TERRAIN_ARRAY
+        return textureSampleGrad(tex, tex_sampler, uv, layer, duv.xy, duv.zw);
+#else
         return textureSampleGrad(tex, tex_sampler, uv, duv.xy, duv.zw);
+#endif
     }
     let level = select(clamp(floor(l + 0.5), 0.0, mxl), clamp(l, 0.0, mxl), mode > 0.5);
+#ifdef RERAC_TERRAIN_ARRAY
+    return textureSampleLevel(tex, tex_sampler, uv, layer, level);
+#else
     return textureSampleLevel(tex, tex_sampler, uv, level);
+#endif
+#endif
 }
 
 // `modes` = n draw modes, n nibble lists, then the bank.
@@ -220,6 +244,10 @@ struct TfragVertex {
     @location(0) position: vec3<f32>,
     // (global vertex-info index, tfrag index | strip list << 16 | TEX1 K (s12, 1/16 units) << 18)
     @location(1) tref: vec2<u32>,
+#ifdef RERAC_FAST_TERRAIN
+    @location(2) uv: vec2<f32>,
+    @location(3) color: u32,
+#endif
 }
 
 struct TfragVertexOutput {
@@ -238,11 +266,16 @@ struct TfragVertexOutput {
     @location(2) @interpolate(linear) fog: f32,
 #endif
     // Camera depth in raw units, perspective-correct (= n / Q per pixel).
+#ifndef RERAC_FAST_WORLD_MIPS
     @location(3) depth: f32,
+#endif
     // Debug tint: 0 none, 1 LOD 1, 2 LOD 2, 3 clipping path.
     @location(4) @interpolate(flat) tint: u32,
     // TEX1 K of the triangle's ad-gif, in mip levels.
     @location(5) @interpolate(flat) k: f32,
+#ifdef RERAC_TERRAIN_ARRAY
+    @location(6) @interpolate(flat) layer: i32,
+#endif
 }
 
 // Position (world, game units) and colour (0..255) of a VU position slot.
@@ -297,6 +330,7 @@ fn value(s: u32, m: u32) -> Vtx {
 @vertex
 fn vertex(v: TfragVertex) -> TfragVertexOutput {
     var out: TfragVertexOutput;
+#ifndef RERAC_TERRAIN_CPU_SELECTION
     let tf = v.tref.y & 0xffffu;
     let list = (v.tref.y >> 16u) & 3u;
     let m = mode_word(tf);
@@ -307,6 +341,11 @@ fn vertex(v: TfragVertex) -> TfragVertexOutput {
         out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return out;
     }
+#endif
+#ifdef RERAC_FAST_TERRAIN
+    let r = Vtx(v.position, unpack4x8unorm(v.color) * 255.0);
+    let uv = v.uv;
+#else
     point_list = mode_word(tfrag_count() + tf) & 0xffffu;
     var e = vinfo_at(v.tref.x);
     if ((m == 8u && e.tier == 1u) || (m == 14u && e.tier == 2u)) {
@@ -315,16 +354,32 @@ fn vertex(v: TfragVertex) -> TfragVertexOutput {
         if (w_of(value(pe.slot, m).pos) < thr && w_of(value(e.p2, m).pos) < thr) { e = pe; }
     }
     let r = value(e.slot, m);
+    let uv = e.uv;
+#endif
     out.position = position_world_to_clip(r.pos);
-    out.uv = e.uv;
+    out.uv = uv;
     out.color = r.col / 128.0;
+#ifdef RERAC_FAST_WORLD_MIPS
+    let depth = out.position.w * 1024.0;
+#else
     let depth = depth_raw(r.pos);
     out.depth = depth;
+#endif
     // VU: w = depth * slope (the w row of the matrix), += qw661.w, min qw656.z, max qw656.y, ftoi4.
     let f = max(min(depth * fog.params.x + fog.params.y, fog.params.w), fog.params.z);
     out.fog = trunc(f) / 255.0;
     out.k = f32(bitcast<i32>(v.tref.y << 2u) >> 20u) / 16.0;
+#ifdef RERAC_FAST_WORLD_MIPS
+    out.k = exp2(clamp(out.k, -32.0, 32.0) + 0.5) * (1024.0 / lod.misc.z);
+#endif
+#ifndef RERAC_TERRAIN_CPU_SELECTION
     out.tint = select(0u, select(list, 3u, m == 2u), lod.misc.y > 0.5);
+#endif
+#ifdef RERAC_TERRAIN_ARRAY
+#ifdef RERAC_FAST_TERRAIN
+    out.layer = i32(v.tref.x);
+#endif
+#endif
 #ifdef RERAC_GLES
     // Cancel perspective interpolation for the GS screen-space attributes.
     out.color *= out.position.w;
@@ -335,8 +390,12 @@ fn vertex(v: TfragVertex) -> TfragVertexOutput {
 
 fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     let lo = c / 12.92;
+#ifdef RERAC_FAST_WORLD_COLOUR
+    return max(lo, c * (c * (c * 0.305306 + 0.682171) + 0.012523));
+#else
     let hi = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
     return select(hi, lo, c <= vec3<f32>(0.04045));
+#endif
 }
 
 @fragment
@@ -349,7 +408,18 @@ fn fragment(raw: TfragVertexOutput) -> @location(0) vec4<f32> {
 #endif
     let duv = vec4<f32>(dpdx(in.uv), dpdy(in.uv));
     // GS mip level: round(log2(z / n) + K), clamped to 0..MXL (or the texture option's level: sample_world).
-    let t = sample_world(in.uv, log2(in.depth / lod.misc.z) + in.k, lod.tex.y, duv);
+#ifdef RERAC_TERRAIN_ARRAY
+    let layer = in.layer;
+#else
+    let layer = 0;
+#endif
+#ifdef RERAC_FAST_WORLD_MIPS
+    // Fragment position.w is 1 / camera depth for the game projection.
+    let level = f32(i32(bitcast<u32>(in.k / raw.position.w) >> 23u) - 127);
+#else
+    let level = log2(in.depth / lod.misc.z) + in.k;
+#endif
+    let t = sample_world(in.uv, level, lod.tex.y, duv, layer);
     var rgb = min(t.rgb * in.color.rgb, vec3<f32>(1.0));
     if (fog.color.w > 0.5) {
         rgb = mix(fog.color.rgb, rgb, in.fog);
@@ -357,6 +427,9 @@ fn fragment(raw: TfragVertexOutput) -> @location(0) vec4<f32> {
     if (in.tint == 1u) { rgb = mix(rgb, vec3<f32>(1.0, 0.0, 0.0), 0.5); }
     if (in.tint == 2u) { rgb = mix(rgb, vec3<f32>(0.0, 0.2, 1.0), 0.5); }
     if (in.tint == 3u) { rgb = mix(rgb, vec3<f32>(0.0, 1.0, 0.0), 0.5); }
+#ifdef RERAC_WORLD_OPAQUE
+    return vec4<f32>(srgb_to_linear(rgb), 1.0);
+#else
     // As = (At * Af) >> 7 in GS units (At raw 0..0x80, Af 0x80 = 1.0), clamped to 0xff; FGE leaves it alone.
     let a_s = min(floor(round(t.a * 255.0) * round(in.color.a * 128.0) / 128.0), 255.0);
     // GS TEST_1 alpha test (ATST GEQUAL AREF, AFAIL RGB_ONLY): which half of the split this draw is (gs_state.rs).
@@ -367,4 +440,5 @@ fn fragment(raw: TfragVertexOutput) -> @location(0) vec4<f32> {
     if (a_s >= f32(#{GS_AREF})) { discard; }
 #endif
     return vec4<f32>(srgb_to_linear(rgb), a_s / 128.0);
+#endif
 }

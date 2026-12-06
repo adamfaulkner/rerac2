@@ -851,6 +851,15 @@ impl super::Adapter {
             super::Workarounds::EMULATE_BUFFER_MAP,
             cfg!(any(webgl, Emscripten)),
         );
+        #[cfg(not(any(windows, webgl, Emscripten)))]
+        workarounds.set(
+            super::Workarounds::CPU_WRITE_STAGING,
+            context.is_owned() && es_ver.is_some()
+                && std::env::var("WGPU_GLES_CPU_STAGING").as_deref() == Ok("1"),
+        );
+        if workarounds.contains(super::Workarounds::CPU_WRITE_STAGING) {
+            log::info!("GLES upload staging: CPU memory for pure MAP_WRITE | COPY_SRC buffers");
+        }
 
         let r = renderer.to_lowercase();
         // Check for Mesa sRGB clear bug. See

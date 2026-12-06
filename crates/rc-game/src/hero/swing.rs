@@ -308,9 +308,10 @@ impl Hero {
     pub fn swingshot_trigger(&mut self, env: &Env, anim: &mut dyn AnimCtl) -> bool {
         let it = self.items;
         if it.no_use != 0 || self.mode != 0 || it.hand.is_none() || it.item != 0xd { return false; }
-        self.hook_search(env, env.hooks);
-        self.swing_search(env, env.nodes);
-        self.pull_search(env, env.pulls);
+        let [nodes, hooks, pulls] = crate::moby::classes::swing_targets(env.actors);
+        self.hook_search(env, &hooks);
+        self.swing_search(env, &nodes);
+        self.pull_search(env, &pulls);
         let n = if self.state == 0x28 { 0xb } else if self.air_ticks != 0 { 8 } else { 5 };
         let ok_group = self.group <= 1 || matches!(self.group, 0xc | 4 | 2 | 0x1e | 5) || (self.state == 0x28 && 6 <= self.timer) || self.state == 0x1d;
         if !ok_group { return false; }

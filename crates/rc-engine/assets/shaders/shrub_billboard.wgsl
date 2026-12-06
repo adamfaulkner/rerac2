@@ -15,7 +15,7 @@
 // Colour: MODULATE with RGBAQ = (average colour, a); fog F per vertex from the corner depth (tfrag line);
 // mip level round(log2(z / 32) + K) clamped to 0..MXL, per pixel.
 
-#import rerac::vertex_data::{data_vec4f, data_vec4u}
+#import rerac::vertex_data::{data_record_vec4f, data_record_vec4u}
 #import bevy_pbr::{
     mesh_view_bindings::view,
     view_transformations::{position_world_to_clip, position_world_to_view},
@@ -61,7 +61,7 @@ struct BillboardInst {
 fn instance_at(i: u32) -> BillboardInst {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     let o = i * 16u;
-    return BillboardInst(data_vec4f(insts, o), data_vec4f(insts, o + 4u), data_vec4f(insts, o + 8u), data_vec4u(insts, o + 12u));
+    return BillboardInst(data_record_vec4f(insts, o), data_record_vec4f(insts, o + 4u), data_record_vec4f(insts, o + 8u), data_record_vec4u(insts, o + 12u));
 #else
     return insts[i];
 #endif
@@ -72,7 +72,11 @@ fn instance_at(i: u32) -> BillboardInst {
 // 2 Sharp = the GPU's own level from the UV footprint `duv` (dx, dy), anisotropic. The sampler's mip filter is linear:
 // an integer level reads that level alone, as the GS does.
 fn sample_world(uv: vec2<f32>, l: f32, mxl: f32, duv: vec4<f32>) -> vec4<f32> {
+#ifdef RERAC_FIXED_TEXTURE_FILTER
+    let mode = 0.0;
+#else
     let mode = fog.tex_mode.x;
+#endif
     if mode > 1.5 {
         return textureSampleGrad(tex, tex_sampler, uv, duv.xy, duv.zw);
     }
@@ -115,6 +119,10 @@ fn vertex(v: BillboardVertex) -> BillboardVertexOutput {
     let z = -position_world_to_view(inst.centre.xyz).z;
     let d = inst.centre.w;
     if (d - z < 0.0) { return culled(); }
+#ifdef RERAC_FAST_SHRUBS
+    if (z < inst.origin.w) { return culled(); }
+    let a = 128;
+#else
     let far = min(i32(trunc((d - z) * 4096.0)) >> 1u, 0x8000) >> 8u;
     // The Detail distance option (crate::graphics, fog.tex_mode.y; 1 = the game's): the mesh keeps to F' = F × scale (the
     // cross-fade moves there); within 24 units of D the class has no billboard (shrub.wgsl fades the mesh instead).
@@ -138,6 +146,7 @@ fn vertex(v: BillboardVertex) -> BillboardVertexOutput {
     } else if (a <= 0 || a >= 128) {
         return culled();
     }
+#endif
 
     // Eye in game axes (Bevy (x, y, z) = game (x, z, -y)).
     let e = view.world_position;

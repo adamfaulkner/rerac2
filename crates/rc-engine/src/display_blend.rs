@@ -65,12 +65,15 @@ pub const PREMULTIPLIED: BlendState = BlendState {
     alpha: BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::OneMinusSrcAlpha, operation: BlendOperation::Add },
 };
 
+pub use rc_game::fx::fast_effects;
+
 /// Makes a material pipeline an effect pipeline: the display-encoded target and [`PREMULTIPLIED`]. The entity drawn
 /// with it must carry [`DisplayEffect`] (it is drawn only by [`effect_pass`]).
 pub fn specialize(descriptor: &mut RenderPipelineDescriptor) {
     if let Some(f) = descriptor.fragment.as_mut() {
+        if fast_effects() { f.shader_defs.push("RC_FAST_EFFECTS".into()); }
         for t in f.targets.iter_mut().flatten() {
-            t.format = EFFECT_FORMAT;
+            if !fast_effects() { t.format = EFFECT_FORMAT; }
             t.blend = Some(PREMULTIPLIED);
         }
     }
@@ -106,6 +109,7 @@ impl Plugin for DisplayBlendPlugin {
     fn build(&self, app: &mut App) {
         let import = app.world().resource::<AssetServer>().load(IMPORT_PATH);
         app.insert_resource(DisplayBlendShader(import));
+        if fast_effects() { return; }
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else { return };
         render_app
             .init_resource::<EffectEntities>()

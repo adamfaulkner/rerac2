@@ -105,11 +105,11 @@ pub fn dump_realtime() -> bool { env("RC_DUMP_REALTIME").as_deref() == Some("1")
 
 /// Pipeline cache state as seen by the render world at the end of its last frame.
 #[derive(Resource, Clone, Default)]
-struct PipelineStatus(Arc<[AtomicU64; 2]>);
+pub(crate) struct PipelineStatus(Arc<[AtomicU64; 2]>);
 
 impl PipelineStatus {
     /// (pipelines known, pipelines still waiting to be created).
-    fn get(&self) -> (u64, u64) { (self.0[0].load(Ordering::Acquire), self.0[1].load(Ordering::Acquire)) }
+    pub(crate) fn get(&self) -> (u64, u64) { (self.0[0].load(Ordering::Acquire), self.0[1].load(Ordering::Acquire)) }
 }
 
 #[derive(Resource)]
@@ -185,6 +185,13 @@ impl Plugin for DeterminismPlugin {
         }
         let dump = dump_frames();
         let frame = screenshot_frame();
+        if frame.is_some() || dump.is_some() || crate::hud_render::retained::enabled() {
+            let status = PipelineStatus::default();
+            if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
+                render_app.insert_resource(status.clone()).add_systems(Render, record_pipelines.in_set(RenderSystems::Cleanup));
+            }
+            app.insert_resource(status);
+        }
         if frame.is_none() && dump.is_none() { return; }
         let path = std::env::var_os("RC_SCREENSHOT");
         if frame.is_some() && path.is_none() {
@@ -195,11 +202,6 @@ impl Plugin for DeterminismPlugin {
         // the window (the frame presented on black).
         let target = env("RC_CAPTURE_WINDOW").as_deref() != Some("1");
         if target { println!("determinism: capturing the game frame (RC_CAPTURE_WINDOW=1 captures the window)"); }
-        let status = PipelineStatus::default();
-        if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
-            render_app.insert_resource(status.clone()).add_systems(Render, record_pipelines.in_set(RenderSystems::Cleanup));
-        }
-        app.insert_resource(status);
         if let Some(range) = dump {
             let dir = PathBuf::from(std::env::var_os("RC_DUMP_DIR").unwrap_or_else(|| "frames".into()));
             if let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("RC_DUMP_FRAMES: cannot create {}: {e}", dir.display()); }

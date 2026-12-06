@@ -421,6 +421,31 @@ impl Spu {
                 send[1] += b;
             }
         }
+        self.finish_mix(l, r, send)
+    }
+
+    /// Voices advance independently between IOP ticks. Keep a voice hot for the block,
+    /// then run the reverb and output clamp in sample order.
+    fn mix_block(&mut self, n: usize, out: &mut Vec<[i16; 2]>) {
+        let mut sums = [[0i32; 4]; SAMPLES_PER_IOP_TICK];
+        for voice in self.voices.iter_mut().filter(|voice| voice.active()) {
+            let reverb = voice.reverb;
+            for sum in &mut sums[..n] {
+                let (left, right) = voice.run();
+                sum[0] += left;
+                sum[1] += right;
+                if reverb {
+                    sum[2] += left;
+                    sum[3] += right;
+                }
+            }
+        }
+        for &[left, right, send_left, send_right] in &sums[..n] {
+            out.push(self.finish_mix(left, right, [send_left, send_right]));
+        }
+    }
+
+    fn finish_mix(&mut self, mut l: i32, mut r: i32, send: [i32; 2]) -> [i16; 2] {
         if self.reverb.active() {
             let [wl, wr] = self.reverb.run(send);
             l += wl;
@@ -672,10 +697,18 @@ impl AudioSystem {
         if self.scene.music_paused { self.pause_music(); }
         let bank = Arc::clone(&self.data.bank);
         out.reserve(n);
-        for _ in 0..n {
-            if self.stats.samples.is_multiple_of(SAMPLES_PER_IOP_TICK as u64) { self.snd.tick(&bank, &mut self.spu); }
-            out.push(self.spu.mix());
-            self.stats.samples += 1;
+        let mut remaining = n;
+        while remaining != 0 {
+            let offset = (self.stats.samples % SAMPLES_PER_IOP_TICK as u64) as usize;
+            if offset == 0 { self.snd.tick(&bank, &mut self.spu); }
+            let count = remaining.min(SAMPLES_PER_IOP_TICK - offset);
+            if cfg!(feature = "rg40xxh") {
+                self.spu.mix_block(count, out);
+            } else {
+                for _ in 0..count { out.push(self.spu.mix()); }
+            }
+            self.stats.samples += count as u64;
+            remaining -= count;
         }
         self.stats.max_voices = self.stats.max_voices.max(self.spu.voices.iter().filter(|v| v.active()).count());
     }
@@ -912,6 +945,27 @@ mod tests {
         }
         let out: Vec<[i16; 2]> = (0..400).map(|_| spu.mix()).collect();
         assert!(out.iter().any(|s| s[0] == i16::MAX || s[0] == i16::MIN), "twelve loud voices clip");
+    }
+
+    #[test]
+    fn spu_blocks_match_scalar_pcm_with_reverb_and_voice_stops() {
+        let ram: Arc<[u8]> = Arc::from([frame(6, 0x77), frame(3, 0x33), frame(1, 0x55)].concat());
+        let mut scalar = Spu::new(ram.clone());
+        scalar.reverb.set(reverb::mode::STUDIO_C, 1500, 0, 0);
+        for (slot, address) in [(0, 0), (7, 32), (31, 0)] {
+            let voice = &mut scalar.voices[slot];
+            voice.key_on(VoiceData::Ram(ram.clone()), address, 0x1000, 0x00ff, 0x1fc0);
+            voice.vol = [0x2fff, 0x1fff];
+            voice.reverb = true;
+        }
+        let mut blocked = scalar.clone();
+        let mut actual = Vec::new();
+        for count in [151, 49, 200, 200] {
+            blocked.mix_block(count, &mut actual);
+        }
+        let expected: Vec<_> = (0..600).map(|_| scalar.mix()).collect();
+        assert!(expected.iter().any(|&sample| sample != [0, 0]));
+        assert_eq!(actual, expected);
     }
 
     fn frame(flags: u8, v: u8) -> [u8; 16] {

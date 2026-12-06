@@ -81,6 +81,11 @@ pub fn update_dir(s: &mut ShadowState, hero_light: u32) {
 /// The slab no shadow has.
 fn clear(m: &mut Moby) { m.shadow_slab = [0.0; 2]; }
 
+pub fn enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("RC_SHADOWS").as_deref() != Ok("0"))
+}
+
 /// `0x31da58(moby)`: the slab under a caster. Outside the gravity frames, only an upright moby (its up row's z
 /// `+0xe8` at least 0.9): a line from 0.5 above it to 16 below (at least down to 0.5); a hit puts the slab at the
 /// hit's height (`+0x70` = hit z − its z), its half thickness a quarter of its sphere's radius (`+0x74` =
@@ -110,6 +115,11 @@ pub fn probe_down(m: &mut Moby, gravity: bool, line: impl FnOnce(V3, V3) -> Opti
 /// [`probe_down`] on moby `id` in a class update (the line test against the world and the mobys, flags
 /// [`PROBE_FLAGS`]; the gravity frames' branch while they are on, crate::gravity).
 pub fn probe(w: &mut crate::moby::MobyWorld, id: usize, ctx: &crate::moby::Ctx) {
+    if cfg!(feature = "rg40xxh") && !enabled() { return; }
+    probe_caster(w, id, ctx);
+}
+
+fn probe_caster(w: &mut crate::moby::MobyWorld, id: usize, ctx: &crate::moby::Ctx) {
     let line = |a: V3, b: V3| ctx.coll.and_then(|c| crate::collision::coll_line_m(c, ctx.scene, a, b, crate::collision::QueryFlags(PROBE_FLAGS), None)).map(|o| o.point);
     probe_down(&mut w.mobys[id], ctx.hero.gravity.on, line);
 }
@@ -117,9 +127,10 @@ pub fn probe(w: &mut crate::moby::MobyWorld, id: usize, ctx: &crate::moby::Ctx) 
 /// The class updates' call: drawn (`+0x31`) and nearer the camera than `reach` (`0x2ef018`), [`probe`], and the
 /// class's range (`+0x6f`) set. The slab is left as it was otherwise.
 pub fn probe_near(w: &mut crate::moby::MobyWorld, id: usize, ctx: &crate::moby::Ctx, reach: f32, range: u8) {
+    if cfg!(feature = "rg40xxh") && !enabled() { return; }
     let m = &w.mobys[id];
     if m.drawn == 0 || reach <= crate::hero::physics::dist(m.pos, ctx.host.camera_pos()) { return; }
-    probe(w, id, ctx);
+    probe_caster(w, id, ctx);
     w.mobys[id].shadow_range = range;
 }
 

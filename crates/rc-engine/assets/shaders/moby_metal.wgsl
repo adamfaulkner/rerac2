@@ -19,7 +19,7 @@
 // map, TCC 1, TFX MODULATE; TEX1 MXL 0 / MMAG linear; CLAMP_1 = 5 (clamp); ALPHA_1 0x8000000044; TEST_1
 // 0x5360b (the moby's, restored after a fade). The GS_ATEST_* defs select the half of the alpha-test split.
 
-#import rerac::vertex_data::{data_mat4f, data_vec2f, data_vec4f, data_vec4u}
+#import rerac::vertex_data::{data_record_mat4f, data_vec2f, data_record_vec4f, data_record_vec4u}
 #import bevy_pbr::{
     mesh_functions,
     view_transformations::{position_world_to_clip, position_world_to_view},
@@ -80,10 +80,10 @@ struct MobyLod {
 fn instance_at(i: u32) -> MobyInst {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     let o = i * 52u;
-    return MobyInst(data_mat4f(insts, o),
-        array(data_vec4f(insts, o + 16u), data_vec4f(insts, o + 20u), data_vec4f(insts, o + 24u)),
-        array(data_vec4f(insts, o + 28u), data_vec4f(insts, o + 32u), data_vec4f(insts, o + 36u)),
-        data_vec4f(insts, o + 40u), data_vec4f(insts, o + 44u), data_vec4u(insts, o + 48u));
+    return MobyInst(data_record_mat4f(insts, o),
+        array(data_record_vec4f(insts, o + 16u), data_record_vec4f(insts, o + 20u), data_record_vec4f(insts, o + 24u)),
+        array(data_record_vec4f(insts, o + 28u), data_record_vec4f(insts, o + 32u), data_record_vec4f(insts, o + 36u)),
+        data_record_vec4f(insts, o + 40u), data_record_vec4f(insts, o + 44u), data_record_vec4u(insts, o + 48u));
 #else
     return insts[i];
 #endif
@@ -92,8 +92,8 @@ fn instance_at(i: u32) -> MobyInst {
 fn lod_at(i: u32) -> MobyLod {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     let o = i * 16u;
-    return MobyLod(data_vec4u(lods, o),
-        array(data_vec4f(lods, o + 4u), data_vec4f(lods, o + 8u), data_vec4f(lods, o + 12u)));
+    return MobyLod(data_record_vec4u(lods, o),
+        array(data_record_vec4f(lods, o + 4u), data_record_vec4f(lods, o + 8u), data_record_vec4f(lods, o + 12u)));
 #else
     return lods[i];
 #endif
@@ -101,7 +101,7 @@ fn lod_at(i: u32) -> MobyLod {
 
 fn joint_at(i: u32) -> mat4x4<f32> {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
-    return data_mat4f(palette, i * 16u);
+    return data_record_mat4f(palette, i * 16u);
 #else
     return palette[i];
 #endif

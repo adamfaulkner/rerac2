@@ -250,7 +250,7 @@ impl Hero {
         let mut best = 1e8;
         let mut out = None;
         let eye = if self.state == 0x14 { [self.pos[0], self.pos[1], self.ground_z] } else { self.pos };
-        for t in env.targets {
+        for t in env.targets() {
             let d = dist(eye, t.pos);
             let mut skip = range < d;
             let a_yaw = rot_dist(atan2(t.pos[0] - eye[0], t.pos[1] - eye[1]), yaw);

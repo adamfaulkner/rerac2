@@ -550,7 +550,7 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
 /// State 0 (`0x3a2e68`).
 fn start(w: &mut MobyWorld, id: usize, ctx: &mut Ctx, t: &Tables) {
     let o_class = w.mobys[id].o_class;
-    if let Some(c) = w.classes.iter_mut().find(|c| c.o_class == o_class) { c.kind = 0x12; }
+    w.set_class_kind(o_class, 0x12);
     let m = &mut w.mobys[id];
     m.timer = 0;
     m.mode |= 1;

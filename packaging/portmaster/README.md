@@ -10,11 +10,14 @@ for Going Commando.
 2. On a computer, run the ReRAC2 extractor against your own supported NTSC-U
    Going Commando ISO. Copy the entire verified extraction, including
    `extract-info.json`, into `rerac2/data/` beside the installed `engine/` folder.
-3. Open **ReRAC2** from **Ports**. Hold **Start + Select** for two seconds to
-   exit to muOS. Wait for saves to finish before removing the card.
+3. Open **ReRAC2** from **Ports**. Press **Menu + Start** to return to muOS.
+   Holding **Start + Select** for two seconds also exits. Wait for saves to
+   finish before removing the card.
 
-The port writes `log.txt`, `settings.toml` and `memcard/` under `rerac2/` on
-SD2. Failed sessions retain their display and game logs under `sessions/`.
+The port keeps `settings.toml` and `memcard/` under `rerac2/` on SD2.
+It runs fullscreen at 640×480 with a fixed graphics profile. Session files
+and generated shader programs stay in RAM. A failed launch saves a short
+`log.txt` on SD2.
 
 | RG40XX H | PlayStation control |
 | --- | --- |

@@ -162,7 +162,8 @@ fn apply_switch(world: &mut World) {
 /// Despawns every mesh, camera and UI root of the old level (module docs): entities with `Mesh3d`, `Mesh2d`, a
 /// `Camera` or a UI `Node` that are not [`KeepAcrossLevels`] and have no kept ancestor.
 fn despawn_level_entities(world: &mut World) {
-    let mut q = world.query_filtered::<Entity, (Or<(With<Mesh3d>, With<Mesh2d>, With<Camera>, With<Node>)>, Without<KeepAcrossLevels>)>();
+    let mut q = world.query_filtered::<Entity, (Or<(With<Mesh3d>, With<Mesh2d>, With<Camera>, With<Node>,
+        With<crate::hidden_world::DormantMesh>)>, Without<KeepAcrossLevels>)>();
     let candidates: Vec<Entity> = q.iter(world).collect();
     let mut gone = 0usize;
     for e in candidates {
