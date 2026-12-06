@@ -398,6 +398,22 @@ fn resample(t: &rc_formats::texture::Texture, w: u32, h: u32) -> Vec<u8> {
     out
 }
 
+fn visible_sprite_depth(c: Vec3, radius: f32, flat: bool, near12: i32, far12: i32) -> Option<i32> {
+    if !c.is_finite() || !radius.is_finite() || radius < 0.0 {
+        return None;
+    }
+    let z12 = (c.z * 4096.0) as i32;
+    if z12 <= near12 || z12 >= far12 {
+        return None;
+    }
+    // Within the positive depth range, subtract the fixed near-edge margin from depth.
+    // A radius too large for 20.12 saturates on conversion and still fails the comparison.
+    if flat && (radius * 4096.0) as i32 > z12 - 0x100 {
+        return None;
+    }
+    Some(z12)
+}
+
 fn build_sprites(
     sim: Option<ResMut<ParticleSim>>,
     mesh: Option<ResMut<ParticleMesh>>,
@@ -416,6 +432,10 @@ fn build_sprites(
     sim.view_tan = (tx, ty);
     let size_px = size_to_pixels(tx / display.map_or(1.0, |d| crate::display::hor_scale(d.aspect)));
     let eye = Vec3::from_array(eye);
+    let cam_space = |p: [f32; 3]| {
+        let d = Vec3::from_array(p) - eye;
+        Vec3::new(-left.dot(d), -up.dot(d), fwd.dot(d))
+    };
     let (sec_x, sec_y) = ((1.0 + tx * tx).sqrt(), (1.0 + ty * ty).sqrt());
     let n_layers = sim.sys.defs.as_ref().map_or(0, |d| d.header[1].max(0) as u32);
 
@@ -428,7 +448,8 @@ fn build_sprites(
         let r = &mut sim.sys.pool.recs[i];
         if r[1] & 0x80 != 0 { continue; }
         let kind = r[1] & 3;
-        let cam_space = |p: [f32; 3]| { let d = Vec3::from_array(p) - eye; Vec3::new(-left.dot(d), -up.dot(d), fwd.dot(d)) };
+        let near12 = ((r[9] & 0xf) as i32) << 10;
+        let far12 = (((r[9] >> 4) as i32) << 17).min(global_far12);
         if kind > 1 {
             // Kinds 2 / 3 (line, ribbon): both ends through the guard-band planes (×0.9375·4 of the view), culled when
             // both are outside the same one; near / far and the fade from the midpoint.
@@ -438,9 +459,7 @@ fn build_sprites(
             let (o1, o2) = (out(c1), out(c2));
             let mid = (c1 + c2) * 0.5;
             let z12 = (mid.z * 4096.0) as i32;
-            let near12 = ((r[9] & 0xf) as i32) << 10;
-            let far12 = (((r[9] >> 4) as i32) << 17).min(global_far12);
-            if (0..5).any(|k| o1[k] && o2[k]) || z12 <= near12 || z12 >= far12 {
+            if !c1.is_finite() || !c2.is_finite() || (0..5).any(|k| o1[k] && o2[k]) || z12 <= near12 || z12 >= far12 {
                 r[1] &= !FLAG_DRAWN;
                 culled += 1;
                 continue;
@@ -451,21 +470,14 @@ fn build_sprites(
             items.push(Item { bucket: ((z12 >> 10) as u32).min(1023), index: i, c: mid, alpha: m });
             continue;
         }
-        let d = Vec3::from_array(rec::pos(r)) - eye;
-        let c = Vec3::new(-left.dot(d), -up.dot(d), fwd.dot(d));
-        let z12 = (c.z * 4096.0) as i32;
-        let near12 = ((r[9] & 0xf) as i32) << 10;
-        let far12 = (((r[9] >> 4) as i32) << 17).min(global_far12);
-        let size = f32::from_bits(rec::u32(r, 0xc));
-        let rad = size / 420_000.0;
-        let mut visible = z12 > near12 && z12 < far12 && c.x.abs() - rad * sec_x <= tx * c.z && c.y.abs() - rad * sec_y <= ty * c.z;
-        // A flat quad (kind 1) is also culled when its near edge reaches the camera plane.
-        if kind == 1 && z12 - ((rad * 4096.0) as i32) < 0x100 { visible = false; }
-        if !visible {
+        let c = cam_space(rec::pos(r));
+        let rad = rec::ff(r, 0xc) / 420_000.0;
+        let depth = visible_sprite_depth(c, rad, kind == 1, near12, far12);
+        let Some(z12) = depth.filter(|_| c.x.abs() - rad * sec_x <= tx * c.z && c.y.abs() - rad * sec_y <= ty * c.z) else {
             r[1] &= !FLAG_DRAWN;
             culled += 1;
             continue;
-        }
+        };
         r[1] |= FLAG_DRAWN;
         let m = ((far12 - z12) >> 4).min(z12 - near12).min(0x1000) as u32;
         let alpha = (r[7] as u32 * m) >> 12;
@@ -547,5 +559,37 @@ fn build_sprites(
         }
         if sprites.len() == 0 { continue; }
         crate::asset_write::set_buffer(&mut buffers, &handles[g], sprites.contents());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flat_sprite_near_edge_uses_bounded_fixed_point_depth() {
+        let depth = |z, radius| visible_sprite_depth(Vec3::new(0.0, 0.0, z), radius, true, 0, GLOBAL_FAR12);
+        let on_edge = 1.0 + 0x100 as f32 / 4096.0;
+
+        assert_eq!(depth(-524_288.0, 1.0), None);
+        assert_eq!(depth(524_288.0, 1.0), None);
+        assert_eq!(depth(2.0, f32::MAX), None);
+        assert_eq!(depth(on_edge - 1.0 / 4096.0, 1.0), None);
+        assert_eq!(depth(on_edge, 1.0), Some(0x1100));
+        assert_eq!(depth(on_edge, 1.0 + 0.5 / 4096.0), Some(0x1100));
+    }
+
+    #[test]
+    fn sprites_reject_invalid_projection_inputs() {
+        let centre = Vec3::new(0.0, 0.0, 1.0);
+        for flat in [false, true] {
+            let depth = |c, radius| visible_sprite_depth(c, radius, flat, 0, GLOBAL_FAR12);
+            assert_eq!(depth(Vec3::new(f32::INFINITY, 0.0, 1.0), 0.5), None);
+            assert_eq!(depth(Vec3::new(0.0, 0.0, f32::NAN), 0.5), None);
+            assert_eq!(depth(centre, f32::NAN), None);
+            assert_eq!(depth(centre, f32::INFINITY), None);
+            assert_eq!(depth(centre, -1.0), None);
+            assert_eq!(depth(centre, 0.5), Some(0x1000));
+        }
     }
 }
