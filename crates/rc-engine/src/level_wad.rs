@@ -310,7 +310,7 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
     let collision = rc_formats::collision::parse_collision(&core, &core_data)
         .map_err(|e| eprintln!("level {index}: collision not parsed ({e})"))
         .ok();
-    let ties = crate::tie_render::load_ties(&core, &core_data, gs_ram, &gameplay, &textures, lights.as_ref()).context("loading ties")?;
+    let ties = crate::tie_render::load_ties(index, &core, &core_data, gs_ram, &gameplay, &textures, lights.as_ref()).context("loading ties")?;
     let shrubs = crate::shrub_render::load_shrubs(&core, &core_data, gs_ram, &gameplay, &textures, lights.as_ref()).context("loading shrubs")?;
     // The shells turn by the game's own rotations (rc_game::sky).
     let sky = crate::sky_render::load(&core, &core_data, index).context("loading the sky")?;

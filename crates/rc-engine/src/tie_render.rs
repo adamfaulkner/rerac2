@@ -82,24 +82,24 @@ const ATTRIBUTE_TIE_BAKED_INSTANCE: MeshVertexAttribute = MeshVertexAttribute::n
 
 mod prop_batch;
 
-fn aranos_ladder(class: &LevelTieClass) -> bool {
-    cfg!(feature = "rg40xxh") && crate::level_load::level_index() == 0 && class.o_class == 2845
+fn aranos_ladder(level: u32, class: &LevelTieClass) -> bool {
+    cfg!(feature = "rg40xxh") && level == 0 && class.o_class == 2845
 }
 
 fn strip_triangle(triangle: &tie::TieTriangle) -> bool {
     triangle.a != triangle.b && triangle.b != triangle.c && triangle.c != triangle.a
 }
 
-fn coarse_lod(class: &LevelTieClass) -> Option<usize> {
+fn coarse_lod(level: u32, class: &LevelTieClass) -> Option<usize> {
     static COARSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !*COARSE.get_or_init(|| std::env::var("RC_COARSE_TIES").as_deref() == Ok("1")) {
         return None;
     }
     // Keep the full rung geometry on Aranos's first ladder.
-    if aranos_ladder(class) { return Some(0); }
+    if aranos_ladder(level, class) { return Some(0); }
     // Oozla's main trees and layered cliffs need the authored high-detail
     // silhouettes near the route. Use their coarse meshes in the distance.
-    if cfg!(feature = "rg40xxh") && crate::level_load::level_index() == 1
+    if cfg!(feature = "rg40xxh") && level == 1
         && matches!(class.o_class, 2570..=2572 | 2574 | 2817) { return None; }
     class.class.lods.iter().rposition(|packets| packets.iter().any(|packet|
         tie::tie_triangles(packet).iter().any(|triangle|
@@ -109,6 +109,8 @@ fn coarse_lod(class: &LevelTieClass) -> Option<usize> {
 /// Tie classes, instances and their lit colour tables after load.
 pub struct LevelTies {
     pub classes: Vec<LevelTieClass>,
+    /// Fixed handheld mesh per class, shared by texture decode and mesh creation.
+    fixed_lods: Vec<Option<usize>>,
     pub instances: Vec<TieInstance>,
     /// Per instance: its class (index into `classes`).
     pub class_of: Vec<Option<usize>>,
@@ -132,7 +134,7 @@ pub fn colour_index(slot: u16, c: &rc_formats::tie::TieColours) -> u32 {
 
 /// Parses the tie classes and instances, lights every instance (`lights`: the level's light bank and the normal
 /// table; `None` leaves the slots at 0x80) and decodes the tie textures.
-pub fn load_ties(core: &LevelCore, core_data: &[u8], gs_ram: &[u8], gameplay: &[u8], textures: &[LevelTexture], lights: Option<&crate::moby_light::MobyLighting>) -> Result<LevelTies> {
+pub fn load_ties(index: u32, core: &LevelCore, core_data: &[u8], gs_ram: &[u8], gameplay: &[u8], textures: &[LevelTexture], lights: Option<&crate::moby_light::MobyLighting>) -> Result<LevelTies> {
     let t0 = Instant::now();
     let classes = tie::parse_level_ties(core, core_data).context("parsing tie classes")?;
     let instances = rc_formats::disc::gameplay::tie_instances(gameplay)
@@ -165,8 +167,9 @@ pub fn load_ties(core: &LevelCore, core_data: &[u8], gs_ram: &[u8], gameplay: &[
     // texture entry, MXL = ty − 1, MIPTBP1 from mipmap / pad) and the same paging layout (fun_002370c0:
     // square base level, mip 1 right after it), so the tfrag mip decoder applies.
     let t0 = Instant::now();
-    let used: HashSet<usize> = classes.iter().flat_map(|class| {
-        if let Some(lod) = coarse_lod(class) {
+    let fixed_lods: Vec<_> = classes.iter().map(|class| coarse_lod(index, class)).collect();
+    let used: HashSet<usize> = classes.iter().zip(&fixed_lods).flat_map(|(class, &lod)| {
+        if let Some(lod) = lod {
             class.class.lods[lod].iter().flat_map(tie::tie_triangles)
                 .filter_map(|triangle| class.texture_table_index(triangle.ad_gif)).collect::<Vec<_>>()
         } else {
@@ -187,7 +190,7 @@ pub fn load_ties(core: &LevelCore, core_data: &[u8], gs_ram: &[u8], gameplay: &[
             }
         }
     }
-    Ok(LevelTies { classes, instances, class_of, colors, mips, mip_fallbacks, parse_time, light_time, texture_time: t0.elapsed() })
+    Ok(LevelTies { classes, fixed_lods, instances, class_of, colors, mips, mip_fallbacks, parse_time, light_time, texture_time: t0.elapsed() })
 }
 
 /// Material uniform: x = near (32; GS Q = n / z), y = MXL, z = 1 to tint by LOD (`RC_TIE_LOD_TINT=1`). `st.xy`: the
@@ -381,7 +384,7 @@ struct Stats {
     build: Duration,
 }
 
-fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut usize, atlas: Option<&crate::world_atlas::WorldAtlas>) -> Vec<Part> {
+fn build_parts(c: &LevelTieClass, fixed: Option<usize>, meshes: &mut Assets<Mesh>, untextured: &mut usize, atlas: Option<&crate::world_atlas::WorldAtlas>) -> Vec<Part> {
     #[derive(Default)]
     struct B {
         pos: Vec<[f32; 3]>,
@@ -400,7 +403,6 @@ fn build_parts(c: &LevelTieClass, meshes: &mut Assets<Mesh>, untextured: &mut us
     let mut by_key: BTreeMap<(usize, SamplerKey, Option<u8>, bool), B> = BTreeMap::new();
     let scale = c.class.header.scale;
     let n = &c.class.colours;
-    let fixed = coarse_lod(c);
     for (lod, packets) in c.class.lods.iter().enumerate() {
         if fixed.is_some_and(|selected| selected != lod) { continue; }
         for (pi, pk) in packets.iter().enumerate() {
@@ -550,18 +552,16 @@ fn spawn_ties_on(
         crate::world_atlas::build(&ties.mips, images)
     } else { None };
     let mut parts: HashMap<usize, Vec<Part>> = HashMap::new();
-    let fixed_lods: HashMap<usize, u32> = used.iter().filter_map(|&ci|
-        coarse_lod(&ties.classes[ci]).map(|lod| (ci, lod as u32))).collect();
     let mut mesh_lods = vec![0u8; ties.classes.len()];
     for &ci in &used {
         let class = &ties.classes[ci];
-        let lod = fixed_lods.get(&ci).copied();
+        let lod = ties.fixed_lods[ci];
         let supported = atlas.as_ref().filter(|atlas| class.class.lods.iter().enumerate()
-            .filter(|(i, _)| lod.is_none_or(|lod| lod == *i as u32))
+            .filter(|(i, _)| lod.is_none_or(|lod| lod == *i))
             .flat_map(|(_, packets)| packets.iter().flat_map(tie::tie_triangles))
             .filter_map(|triangle| class.texture_table_index(triangle.ad_gif))
             .all(|texture| atlas.entries.contains_key(&texture)));
-        let p = build_parts(class, meshes, &mut st.untextured, supported);
+        let p = build_parts(class, lod, meshes, &mut st.untextured, supported);
         for part in &p {
             for (lod, &triangles) in part.triangles.iter().enumerate() {
                 if triangles != 0 { mesh_lods[ci] |= 1 << lod; }
@@ -617,7 +617,7 @@ fn spawn_ties_on(
         };
         lod_inputs.push(crate::tie_lod::TieLodInput { sphere, dist: lod_dist, dists, sway,
             mesh_lods: ties.class_of[ii].map_or(0, |ci| mesh_lods[ci]),
-            fixed_lod: ties.class_of[ii].and_then(|ci| fixed_lods.get(&ci).copied()) });
+            fixed_lod: ties.class_of[ii].and_then(|ci| ties.fixed_lods[ci]).map(|lod| lod as u32) });
         let first = (colour_bytes.len() / 4) as u32;
         for c in &ties.colors[ii] { colour_bytes.extend_from_slice(c); }
         let self_lit = ties.class_of[ii].and_then(|ci| {
@@ -630,7 +630,7 @@ fn spawn_ties_on(
     let inst_buffer = buffers.add(ShaderBuffer::dynamic(&bytes));
     let mut occlusion = level.occlusion.objects.tie.clone();
     for (bits, class) in occlusion.iter_mut().zip(&ties.class_of) {
-        if class.is_some_and(|ci| aranos_ladder(&ties.classes[ci])) {
+        if class.is_some_and(|ci| aranos_ladder(crate::level_load::level_index(), &ties.classes[ci])) {
             *bits = rc_formats::occlusion::OcclBits::ALWAYS;
         }
     }
@@ -740,11 +740,11 @@ fn spawn_ties_on(
                     })
                     .clone();
                 if merge_props && pass == GsPass::Opaque {
-                    if let (Some(&lod), Some(mesh)) = (fixed_lods.get(&ci), meshes.get(&part.mesh)) {
+                    if let (Some(lod), Some(mesh)) = (ties.fixed_lods[ci], meshes.get(&part.mesh)) {
                         let palette = &ties.classes[ci].class.colours;
                         let animated = palette.self_lit.map(|_| u32::from(palette.slots));
                         let baked = moving_props.as_ref().filter(|ids| !ids.contains(&ii)).map(|_| model);
-                        if merged.append(&mat, part.tex_matrix, mesh, ii, lod, colors, animated, baked) { continue; }
+                        if merged.append(&mat, part.tex_matrix, mesh, ii, lod as u32, colors, animated, baked) { continue; }
                     }
                 }
                 batches.insert((part.mesh.id(), mat.id()));
