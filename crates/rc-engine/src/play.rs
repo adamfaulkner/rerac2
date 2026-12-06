@@ -481,6 +481,8 @@ fn tick(
         p.finish_placed(occl.as_deref_mut(), anim.as_deref_mut());
     }
     if level.0.collision.is_none() { return; }
+    // The HUD can draw between ticks or after several. Keep only the latest tick's markers.
+    p.game.markers.clear();
     if p.mobys.is_none() {
         let lv = &level.0;
         let blobs = crate::level_wad::class_blobs(&crate::level_load::extracted_root(), crate::level_load::level_index())
@@ -1505,7 +1507,6 @@ fn puzzle_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option<
     let hero_view = rc_game::hero::anim::AnimCtl::view(&p.anim.ctl(class));
     let Some(mobys) = p.mobys.as_mut() else { return };
     (p.fx_quads_first, p.fx_quads, p.frame_quads) = (Vec::new(), Vec::new(), Vec::new());
-    p.game.markers.clear();
     if let Some(s) = parts.as_deref_mut() {
         let aux = rc_game::particles::PartAux { cam_yaw: p.camera.yaw(), water_z: p.hero.surf.water_z, hero_speed: p.hero.eff_len, coll: Some(coll), rain: mobys.world.weather.aux(&mobys.level, &p.game), frames: rc_game::gravity::Frames::of(&p.hero) };
         rc_game::particles::update_parts(s, &mobys.world, p.camera.pos, p.hero.pos, &mut p.game.rng, &aux);
@@ -1585,7 +1586,6 @@ fn upgrade_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option
     let hero_view = rc_game::hero::anim::AnimCtl::view(&p.anim.ctl(class));
     let mobys = p.mobys.as_mut()?;
     (p.fx_quads_first, p.fx_quads, p.frame_quads) = (Vec::new(), Vec::new(), Vec::new());
-    p.game.markers.clear();
     if let Some(s) = parts.as_deref_mut() {
         let aux = rc_game::particles::PartAux { cam_yaw: p.camera.yaw(), water_z: p.hero.surf.water_z, hero_speed: p.hero.eff_len, coll: Some(coll), rain: mobys.world.weather.aux(&mobys.level, &p.game), frames: rc_game::gravity::Frames::of(&p.hero) };
         rc_game::particles::update_parts(s, &mobys.world, rc_game::menus::upgrade::EYE, p.hero.pos, &mut p.game.rng, &aux);
@@ -2526,7 +2526,7 @@ fn draw_hud(
     mut materials: ResMut<Assets<crate::hud_render::HudMaterial>>,
     mut composites: ResMut<Assets<crate::hud_render::HudComposite>>,
     mut layer_cameras: Query<(&mut Camera, Option<&mut crate::hud_render::retained::Retained>), With<crate::hud_render::LayerTarget>>,
-    flycams: Query<Entity, With<crate::fly_cam::FlyCam>>,
+    flycams: Query<(Entity, &Transform, &Projection), With<crate::fly_cam::FlyCam>>,
     level: Res<crate::Level>,
     card: Option<Res<crate::card::Card>>,
     gfx: Res<crate::graphics::GraphicsSettings>,
@@ -2534,6 +2534,7 @@ fn draw_hud(
     (dbg, mut audio): (Option<Res<crate::debug_hud::DebugHud>>, Option<ResMut<crate::audio_out::AudioOut>>),
 ) {
     let Some(p) = play.as_mut() else { return };
+    let Some((cam, view, projection)) = flycams.iter().next() else { return };
     let _timing = crate::benchmark::scope(crate::benchmark::Phase::Hud);
     let Some(mut hud) = hud else {
         let root = crate::level_load::extracted_root();
@@ -2623,7 +2624,6 @@ fn draw_hud(
             (0..0x1c).map(|l| Ok(t.planet_picture(l, false)?)).collect::<anyhow::Result<Vec<_>>>()
         }).unwrap_or_else(|e| { eprintln!("play: no planet pictures ({e:#})"); Vec::new() });
         // On the main camera's UI, as crate::hud_render's HUD is.
-        let Some(cam) = flycams.iter().next() else { return };
         let scaling = crate::hud_render::scaling(crate::graphics::Hud::High);
         let layer = crate::hud_render::Layer::spawn(&mut commands, &mut images, &mut meshes, &mut materials, &mut composites, &textures, scaling, cam);
         commands.insert_resource(GameHud { layer, previous: None, data, icons, fx, sprite_textures, tables, pictures, flight_slots, planet_slots, planet_shown: None, planet_parts });
@@ -2733,12 +2733,16 @@ fn draw_hud(
     } else if p.game.scenes.mode != rc_game::scene::SCENE && p.game.travel.phase != rc_game::travel::Phase::FlyAway && p.leaving.is_none() {
         // In a scene, in the ship mode's fly-away and through the level change (its flight, story scenes and movies:
         // mode 6's frame `0x364260`, also between them) the HUD and the help are not drawn (`0x2e6d88`, `0x3658e0`).
-        // `0x2db598`: the tick's markers, then cleared (not while Ratchet is in state 0x6f).
-        let markers = std::mem::take(&mut p.game.markers);
-        if p.hero.state != 0x6f {
+        // `0x2db598`: project world markers through the rendered view, including first person and zoom.
+        if p.hero.state != 0x6f && !p.game.markers.is_empty() {
             let tex = |fx: u16| hud.fx.get(&fx).map(|&(i, s)| (rc_game::gui::Tex::Slot(i), s));
             let alive = |id: usize| p.mobys.as_ref().and_then(|m| m.world.mobys.get(id)).is_some_and(|m| m.state != 0xfe && m.state != 0xfd);
-            quads.extend(rc_game::hud::marker_quads(&markers, p.camera.pos, p.camera.rows, crate::play_camera::GAME_TAN_HALF_FOV, &tex, &alive));
+            let eye = crate::game_camera::game_eye(view).to_array();
+            let rows = crate::game_camera::game_rows(view).map(|row| row.to_array());
+            let (tan_x, tan_y) = crate::game_camera::projection_tans(Some(projection));
+            // The HUD is drawn in the centred 4:3 box even when the world view widens.
+            let tans = (tan_x / crate::display::hor_scale(display.aspect), tan_y);
+            quads.extend(rc_game::hud::marker_quads(&p.game.markers, eye, rows, tans, &tex, &alive));
         }
         // The space fight's crosshair and radar.
         if let (Some(f), Some(m)) = (p.ship.as_ref(), p.mobys.as_ref()) {
