@@ -48,10 +48,9 @@ fn target(w: &MobyWorld, id: usize) -> Option<(usize, V3)> {
 }
 
 /// `0x3ddce0`: its group's spitters are alarmed (`+0x3da`).
-fn alarm_group(w: &mut MobyWorld, id: usize) {
-    let g = w.mobys[id].group;
-    let Some(members) = usize::try_from(g).ok().and_then(|g| w.groups.get(g)).cloned() else { return };
-    for i in members {
+pub(super) fn alarm_group(w: &mut MobyWorld, group: i32) {
+    let Some(members) = usize::try_from(group).ok().and_then(|g| w.groups.get(g)) else { return };
+    for &i in members {
         let m = &mut w.mobys[i];
         if m.state < 0x80 && m.o_class == CLASS { m.set_pv_s(0x3da, 1); }
     }
@@ -241,7 +240,8 @@ fn checks(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         let h = ai::health(m);
         let fence = if 0.0 < m.pv_f(h) { m.pv_i(MV + 0x3c) } else { -1 };
         m.set_pv_i(0x18c, fence);
-        alarm_group(w, id);
+        let group = m.group as i32;
+        alarm_group(w, group);
     }
     let area = w.mobys[id].pv_i(0x3f8);
     ai::find_target(w, id, ctx, 0.0, 0.0, area, None, false);
