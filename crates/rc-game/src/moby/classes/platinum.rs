@@ -17,11 +17,11 @@
 //!   behind him, deleted.
 //! * **Found** either way: the autosave (`0x303030(0, −1)` = L00 `0x30d658`, crate::game::GameState::autosave).
 //!
-//! Not ported: its four glow rings (`0x398e18`, `0x3311b0` by `[0x20..0x5c]`) and sparkles (`0x3992a0`), the count
+//! Not ported: its four glow rings (`0x398e18`, `0x3311b0` by `[0x20..0x5c]`), the count
 //! `$gp+0x520`, `0x2dd378(10)`, the flags `0x1b1fa8` / `0x18c0df` / `0x1b22a8` and the
 //! mirror bit `0x1a7a4d`.
 
-use crate::hero::physics::{add, add_rot, dist2, sub_rot, V3};
+use crate::hero::physics::{add, add_rot, dist, dist2, sub_rot, V3};
 use crate::moby::{Ctx, MobyWorld};
 use std::f32::consts::{FRAC_PI_2, PI};
 
@@ -80,6 +80,7 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             m.pos[2] = m.pv_f(0x18) + RISE + BOB * phase.sin();
             for (r, t) in m.rot.iter_mut().zip(TURN) { *r = add_rot(*r, t * DEG_S); }
             m.set_pv_f(0x7c, add_rot(phase, TURN[3] * DEG_S));
+            glints(m, ctx, w.frame);
             let h = &*ctx.hero;
             if 3.0 <= dist2(m.pos, h.pos) || 2.0 <= (m.pos[2] - h.pos[2]).abs() || h.hp < 1 { return; }
             if m.pv_s(0xc) != 0 || h.state == 0x31 {
@@ -95,6 +96,24 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         2 => held(w, id, ctx),
         3 if ctx.hero.air_ticks == 0 => show(w, id, ctx),
         _ => {}
+    }
+}
+
+/// The floating bolt's `0x3992a0` burst: one bright glint and three smaller streaks drifting apart.
+fn glints(m: &crate::moby::Moby, ctx: &mut Ctx, frame: i32) {
+    // Keep the decorative bursts on their own random stream.
+    let mut rng = crate::rng::Rng { state: frame as u32 ^ (m.index as u32).wrapping_mul(0x9e37_79b9) };
+    if rng.randi(40) != 0 || m.mode & 0x81 != 0 || dist(m.pos, ctx.host.camera_pos()) > 32.0 { return; }
+    let Some(parts) = ctx.parts.as_deref_mut() else { return };
+    let [x, y, z] = m.pos;
+    let origin = [x, y, z - 0.001];
+    let drift = rng.rand_vec(1.0 / 60.0, 2.0 / 60.0);
+    let hero = ctx.hero.pos;
+    crate::particles::glint(parts, 0.5, origin, drift, 0x5080_8080, 60, rng.randi(255) as u8, false, hero);
+    let mut drift = drift;
+    for _ in 0..3 {
+        drift = add(drift, rng.rand_vec(0.0, 0.333 / 60.0));
+        crate::particles::glint(parts, 0.3, origin, drift, 0x4080_7070, 60, rng.randi(255) as u8, false, hero);
     }
 }
 
