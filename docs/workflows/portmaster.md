@@ -130,8 +130,9 @@ benchmark override below for performance experiments that require zero SD2 write
 
 Pass `RERAC2_BENCH_CASE` into the normal muOS launcher handoff. The test
 uses the installed engine and verified v2.00 extraction, keeps the normal
-clock and 640×480 output, and exits on its own after a five-second warmup
-and timed interval. Use the same engine and graphics settings for each comparison.
+clock and 640×480 output, and exits on its own after a timed interval.
+Steady gameplay routes allow five seconds of warmup. Use the same engine and
+graphics settings for each comparison.
 
 | Case | Input during the benchmark |
 | --- | --- |
@@ -139,6 +140,11 @@ and timed interval. Use the same engine and graphics settings for each compariso
 | `oozla` | Forward walk and jump near the landing, followed by a foliage and fog camera sweep |
 | `maktar` | Camera sweep around the resort's starting area |
 | `endako` | Camera sweep of the city from the landing |
+| `thugs` | First Thugs-for-Less movie, triggered from its Aranos corridor |
+| `aranos-oozla` | Walk into the Aranos exit, fly to Oozla, and resume player control |
+| `wupash` | Steer and fire in the Wupash Nebula space fight |
+| `snivelak` | Camera sweep from the platform by Snivelak’s landing |
+| `yeedil` | Alternating camera sweeps from Yeedil’s dock |
 
 Start with `RERAC2_BENCH_SECONDS=30 RERAC2_BENCH_AUDIO=1`. Repeat a
 promising build for 90 seconds on every route. Capture the launcher's
@@ -165,4 +171,14 @@ interval after warmup. The summary reports the lowest five-second window
 along with p5 and p25 FPS, calculated from the inverse of the p95 and p75
 inter-present times as in the first port. A qualifying run also records
 fixed and gameplay rates within 57–63 Hz, the requested scripted input
-and camera motion. The Oozla route also needs measured player displacement.
+and camera motion. The Oozla route also needs measured player displacement. Wupash verifies
+that its spaceflight controller moves the ship throughout the timed interval.
+
+Use at least 30 seconds and audio on for `thugs` and `aranos-oozla`. Both
+begin timing as soon as the game and an EGL window are ready. The Thugs
+summary checks the movie ID and reports the cadence of new pictures at
+successful EGL swaps, the playback clock, the amount of PCM submitted and
+audio-ring underruns. Aranos to Oozla verifies the requested destination and
+return to gameplay. Its report separates background load, overlay swap and
+arrival timing and shows maximum inter-present gaps. Use its phase metrics to
+compare transitions because the capture contains gameplay, travel, and loading.

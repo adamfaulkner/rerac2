@@ -311,6 +311,19 @@ pub(crate) struct Play {
     body: Option<BodyBind>,
 }
 
+#[cfg(all(target_os = "linux", feature = "gles"))]
+impl Play {
+    pub(crate) fn benchmark_at_play(&self) -> bool {
+        self.loaded && self.game.scenes.mode == rc_game::scene::PLAY
+            && !self.game.travel.blocks_play() && self.leaving.is_none() && self.game.next_level.is_none()
+    }
+
+    pub(crate) fn benchmark_ship_position(&self) -> Option<Vec3> {
+        self.ship.as_ref().filter(|f| f.ship.is_some() && f.hull > 0)
+            .map(|f| Vec3::from_array(f.pos))
+    }
+}
+
 /// The body switch (rc_game::hero::body, `0x2b8508` / `0x2b8718`): while a body plays, the hero moby (`0x18c0b0`) is the
 /// body's — the hero's class, placed instance, scale, animation and moby are its — and Ratchet's are kept here.
 /// `suspended`: a scene plays, which takes Ratchet as its hero (the scene's class-0 actor; the body hidden meanwhile).
@@ -1667,6 +1680,7 @@ fn mode_changes(p: &mut Play, lv: &mut crate::level_load::LoadedLevel) {
             rc_game::scene::Change::StartScene(id) => start_scene(p, lv, id),
             rc_game::scene::Change::StartMovie(id) => {
                 println!("play: movie {id:#x}");
+                crate::benchmark::milestone("movie_begin", id);
                 let g = &mut p.game;
                 g.scenes.start_movie(id, &mut g.scenes_seen);
                 p.movie_started = true;
@@ -2060,15 +2074,29 @@ fn travel_frame(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands:
 }
 
 /// A movie's frame (mode 1, `0x371e50`): its picture at the movie's rate; at its end, or skipped (Start alone on
-/// Aranos, else Start with L1 L2 R1 R2 held), the chain's next or back. No sound yet.
+/// Aranos, else Start with L1 L2 R1 R2 held), the chain's next or back.
 fn movie_tick(p: &mut Play, mut audio: Option<&mut crate::audio_out::AudioOut>) {
     let start = p.pad.pressed & rc_game::pad::button::START != 0;
     // The level the game is in (`0x1a79f8`): during a level change already the destination (`0x367400`).
     let level = if p.leaving.is_some() { p.game.travel.dest } else { p.game.level };
     let skip = start && (level <= 0 || p.pad.held & 0xf == 0xf);
+    let measure = crate::benchmark::measuring_movie();
     let over = match p.movie.as_mut() {
         Some(m) => {
+            let first_pending = measure && m.received() == 0;
             if let Some(pic) = m.advance() { p.movie_picture = Some(pic); }
+            if measure {
+                if first_pending && m.received() != 0 {
+                    crate::benchmark::milestone("movie_millifps", m.millifps());
+                    if let Some(out) = audio.as_deref() {
+                        let (underruns, dropped) = out.ring_stats();
+                        crate::benchmark::milestone("audio_start_underruns", underruns as i32);
+                        crate::benchmark::milestone("audio_start_dropped", dropped as i32);
+                    }
+                }
+                let pcm_frames = if audio.is_some() { m.audio_samples().len() } else { 0 };
+                crate::benchmark::note_movie_frame(m.expected(), m.received(), pcm_frames);
+            }
             m.ended
         }
         None => true,
@@ -2084,7 +2112,16 @@ fn movie_tick(p: &mut Play, mut audio: Option<&mut crate::audio_out::AudioOut>) 
         out.push_frame();
     }
     if over || skip {
-        p.movie = None;
+        if let Some(m) = p.movie.take() {
+            crate::benchmark::milestone(if skip { "movie_skip" } else { "movie_end" }, m.id() as i32);
+            if measure {
+                if let Some(out) = audio.as_deref() {
+                    let (underruns, dropped) = out.ring_stats();
+                    crate::benchmark::milestone("audio_end_underruns", underruns as i32);
+                    crate::benchmark::milestone("audio_end_dropped", dropped as i32);
+                }
+            }
+        }
         // Its end: the level's music again (`movie_exit`).
         if let Some(out) = audio { out.system().movie_exit(); }
         let hp = p.hero.hp;

@@ -71,6 +71,7 @@ impl LevelChange {
     /// `read_file_entry_with_retry(level)` and the async loader: level `index` loads on a worker thread.
     pub fn start_load(&mut self, index: u32) {
         if self.load.as_ref().is_some_and(|l| l.index == index) { return; }
+        crate::benchmark::milestone("level_request", index as i32);
         let root: PathBuf = crate::level_load::extracted_root();
         let t = std::thread::Builder::new().name(format!("level {index:02} load")).spawn(move || load_bundle(&root, index));
         let (thread, result) = match t {
@@ -91,6 +92,9 @@ impl LevelChange {
             let h = g.take().unwrap();
             drop(g);
             l.result = Some(h.join().unwrap_or_else(|_| Err(anyhow::anyhow!("the level loader thread panicked"))));
+            if l.result.as_ref().is_some_and(Result::is_ok) {
+                crate::benchmark::milestone("level_ready", l.index as i32);
+            }
             return true;
         }
         false
@@ -142,6 +146,7 @@ fn apply_switch(world: &mut World) {
     };
     let t0 = std::time::Instant::now();
     let old = crate::level_load::level_index();
+    crate::benchmark::milestone("level_swap_begin", bundle.index as i32);
     world.run_schedule(LevelUnload);
     despawn_level_entities(world);
     let LevelBundle { index, mut level } = bundle;
@@ -156,6 +161,7 @@ fn apply_switch(world: &mut World) {
     world.resource_mut::<LevelGeneration>().0 += 1;
     world.run_schedule(LevelStartup);
     world.run_schedule(LevelPostStartup);
+    crate::benchmark::milestone("level_swap_end", index as i32);
     println!("level switch: level {old:02} → {index:02} in {:.1} ms (generation {})", t0.elapsed().as_secs_f64() * 1e3, world.resource::<LevelGeneration>().0);
 }
 

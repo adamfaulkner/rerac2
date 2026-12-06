@@ -226,17 +226,27 @@ impl Playing {
         picture
     }
 
-    /// The audio of the frame [`Playing::advance`] last showed: its 800 samples (silence past the end or without
-    /// audio).
+    pub(crate) fn id(&self) -> u32 { self.id }
+    pub(crate) fn received(&self) -> u64 { self.received }
+    pub(crate) fn expected(&self) -> u64 {
+        self.fps.filter(|_| !self.ended).map_or(self.received, |fps| {
+            (self.frame.saturating_sub(1) as f64 * fps / 60.0) as u64 + 1
+        })
+    }
+    pub(crate) fn millifps(&self) -> i32 { self.fps.map_or(0, |fps| (fps * 1000.0).round() as i32) }
+
+    /// Original PCM for the current 60 Hz tick, up to 800 stereo frames.
+    pub(crate) fn audio_samples(&self) -> &[[i16; 2]] {
+        let Some(pcm) = self.audio.as_ref().filter(|_| self.received > 0) else { return &[] };
+        let at = (self.frame.saturating_sub(1) as usize * 800).min(pcm.len());
+        &pcm[at..(at + 800).min(pcm.len())]
+    }
+
+    /// The audio of the frame [`Playing::advance`] last showed, padded with silence.
     pub(crate) fn audio_frame(&self) -> [[i16; 2]; 800] {
-        let mut chunk = [[0i16; 2]; 800];
-        if let Some(pcm) = self.audio.as_ref().filter(|_| self.received > 0) {
-            let at = self.frame.saturating_sub(1) as usize * 800;
-            if at < pcm.len() {
-                let n = (pcm.len() - at).min(800);
-                chunk[..n].copy_from_slice(&pcm[at..at + n]);
-            }
-        }
+        let mut chunk = [[0; 2]; 800];
+        let samples = self.audio_samples();
+        chunk[..samples.len()].copy_from_slice(samples);
         chunk
     }
 }
