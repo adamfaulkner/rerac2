@@ -568,6 +568,21 @@ pub struct AudioSystem {
 }
 
 impl AudioSystem {
+    /// A sound bank that plays independently of the level, such as the boot menu's bank.
+    pub fn standalone_bank(bank: Bank) -> Self {
+        Self::new(LevelAudio {
+            bank: Arc::new(bank),
+            sounds: Default::default(),
+            instances: Vec::new(),
+            instance_pvars: Vec::new(),
+            music: Vec::new(),
+            env_points: Vec::new(),
+            collision: None,
+            chunk_banks: Default::default(),
+            level_split: 0,
+        })
+    }
+
     pub fn new(data: LevelAudio) -> Self {
         let emitters = Emitters::new(data.instances.clone(), &data.instance_pvars);
         let boxes = data
@@ -786,6 +801,14 @@ impl AudioSystem {
     /// `snd_PlaySoundVolPanPMPB(bank, sound, vol, 0, 0, 0)` straight from the EE, outside the sound slots (the
     /// flight's `0x132a10`); `sound` as [`Self::load_bank`] numbers it. The handle, 0 when nothing plays.
     pub fn play_sound(&mut self, sound: u16, vol: i32) -> u32 { self.snd.play_sound(&self.data.bank, &mut self.spu, sound, vol, 0, 0, 0) }
+
+    /// Apply the options and render one standalone frame without the level's EE sound or music updates.
+    pub fn render_standalone_bank(&mut self, sfx: i32, music: i32, out: &mut Vec<[i16; 2]>) {
+        for (group, vol) in voices::master_volumes(sfx, music, false, false).into_iter().enumerate() {
+            self.snd.set_master_volume(group, vol, &mut self.spu);
+        }
+        self.render(SAMPLES_PER_FRAME, out);
+    }
 
     /// `snd_StopAllSounds` (the flight's variant end, `0x132ac8`).
     pub fn stop_all_sounds(&mut self) { self.snd.stop_all(&mut self.spu); }

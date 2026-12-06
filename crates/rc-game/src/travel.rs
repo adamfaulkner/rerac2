@@ -68,7 +68,7 @@
 //! sound bank's sound 0 (the engine's flight).
 //!
 //! Not ported: the fly-away's exhaust (its callback `0x362ac8`, crate::exhaust, is not hooked to the fly-away) and
-//! trail particles (`0x363f78` / `0x364108`: the particle spawner `0x3327e8` has no port yet) and Ratchet's seated sequence, the speech streams, the music pause, the selection's glow
+//! trail particles (`0x363f78` / `0x364108`: the particle spawner `0x3327e8` has no port yet) and Ratchet's seated sequence, the selection's glow
 //! (`0x2e9ae0`), the planet page's window sprites' keyframes, the missions list's scroll to the selected row
 //! (`+0xa4`), the fly-away's running world (the moby loop goes on under it in the original; here the game stands
 //! still), the HUD prompt's fade. The ship's shadow's alpha from the view's sphere test (`0x2f0178`'s distance fade)

@@ -65,7 +65,7 @@ pub struct Assets {
 /// A request to the engine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// Sound effect n of the front end's set (`FUN_002e6c90(n, 0, 0)`).
+    /// Sound effect n of the front end's set (`0x2e6c90(n, 0, 0)` on 2.00, `0x2e5e58` on 1.01).
     Sound(u32),
     /// A main-menu row was taken (its kind and target) that the front end does not run itself.
     Row { kind: u32, target: u32 },
@@ -271,7 +271,10 @@ impl FrontEnd {
                         };
                         match opened {
                             // Without the card: the game as it is, after its movie.
-                            None if r.kind == 4 => self.start_intro(),
+                            None if r.kind == 4 => {
+                                req.push(Request::Sound(4));
+                                self.start_intro();
+                            }
                             Some((m, menus::Out::Sound(n))) => {
                                 self.menus = Some(m);
                                 req.push(Request::Sound(n));
@@ -459,8 +462,8 @@ mod tests {
         fe.tick(button::UP, false, &a, None);
         assert_eq!(fe.selected, 2);
         fe.tick(0, false, &a, None);
-        // New Game without the card: its movie, then the game.
-        assert_eq!(fe.tick(button::CROSS, false, &a, None), []);
+        // New Game without the card: its confirmation, movie, then the game.
+        assert_eq!(fe.tick(button::CROSS, false, &a, None), [Request::Sound(4)]);
         assert_eq!(fe.movie(), Some(MOVIE_INTRO));
         assert_eq!(fe.tick(0, true, &a, None), [Request::NewGame]);
         assert_eq!(fe.movie(), None);

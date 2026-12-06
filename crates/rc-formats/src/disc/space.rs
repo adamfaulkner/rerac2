@@ -57,6 +57,30 @@ pub fn scene(toc: &Toc, wad: &[u8], lump: usize) -> Result<crate::scene::Scene> 
     crate::scene::Scene::from_lump(b.bytes(), lump, crate::scene::Region::Ntsc)
 }
 
+/// The ship scenes' sound effects, streamed by dialogue IDs 5000–5006 (L00 `0x32e708`).
+#[derive(Clone, Copy, Debug)]
+pub enum ShipSound {
+    Landing { clank: bool },
+    Exit { clank: bool },
+    Boarding { clank: bool },
+    FlyAway,
+}
+
+impl ShipSound {
+    /// The cue's VAG stream in `G/SPACE.WAD`.
+    pub fn part(self, toc: &Toc) -> Result<Part> {
+        let row = match self {
+            Self::Landing { clank } => usize::from(!clank) * 3,
+            Self::Exit { clank } => usize::from(!clank) * 3 + 1,
+            Self::Boarding { clank } => usize::from(!clank) * 3 + 2,
+            Self::FlyAway => 6,
+        };
+        let header = toc.header(Global::Space)?;
+        let at = 0xb70 + row * 8;
+        Ok(Part { sector: header.u32(at)?, sectors: header.u32(at + 4)? })
+    }
+}
+
 /// The flight lumps' table in the `SPACE` header (`0x365b10`: row `kind` of `{sector offset, sectors}` at
 /// `0x14f398` = header + 0x38, read to `0x1bf0d8 + 0x100000` and WAD-decompressed to `0x1bf0d8`).
 const TRANSITION_ROWS: usize = 0x38;
