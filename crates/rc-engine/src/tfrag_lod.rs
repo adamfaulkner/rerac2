@@ -283,6 +283,7 @@ pub(crate) fn update_tfrag_modes(
     mut last_print: Local<f32>,
 ) {
     let (Some(mut state), Some((cam, proj))) = (state, cams.iter().next()) else { return };
+    let _timing = crate::benchmark::scope(crate::benchmark::Phase::TerrainLod);
     // The Detail distance option (crate::graphics) scales the thresholds `trunc(D·1024)`; ×1 is the game's exactly.
     let scale = gfx.detail.lod_scale();
     let thresholds = if scale == 1.0 { state.thresholds } else { state.block.lod_distances().map(|d| (d * scale * 1024.0) as i32) };

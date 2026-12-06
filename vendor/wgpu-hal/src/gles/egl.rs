@@ -19,6 +19,33 @@ pub fn set_present_observer(observer: fn()) -> Result<(), fn()> {
     PRESENT_OBSERVER.set(observer)
 }
 
+static PRESENT_TIMINGS: LazyLock<bool> =
+    LazyLock::new(|| std::env::var("WGPU_GLES_PRESENT_TIMINGS").as_deref() == Ok("1"));
+
+#[derive(Default)]
+struct PresentTimings {
+    first: Option<std::time::Instant>,
+    count: u64,
+    phases: [Duration; 5],
+}
+
+fn report_present_timing(first: std::time::Instant, phases: [Duration; 5]) {
+    static TIMINGS: Mutex<PresentTimings> = Mutex::new(PresentTimings {
+        first: None, count: 0, phases: [Duration::ZERO; 5],
+    });
+    let mut timings = TIMINGS.lock();
+    let window = timings.first.get_or_insert(first).elapsed();
+    timings.count += 1;
+    for (total, phase) in timings.phases.iter_mut().zip(phases) { *total += phase; }
+    if window < Duration::from_secs(5) { return; }
+    let times = timings.phases.map(|value| value.as_secs_f64() * 1000.0 / timings.count as f64);
+    log::info!(
+        "GLES present wall time: {} frames, mean milliseconds lock={:.3} current={:.3} blit={:.3} swap={:.3} release={:.3}",
+        timings.count, times[0], times[1], times[2], times[3], times[4],
+    );
+    *timings = PresentTimings::default();
+}
+
 const EGL_CONTEXT_FLAGS_KHR: i32 = 0x30FC;
 const EGL_CONTEXT_OPENGL_DEBUG_BIT_KHR: i32 = 0x0001;
 const EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT: i32 = 0x30BF;
@@ -1131,12 +1158,15 @@ impl Surface {
         _suf_texture: super::Texture,
         context: &AdapterContext,
     ) -> Result<(), crate::SurfaceError> {
+        let clock = || (*PRESENT_TIMINGS).then(std::time::Instant::now);
+        let start = clock();
         let gl = unsafe { context.get_without_egl_lock() };
         let swapchain = self.swapchain.read();
         let sc = swapchain.as_ref().ok_or(crate::SurfaceError::Other(
             "Surface has no swap-chain configured",
         ))?;
 
+        let locked = clock();
         self.egl
             .instance
             .make_current(
@@ -1150,6 +1180,7 @@ impl Surface {
                 crate::SurfaceError::Lost
             })?;
 
+        let current = clock();
         unsafe { gl.disable(glow::SCISSOR_TEST) };
         unsafe { gl.color_mask(true, true, true, true) };
 
@@ -1185,6 +1216,7 @@ impl Surface {
         }
 
         unsafe { gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None) };
+        let blitted = clock();
 
         self.egl
             .instance
@@ -1194,6 +1226,7 @@ impl Surface {
                 crate::SurfaceError::Lost
                 // TODO: should we unset the current context here?
             })?;
+        let swapped = clock();
         self.egl
             .instance
             .make_current(self.egl.display, None, None, None)
@@ -1201,6 +1234,10 @@ impl Surface {
                 log::error!("make_current(null) failed: {e}");
                 crate::SurfaceError::Lost
             })?;
+
+        if let (Some(start), Some(locked), Some(current), Some(blitted), Some(swapped)) = (start, locked, current, blitted, swapped) {
+            report_present_timing(start, [locked - start, current - locked, blitted - current, swapped - blitted, swapped.elapsed()]);
+        }
 
         #[cfg(target_os = "linux")]
         if let Some(observer) = PRESENT_OBSERVER.get() {

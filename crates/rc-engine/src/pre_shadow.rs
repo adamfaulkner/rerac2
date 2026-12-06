@@ -47,10 +47,11 @@ pub struct BeforeShadows;
 pub struct WorldDrawOrder(pub [u32; 5]);
 
 impl WorldDrawOrder {
-    pub const TFRAG: u32 = 0;
-    pub const TIE: u32 = 1;
-    pub const SHRUB: u32 = 2;
-    pub const BILLBOARD: u32 = 3;
+    pub const SKY: u32 = 0;
+    pub const TFRAG: u32 = 1;
+    pub const TIE: u32 = 2;
+    pub const SHRUB: u32 = 3;
+    pub const BILLBOARD: u32 = 4;
     /// An entity without an order: after every ordered one.
     const NONE: Self = Self([u32::MAX; 5]);
 }
@@ -82,17 +83,20 @@ impl Plugin for PreShadowPlugin {
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else { return };
         render_app
             .init_resource::<Tagged>()
-            .init_resource::<Stash>()
             .add_systems(ExtractSchedule, extract)
-            .add_systems(Render, order.in_set(RenderSystems::PhaseSort).after(sort_phase_system::<Transparent3d>))
-            .add_systems(
-            Core3d,
-            (
-                (split, draw).chain().after(main_opaque_pass_3d).before(crate::shadow_render::ShadowPassSet),
-                restore.after(main_transparent_pass_3d),
-            )
-                .in_set(Core3dSystems::MainPass),
-        );
+            .add_systems(Render, order.in_set(RenderSystems::PhaseSort).after(sort_phase_system::<Transparent3d>));
+        // With no intervening shadow or display blend pass, draw the ordered
+        // colour-only items at the start of the ordinary transparent pass.
+        if crate::shadow_render::enabled() || !crate::display_blend::fast_effects() {
+            render_app.init_resource::<Stash>().add_systems(
+                Core3d,
+                (
+                    (split, draw).chain().after(main_opaque_pass_3d).before(crate::shadow_render::ShadowPassSet),
+                    restore.after(main_transparent_pass_3d),
+                )
+                    .in_set(Core3dSystems::MainPass),
+            );
+        }
     }
 }
 
@@ -100,11 +104,12 @@ impl Plugin for PreShadowPlugin {
 #[derive(Resource, Default)]
 struct Tagged(HashMap<MainEntity, WorldDrawOrder>);
 
-type TaggedQuery<'w, 's> = Query<'w, 's, (Entity, Option<&'static WorldDrawOrder>), With<BeforeShadows>>;
+type TaggedQuery<'w, 's> = Query<'w, 's, (Entity, Option<&'static WorldDrawOrder>, &'static ViewVisibility), With<BeforeShadows>>;
 
 fn extract(mut set: ResMut<Tagged>, q: Extract<TaggedQuery>) {
     set.0.clear();
-    set.0.extend(q.iter().map(|(e, o)| (MainEntity::from(e), o.copied().unwrap_or(WorldDrawOrder::NONE))));
+    set.0.extend(q.iter().filter(|(_, _, visible)| visible.get())
+        .map(|(e, o, _)| (MainEntity::from(e), o.copied().unwrap_or(WorldDrawOrder::NONE))));
 }
 
 /// Puts the tagged items first, in the game's order (module doc, "Order"); the others keep Bevy's order (a stable

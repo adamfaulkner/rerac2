@@ -16,7 +16,7 @@ ROUTES = {
 }
 WINDOW_SECONDS = 5
 SECOND_US = 1_000_000
-FPS_TARGET = 20
+FPS_TARGET = 30
 
 
 def environment(name, seconds, audio):
@@ -60,7 +60,7 @@ def summarize(log, name, seconds):
         counts[offset // (WINDOW_SECONDS * SECOND_US)] += 1
     fps_windows = [n / WINDOW_SECONDS for n in counts]
     # Frame intervals include the short spans bounded by both a start and end
-    # present. Empty five-second windows still count against the FPS target.
+    # present. The window counts include any periods without a present.
     intervals = sorted(b - a for a, b in zip(presents, presents[1:]))
 
     def percentile(ordered, percent):
@@ -82,15 +82,16 @@ def summarize(log, name, seconds):
     motion_pass = camera_sweep is not None and math.isfinite(camera_sweep) and camera_sweep >= 0.5
     if name == 'oozla':
         motion_pass = motion_pass and displacement is not None and math.isfinite(displacement) and displacement >= 1
+    min_5s_fps = min(fps_windows)
     return dict(case=name, seconds=seconds, presents=len(presents), fps=fps,
-                fps_p5=SECOND_US / p95, fps_p25=SECOND_US / p75, fps_windows=fps_windows,
+                fps_p5=SECOND_US / p95, fps_p25=SECOND_US / p75, fps_windows=fps_windows, min_5s_fps=min_5s_fps,
                 frame_ms_p95=p95 / 1000,
                 frame_ms_p99=percentile(intervals, 99) / 1000,
                 fixed_hz=fixed_hz, gameplay_hz=gameplay_hz,
                 fixed_wall_ms_per_tick=fixed_us / 1000 / sample['fixed_ticks'] if fixed_us is not None and sample['fixed_ticks'] else None,
                 start_tick=start_tick, end_tick=end_tick, first_input_tick=input_tick, route_pass=route_pass,
                 camera_sweep_rad=camera_sweep, displacement=displacement, motion_pass=motion_pass,
-                fps_pass=fps >= FPS_TARGET and min(fps_windows[-3:]) >= FPS_TARGET,
+                fps_pass=fps >= FPS_TARGET,
                 clock_pass=57 <= fixed_hz <= 63 and 57 <= gameplay_hz <= 63)
 
 

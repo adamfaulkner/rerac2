@@ -79,6 +79,9 @@ Device runs verify the native Mali presentation and menu return.
 Keep the install ZIP for first installs and changes to the bundled runtime or
 PortMaster metadata. For engine and shader work, build only the game. Use the
 same Cargo target directory each time to reuse the cross-build cache.
+For a profile-guided engine build, set `RERAC2_ARM_PROFILE` inside the
+container to the merged profile from the pinned toolchain. The build
+records its SHA-256 in `build-options.txt`.
 
 ```sh
 candidate="work/handheld/engine-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -103,6 +106,8 @@ checksum in the sibling ARM build directories and sends a binary delta if it
 finds a match. Use `--base` to point to a build stored elsewhere. Use
 `--ssh-command` to pass an existing SSH wrapper or options and `--launcher`
 to include the two package-owned Python launcher scripts from this checkout.
+Pass `--program-cache path/to/program-cache.zip` to install a verified
+native shader seed in the same update.
 
 The updater keeps staging and rollback copies in RAM, verifies the replacement
 files, and writes only changed files to SD2. A binary delta reduces network
@@ -143,9 +148,9 @@ duration of the test.
 python3 packaging/portmaster/benchmark.py oozla 45 work/handheld/oozla.log
 ```
 
-The FPS target is 20 or more for the whole run and each of the final three
-five-second windows. The summary also reports p5 and p25 FPS using the
-inverse of the p95 and p75 inter-present times, following the first port's
-convention. A qualifying run also records fixed and gameplay rates within
-57–63 Hz, the requested scripted input and camera motion. The Oozla route
-also needs measured player displacement.
+The FPS target is an average of 30 or more over each route's full timed
+interval after warmup. The summary reports the lowest five-second window
+along with p5 and p25 FPS, calculated from the inverse of the p95 and p75
+inter-present times as in the first port. A qualifying run also records
+fixed and gameplay rates within 57–63 Hz, the requested scripted input
+and camera motion. The Oozla route also needs measured player displacement.

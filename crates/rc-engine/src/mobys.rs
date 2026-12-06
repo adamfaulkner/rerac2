@@ -90,6 +90,9 @@ pub struct Chains {
     pub targets: HashMap<i16, Vec<u8>>,
 }
 
+/// The socket poses shared by the item calls during one tick.
+pub type HeroAttachments = std::cell::OnceCell<[Option<([V3; 3], V3)>; HERO_LISTS.len()]>;
+
 /// Ratchet's animation as the hero update left it, for his attachment points.
 #[derive(Clone, Copy)]
 pub struct HeroPose<'a> {
@@ -103,6 +106,7 @@ pub struct HeroPose<'a> {
     pub mods: &'a [rc_formats::moby_anim::JointModifier],
     /// His pose layers (rc_game::hero::layers, [`Mobys::hero_layers`]), as his drawn pose has them.
     pub layers: &'a [crate::moby_anim::InstanceLayer],
+    pub attachments: Option<&'a HeroAttachments>,
 }
 
 /// MobyProc's light block for a moby with rows `rows`, light word `light` (`+0x38`) and ambient (`+0x3c`), on the
@@ -389,11 +393,32 @@ impl MobyHost for Host<'_> {
         let h = self.hero?;
         let chain = self.hero_chains.get(*HERO_LISTS.get(k)?)?;
         let ac: &MobyAnimClass = self.lv.anim.get(h.class)?;
-        let pl: Vec<moby_anim::PoseLayer> = h.layers.iter().map(crate::moby_anim::InstanceLayer::pose).collect();
-        let p = moby_anim::evaluate_chains_posed(ac, h.state, h.snapshot, &[chain.as_slice()], &pl, h.mods);
-        let p = p.first()?;
-        let rows = h.rows.map(|r| [r[0].to_bits(), r[1].to_bits(), r[2].to_bits(), 0]);
-        Some(rows_f(moby_anim::attach_matrix(p, &rows, h.pos, h.scale)))
+        let evaluate = |chains: &[&[u8]]| {
+            let pl: Vec<moby_anim::PoseLayer> = h.layers.iter().map(crate::moby_anim::InstanceLayer::pose).collect();
+            moby_anim::evaluate_chains_posed(ac, h.state, h.snapshot, chains, &pl, h.mods)
+        };
+        let attach = |p: &moby_anim::Rows| {
+            let rows = h.rows.map(|r| [r[0].to_bits(), r[1].to_bits(), r[2].to_bits(), 0]);
+            rows_f(moby_anim::attach_matrix(p, &rows, h.pos, h.scale))
+        };
+        if let Some(attachments) = h.attachments {
+            let batch = attachments.get_or_init(|| {
+                let mut result = [None; HERO_LISTS.len()];
+                let (slots, chains): (Vec<_>, Vec<_>) = HERO_LISTS.iter().enumerate()
+                    .filter_map(|(slot, list)| {
+                        let chain = self.hero_chains.get(*list)?.as_slice();
+                        moby_anim::can_group_chains(ac, &[chain]).then_some((slot, chain))
+                    }).unzip();
+                if !chains.is_empty() {
+                    for (slot, matrix) in slots.into_iter().zip(evaluate(&chains).iter()) {
+                        result[slot] = Some(attach(matrix));
+                    }
+                }
+                result
+            });
+            if let Some(result) = batch[k] { return Some(result); }
+        }
+        evaluate(&[chain.as_slice()]).first().map(attach)
     }
 
     /// The sphere of sequence B, blended from A by t when they differ (`0x313dc0`: `B·t + A·(1 − t)`; A = the
@@ -911,6 +936,40 @@ pub struct CreatedDraw {
     slots: HashMap<usize, u32>,
     palette: Vec<u8>,
     palette_joints: [usize; DRAW_SLOTS],
+    dense: Option<DenseCreatedPalette>,
+    cull: bool,
+    low_lod: bool,
+}
+
+struct DenseCreatedPalette {
+    slots: Vec<usize>,
+    bytes: Vec<u8>,
+}
+
+impl DenseCreatedPalette {
+    fn new(level: &crate::level_load::LoadedLevel) -> Self {
+        let slots = level.mobys.classes.iter().zip(&level.mobys.anim).map(|(class, anim)| {
+            let packets = class.class.high_lod.iter().chain(&class.class.low_lod).chain(&class.class.metal)
+                .chain(class.class.pieces.iter().flatten().flat_map(|piece| &piece.packets));
+            let referenced = packets.flat_map(|packet| &packet.vertices)
+                .flat_map(|vertex| vertex.skin.joints.into_iter().take(usize::from(vertex.skin.count)))
+                .map(|joint| usize::from(joint) + 1)
+                .max().unwrap_or(1);
+            referenced.max(anim.joint_count.min(SLOT_JOINTS as usize))
+        }).collect();
+        Self { slots, bytes: Vec::new() }
+    }
+
+    fn append(&mut self, class: usize, frame: Option<&[moby_anim::Rows]>) -> u32 {
+        let base = (self.bytes.len() / 64) as u32;
+        let joints = self.slots.get(class).copied().unwrap_or(SLOT_JOINTS as usize);
+        let frame = frame.unwrap_or(&[]);
+        let count = frame.len().min(joints).min(SLOT_JOINTS as usize);
+        for matrix in &frame[..count] { self.bytes.extend_from_slice(&crate::moby_anim::matrix_bytes(matrix)); }
+        let identity = crate::moby_anim::matrix_bytes(&rc_formats::moby_anim::IDENTITY);
+        for _ in count..joints { self.bytes.extend_from_slice(&identity); }
+        base
+    }
 }
 
 impl CreatedDraw {
@@ -919,9 +978,22 @@ impl CreatedDraw {
 
     pub fn new(level: &crate::level_load::LoadedLevel, buffers: &mut Assets<ShaderBuffer>) -> CreatedDraw {
         let records = vec![0u8; DRAW_SLOTS * moby_render::EXTRA_RECORD_SIZE];
-        let palette = crate::moby_anim::identity_palette(DRAW_SLOTS as u32 * SLOT_JOINTS);
-        let extra = ExtraMobys::new(level, records, palette.clone(), buffers);
-        CreatedDraw { extra, slots: HashMap::new(), palette, palette_joints: [0; DRAW_SLOTS] }
+        let dense = (cfg!(feature = "rg40xxh") && crate::render_compat::uses_data_textures()
+            && std::env::var("RC_DENSE_EXTRA_PALETTE").as_deref() != Ok("0"))
+            .then(|| DenseCreatedPalette::new(level));
+        let (palette, asset) = if let Some(dense) = &dense {
+            let max = dense.slots.iter().copied().max().unwrap_or(0).max(SLOT_JOINTS as usize);
+            (Vec::new(), ShaderBuffer::bounded_texture(&[], DRAW_SLOTS * max * 64))
+        } else {
+            let palette = crate::moby_anim::identity_palette(DRAW_SLOTS as u32 * SLOT_JOINTS);
+            let asset = ShaderBuffer::palette(&palette);
+            (palette, asset)
+        };
+        let extra = ExtraMobys::new(level, &records, asset, buffers);
+        let cull = cfg!(feature = "rg40xxh") && !std::env::var("RC_CULL_EXTRA_MOBYS").is_ok_and(|v| v.trim() == "0");
+        let low_lod = cfg!(feature = "rg40xxh") && crate::moby_lod::lod_enabled()
+            && std::env::var("RC_EXTRA_MOBY_LOD").as_deref() != Ok("0");
+        CreatedDraw { extra, slots: HashMap::new(), palette, palette_joints: [0; DRAW_SLOTS], dense, cull, low_lod }
     }
 
     /// Draws every live created moby with a class of the level (state < 0x80, not hidden), and every placed one
@@ -938,8 +1010,8 @@ impl CreatedDraw {
         images: &mut Assets<Image>,
         materials: &mut Assets<MobyMaterial>,
         buffers: &mut Assets<ShaderBuffer>,
-        _transforms: &mut Query<&mut Transform, Without<crate::fly_cam::FlyCam>>,
         view: Option<(Vec3, [Vec3; 3], (f32, f32))>,
+        regular_view: bool,
     ) {
         let lv = &level.mobys;
         let mut records = vec![0u8; DRAW_SLOTS * moby_render::EXTRA_RECORD_SIZE];
@@ -948,7 +1020,9 @@ impl CreatedDraw {
         let mut shown = [false; DRAW_SLOTS];
         let mut joints = [0; DRAW_SLOTS];
         let mut palette_changed = false;
+        if let Some(dense) = &mut self.dense { dense.bytes.clear(); }
         let metal_view = if crate::moby_lod::metal_enabled() { view } else { None };
+        let selection_view = if (self.cull || self.low_lod) && regular_view { view } else { None };
         for m in mobys.world.mobys.iter().filter(|m| live(m)) {
             let id = m.index;
             let fallback;
@@ -962,6 +1036,39 @@ impl CreatedDraw {
                 }
             };
             let Some(class) = lv.classes.get(c.class) else { continue };
+            let h = &class.class.header;
+            let inp = crate::moby_lod::ProcInput {
+                position: m.pos, rows: m.rows, scale: m.scale, draw_distance: i32::MAX,
+                lod_trans: h.lod_trans, shine_distance: m.shine, alpha: 0x80,
+            };
+            let anim = lv.anim.get(c.class);
+            let mut low_lod = false;
+            if let Some((eye, cam, tans)) = selection_view.filter(|_| {
+                m.piece.is_none() && m.parent.is_none() && m.bangles == 0 && !m.drive
+                    && m.manips.is_empty() && m.joint_scales.is_empty() && m.joint_moves.is_empty() && m.joint_nodes.is_empty()
+                    && !mobys.shadow_casters.contains(&id)
+            }) {
+                let authored = crate::moby_lod::world_sphere(&inp, h.bsphere);
+                let pose = anim.map_or(authored, |ac| {
+                    crate::moby_lod::world_sphere(&inp, crate::moby_lod::seq_sphere(ac, &c.state, h.bsphere))
+                });
+                if authored[3] > 0.0 && pose[3] > 0.0 {
+                    // Enclose both bounds and leave a margin for motion between simulation ticks.
+                    let offset = Vec3::from_array(std::array::from_fn(|i| pose[i] - authored[i])).length();
+                    let radius = pose[3].max(authored[3] + offset) + crate::game_camera::UNITS;
+                    let centre = crate::moby_lod::view_centre(pose, eye, &cam);
+                    if radius.is_finite() && centre.iter().all(|v| v.is_finite()) {
+                        if self.cull && crate::moby_lod::camera_cull(centre, radius, tans).is_some() {
+                            if let Some(&slot) = self.slots.get(&id) {
+                                joints[slot as usize] = self.palette_joints[slot as usize];
+                            }
+                            continue;
+                        }
+                        let depth = crate::moby_lod::sphere_depth(centre, radius).clamp(0, crate::moby_lod::LOD_DEPTH_MAX);
+                        low_lod = self.low_lod && !class.class.low_lod.is_empty() && depth > (i32::from(h.lod_trans) << 10);
+                    }
+                }
+            }
             // A moby keeps its slot; a new one takes a free one (none free: not drawn this frame, the others still are).
             let slot = match self.slots.get(&id) {
                 Some(&s) => s,
@@ -976,10 +1083,7 @@ impl CreatedDraw {
             // MobyProc's shine gate (crate::moby_lod, the moby's `+0x63`): the metal pass (chrome, glass: the ship's
             // canopy) within its distance, with its sphere-map basis.
             let (shine, e) = metal_view.map_or((0, [[0.0; 3]; 3]), |(eye, cam, tans)| {
-                let h = &class.class.header;
-                let shine_distance = m.shine;
-                let inp = crate::moby_lod::ProcInput { position: m.pos, rows: m.rows, scale: m.scale, draw_distance: i32::MAX, lod_trans: h.lod_trans, shine_distance, alpha: 0x80 };
-                let Some(ac) = lv.anim.get(c.class) else { return (0, [[0.0; 3]; 3]) };
+                let Some(ac) = anim else { return (0, [[0.0; 3]; 3]) };
                 let sphere = crate::moby_lod::world_sphere(&inp, crate::moby_lod::seq_sphere(ac, &c.state, h.bsphere));
                 let v = crate::moby_lod::view_centre(sphere, eye, &cam);
                 match crate::moby_lod::moby_proc_view(v, sphere[3], &inp, tans) {
@@ -987,32 +1091,41 @@ impl CreatedDraw {
                     _ => (0, [[0.0; 3]; 3]),
                 }
             });
-            let look = moby_render::SlotLook { model, alpha: m.alpha, fading: false, mode: m.mode, glow: m.glow, shine, e, late: mobys.shadow_casters.contains(&id), piece: m.piece, bangles: m.bangles };
+            let look = moby_render::SlotLook { model, alpha: m.alpha, fading: false, mode: m.mode, glow: m.glow, shine, e, late: mobys.shadow_casters.contains(&id), piece: m.piece, bangles: m.bangles, low_lod };
             self.extra.show_slot(commands, level, slot, Some((class, look)), meshes, images, materials, buffers);
             shown[slot as usize] = true;
-            let mods = moby_mods(&mobys.chains.targets, m);
-            let pose = |ac: &MobyAnimClass| if mods.is_empty() { moby_anim::evaluate_with_snapshot(ac, &c.state, c.snapshot.as_ref()) } else { moby_anim::evaluate_posed(ac, &c.state, c.snapshot.as_ref(), &[], &mods) };
+            let rigid = low_lod && h.low_lod_joint_count == 0 && shine == 0;
             let evaluated;
-            let frame = if let Some(frame) = mobys.skinned.get(&id) {
+            let frame = if rigid {
+                None
+            } else if let Some(frame) = mobys.skinned.get(&id) {
                 Some(frame)
             } else {
-                evaluated = lv.anim.get(c.class).map(Arc::as_ref).map(pose);
+                let mods = moby_mods(&mobys.chains.targets, m);
+                let pose = |ac: &MobyAnimClass| if mods.is_empty() { moby_anim::evaluate_with_snapshot(ac, &c.state, c.snapshot.as_ref()) } else { moby_anim::evaluate_posed(ac, &c.state, c.snapshot.as_ref(), &[], &mods) };
+                evaluated = anim.map(Arc::as_ref).map(pose);
                 evaluated.as_ref()
             };
-            if let Some(frame) = frame {
-                let count = frame.len().min(SLOT_JOINTS as usize);
-                joints[slot as usize] = count;
-                let at = (slot * SLOT_JOINTS) as usize * 64;
-                for (dst, matrix) in self.palette[at..at + count * 64].chunks_exact_mut(64).zip(frame) {
-                    let want = crate::moby_anim::matrix_bytes(matrix);
-                    if dst != want {
-                        dst.copy_from_slice(&want);
-                        palette_changed = true;
+            let palette_base = if let Some(dense) = &mut self.dense {
+                if rigid { 0 } else { dense.append(c.class, frame.map(Vec::as_slice)) }
+            } else {
+                let base = slot * SLOT_JOINTS;
+                if let Some(frame) = frame {
+                    let count = frame.len().min(SLOT_JOINTS as usize);
+                    joints[slot as usize] = count;
+                    let at = base as usize * 64;
+                    for (dst, matrix) in self.palette[at..at + count * 64].chunks_exact_mut(64).zip(frame) {
+                        let want = crate::moby_anim::matrix_bytes(matrix);
+                        if dst != want {
+                            dst.copy_from_slice(&want);
+                            palette_changed = true;
+                        }
                     }
                 }
-            }
+                base
+            };
             let lights = moby_lights(lv, m.rows, m.light, m.ambient);
-            let rec = moby_render::extra_record(&model, lights.as_ref(), slot * SLOT_JOINTS);
+            let rec = moby_render::extra_record(&model, lights.as_ref(), palette_base);
             let at = slot as usize * moby_render::EXTRA_RECORD_SIZE;
             records[at..at + rec.len()].copy_from_slice(&rec);
         }
@@ -1028,7 +1141,11 @@ impl CreatedDraw {
             }
             *old_count = count;
         }
-        if palette_changed { crate::asset_write::set_buffer(buffers, &self.extra.palette, &self.palette); }
+        if let Some(dense) = &self.dense {
+            crate::asset_write::set_buffer(buffers, &self.extra.palette, &dense.bytes);
+        } else if palette_changed {
+            crate::asset_write::set_buffer(buffers, &self.extra.palette, &self.palette);
+        }
         crate::asset_write::set_buffer(buffers, &self.extra.instances, &records);
     }
 }

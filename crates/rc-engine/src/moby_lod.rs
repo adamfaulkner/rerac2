@@ -138,7 +138,9 @@ pub fn world_sphere(inp: &ProcInput, seq: [f32; 4]) -> [f32; 4] {
 pub fn camera_rows(fwd: Vec3, left: Vec3, up: Vec3) -> [Vec3; 3] { [-left, -up, fwd] }
 
 /// `vmulax / vmadday / vmaddz` with the camera rows: (right·v, down·v, fwd·v).
-fn to_camera(rows: &[Vec3; 3], v: [f32; 3]) -> [f32; 3] { rows.map(|r| (r.x * v[0] + r.y * v[1]) + r.z * v[2]) }
+fn project(row: Vec3, v: [f32; 3]) -> f32 { (row.x * v[0] + row.y * v[1]) + row.z * v[2] }
+
+fn to_camera(rows: &[Vec3; 3], v: [f32; 3]) -> [f32; 3] { rows.map(|row| project(row, v)) }
 
 /// Camera-space centre of an integer-unit sphere for the eye (game units).
 pub fn view_centre(sphere: [f32; 4], eye: Vec3, rows: &[Vec3; 3]) -> [f32; 3] {
@@ -151,27 +153,78 @@ pub fn view_centre(sphere: [f32; 4], eye: Vec3, rows: &[Vec3; 3]) -> [f32; 3] {
 #[cfg(test)]
 pub fn moby_proc(v: [f32; 3], r: f32, inp: &ProcInput) -> Result<ProcPick, Cull> { moby_proc_view(v, r, inp, crate::game_camera::default_tans()) }
 
+/// Reject a sphere wholly outside a camera plane.
+pub fn camera_cull(v: [f32; 3], r: f32, tans: (f32, f32)) -> Option<Cull> {
+    if !(NEAR - (v[2] + r)).is_sign_negative() { return Some(Cull::Near); }
+    let (tx, ty) = tans;
+    let (kx, ky) = ((1.0 + tx * tx).sqrt(), (1.0 + ty * ty).sqrt());
+    if (tx * v[2] - (v[0].abs() - r * kx)).is_sign_negative() || (ty * v[2] - (v[1].abs() - r * ky)).is_sign_negative() {
+        return Some(Cull::Frustum);
+    }
+    None
+}
+
 /// MobyProc with the view's half-angle tangents `tans` (x, y; `UpdateViewContext` writes the frustum planes vf20 /
 /// vf22 from them: a flown ship's wider view, or the 16:9 frame, culls less at the sides).
 pub fn moby_proc_view(v: [f32; 3], r: f32, inp: &ProcInput, tans: (f32, f32)) -> Result<ProcPick, Cull> {
     // The cap (`$gp` moby cap, the view's far − 64: crate::play).
     let cap = DRAW_CAP.load(std::sync::atomic::Ordering::Relaxed);
-    let dd = inp.draw_distance.min(cap);
+    let far = far_plane(v[2], r, inp.draw_distance.min(cap))?;
+    if let Some(culled) = camera_cull(v, r, tans) { return Err(culled); }
+    Ok(pick(v[2], r, far, inp))
+}
+
+fn far_plane(z: f32, r: f32, distance: i32) -> Result<f32, Cull> {
     // vf19.y = itof0(dd << 10) − r; vf1.xy = (vz + r, vz − r); vf3 = vf19 − vf1 (vf19.x = n).
-    let far = ((dd.wrapping_shl(10)) as f32 - r) - (v[2] - r);
-    let near = NEAR - (v[2] + r);
-    if far.is_sign_negative() { return Err(Cull::DrawDistance); }
-    if !near.is_sign_negative() { return Err(Cull::Near); }
-    let (tx, ty) = tans;
-    let (kx, ky) = ((1.0 + tx * tx).sqrt(), (1.0 + ty * ty).sqrt());
-    if (tx * v[2] - (v[0].abs() - r * kx)).is_sign_negative() || (ty * v[2] - (v[1].abs() - r * ky)).is_sign_negative() {
-        return Err(Cull::Frustum);
-    }
-    let depth = ftoi0(v[2] - r);
+    let far = (distance.wrapping_shl(10) as f32 - r) - (z - r);
+    if far.is_sign_negative() { Err(Cull::DrawDistance) } else { Ok(far) }
+}
+
+fn pick(z: f32, r: f32, far: f32, inp: &ProcInput) -> ProcPick {
+    let depth = ftoi0(z - r);
     let low_lod = low_lod(depth, inp.lod_trans);
     let fade = ((ftoi0(far) as u32) >> 7).min(0x80);
     let alpha = ((fade * inp.alpha as u32) >> 7) as u8;
-    Ok(ProcPick { low_lod, alpha, fading: fade < 0x80, shine: shine_alpha(depth, inp.shine_distance) })
+    ProcPick { low_lod, alpha, fading: fade < 0x80, shine: shine_alpha(depth, inp.shine_distance) }
+}
+
+/// Shared view inputs for placed mobys. Project the sides only after the near and far tests pass.
+pub struct ProcView {
+    eye: [f32; 3],
+    rows: [Vec3; 3],
+    tans: (f32, f32),
+    side_scales: (f32, f32),
+    draw_cap: i32,
+}
+
+impl ProcView {
+    pub fn new(eye: Vec3, rows: [Vec3; 3], (tx, ty): (f32, f32)) -> Self {
+        Self {
+            eye: (eye * UNITS).to_array(), rows, tans: (tx, ty),
+            side_scales: ((1.0 + tx * tx).sqrt(), (1.0 + ty * ty).sqrt()),
+            draw_cap: DRAW_CAP.load(std::sync::atomic::Ordering::Relaxed),
+        }
+    }
+
+    pub fn select(&self, sphere: [f32; 4], inp: &ProcInput, lod_on: bool) -> Result<ProcPick, Cull> {
+        let [x, y, z, r] = sphere;
+        let relative = [x - self.eye[0], y - self.eye[1], z - self.eye[2]];
+        let depth = project(self.rows[2], relative);
+        if !lod_on {
+            return Ok(ProcPick { low_lod: false, alpha: inp.alpha, fading: false,
+                shine: shine_alpha(ftoi0(depth - r), inp.shine_distance) });
+        }
+        let far = far_plane(depth, r, inp.draw_distance.min(self.draw_cap))?;
+        if !(NEAR - (depth + r)).is_sign_negative() { return Err(Cull::Near); }
+        let (tx, ty) = self.tans;
+        let (kx, ky) = self.side_scales;
+        if (tx * depth - (project(self.rows[0], relative).abs() - r * kx)).is_sign_negative()
+            || (ty * depth - (project(self.rows[1], relative).abs() - r * ky)).is_sign_negative()
+        {
+            return Err(Cull::Frustum);
+        }
+        Ok(pick(depth, r, far, inp))
+    }
 }
 
 /// The Detail distance option's factor on the LOD switch depth (crate::graphics; f32 bits, 1.0 = the game's): drawing
@@ -225,6 +278,10 @@ pub fn metal_enabled() -> bool { !std::env::var("RC_MOBY_METAL").is_ok_and(|v| v
 
 /// One `MobyLod` record of moby.wgsl / moby_metal.wgsl: misc (vertex alpha, flags, shine alpha, glow word), E rows.
 pub const LOD_RECORD_SIZE: usize = 64;
+pub fn lod_record_bytes() -> usize {
+    static BYTES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *BYTES.get_or_init(|| if cfg!(feature = "rg40xxh") && !metal_enabled() { 16 } else { LOD_RECORD_SIZE })
+}
 /// `MobyLod.misc.y` bit: tint this instance (low LOD with `RC_MOBY_LOD_TINT=1`).
 pub const FLAG_TINT: u32 = 1;
 /// `MobyLod.misc.w` bit: the moby is on the glow list (mode 0x10); bits 0..23 are its glow RGB (moby+0x90).
@@ -242,11 +299,13 @@ pub fn glow_enabled() -> bool {
 }
 
 pub fn write_lod_record(out: &mut [u8], alpha: u8, flags: u32, shine: u8, glow: u32, e: &[[f32; 3]; 3]) {
+    let compact = out.len() == 16;
     let mut w = |i: usize, v: u32| out[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
     w(0, alpha as u32);
     w(1, flags);
     w(2, shine as u32);
     w(3, glow);
+    if compact { return; }
     for (r, row) in e.iter().enumerate() {
         for (k, v) in row.iter().enumerate() { w(4 + r * 4 + k, v.to_bits()); }
         w(4 + r * 4 + 3, 0);
@@ -255,8 +314,9 @@ pub fn write_lod_record(out: &mut [u8], alpha: u8, flags: u32, shine: u8, glow: 
 
 /// The record of a moby drawn as before this module (α 0x80, no metal pass).
 pub fn default_lod_records(n: usize) -> Vec<u8> {
-    let mut v = vec![0u8; n.max(1) * LOD_RECORD_SIZE];
-    for rec in v.chunks_mut(LOD_RECORD_SIZE) { write_lod_record(rec, 0x80, 0, 0, 0, &[[0.0; 3]; 3]); }
+    let stride = lod_record_bytes();
+    let mut v = vec![0u8; n.max(1) * stride];
+    for rec in v.chunks_mut(stride) { write_lod_record(rec, 0x80, 0, 0, 0, &[[0.0; 3]; 3]); }
     v
 }
 
@@ -311,6 +371,26 @@ mod tests {
         assert!(moby_proc([0.0, 0.0, -5.0 * k], 6.0 * k, &i).is_ok());
         assert_eq!(moby_proc([40.0 * k, 0.0, 50.0 * k], 1.0 * k, &i), Err(Cull::Frustum));
         assert_eq!(moby_proc([0.0, 30.0 * k, 50.0 * k], 1.0 * k, &i), Err(Cull::Frustum));
+    }
+
+    #[test]
+    fn placed_view_preserves_culling_and_lod() {
+        let eye = Vec3::new(3.0, 5.0, 7.0);
+        let fwd = Vec3::new(0.6, 0.8, 0.0);
+        let rows = camera_rows(fwd, Vec3::new(-0.8, 0.6, 0.0), Vec3::Z);
+        let tans = (0.65, 0.48);
+        let view = ProcView::new(eye, rows, tans);
+        let input = inp(64, 32, 24);
+        for x in [-30.0, 0.0, 30.0] {
+            for y in [-30.0, 0.0, 30.0] {
+                for z in [-2.0, 0.0, 16.0, 32.0, 63.0, 65.0] {
+                    let centre = eye + rows[0] * x + rows[1] * y + rows[2] * z;
+                    let sphere = [centre.x * UNITS, centre.y * UNITS, centre.z * UNITS, UNITS];
+                    assert_eq!(view.select(sphere, &input, true),
+                        moby_proc_view(view_centre(sphere, eye, &rows), sphere[3], &input, tans));
+                }
+            }
+        }
     }
 
     #[test]

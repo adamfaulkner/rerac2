@@ -38,6 +38,7 @@ use rc_formats::moby::LevelMobyClass;
 use rc_formats::moby_anim::{self, AnimState, MobyAnimClass, MobyFrame, MobySequence, Rows, IDENTITY};
 use rc_formats::moby_spawn::SpawnState;
 use std::collections::HashMap;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 /// Per class (same order as `classes`): its animation data. Classes whose sequences fail to parse get
@@ -113,10 +114,13 @@ pub struct MobyAnim {
     last_report: f32,
     /// The palette as last uploaded (`palette_len` matrices; identity outside the evaluated instances).
     bytes: Vec<u8>,
+    changed_ranges: Vec<std::ops::Range<usize>>,
     /// One identity matrix as bytes.
     identity: [u8; MATRIX_BYTES],
     /// Per instance: its slot range holds a pose written by the last evaluation (else identity).
     written: Vec<bool>,
+    palette_required: Vec<bool>,
+    shared_poses: Option<PoseCache>,
 }
 
 /// Bytes of one palette matrix.
@@ -158,13 +162,25 @@ impl MobyAnim {
             enabled, instances, palette, palette_len, pose_dirty: false,
             snapshots: vec![None; n], pending: (0..n).map(|_| None).collect(), hidden: vec![false; n], game_advanced: vec![false; n], mods: vec![Vec::new(); n], layers: vec![Vec::new(); n],
             ticks: 0, evaluated: None, eval_time: Duration::ZERO, evals: 0, poses: 0, last_report: 0.0,
-            bytes: Vec::new(), identity: matrix_bytes(&IDENTITY), written: vec![false; n],
+            bytes: Vec::new(), changed_ranges: Vec::new(), identity: matrix_bytes(&IDENTITY), written: vec![false; n],
+            palette_required: vec![true; n],
+            shared_poses: (cfg!(feature = "rg40xxh") && std::env::var("RC_CACHE_SHARED_POSES").as_deref() != Ok("0"))
+                .then(PoseCache::default),
         }
     }
 }
 
 impl MobyAnim {
-
+    /// Record a render choice without changing whether the gameplay loop advances the instance.
+    pub fn set_draw_state(&mut self, instance: usize, visible: bool, palette_required: bool) {
+        let i = &mut self.instances[instance];
+        let palette = &mut self.palette_required[instance];
+        if i.visible != visible || *palette != palette_required {
+            i.visible = visible;
+            *palette = palette_required;
+            self.pose_dirty = true;
+        }
+    }
 }
 
 /// A sequence change waiting for the moby's first active update, with what the activity gate reads.
@@ -234,6 +250,7 @@ fn tick(anim: Option<ResMut<MobyAnim>>, level: Res<crate::Level>, cams: Query<&T
 
 /// Evaluates the palettes after a tick and rewrites the storage buffer's contents when they changed.
 fn upload_palette(anim: Option<ResMut<MobyAnim>>, level: Res<crate::Level>, mut buffers: ResMut<Assets<ShaderBuffer>>, time: Res<Time<Real>>) {
+    let _timing = crate::benchmark::scope(crate::benchmark::Phase::PlacedPose);
     let Some(mut anim) = anim else { return };
     if anim.evaluated == Some(anim.ticks) && !anim.pose_dirty { return; }
     let first = anim.evaluated.is_none();
@@ -242,7 +259,11 @@ fn upload_palette(anim: Option<ResMut<MobyAnim>>, level: Res<crate::Level>, mut 
     let t0 = Instant::now();
     let a = &mut *anim;
     let len = a.palette_len.max(1) as usize * MATRIX_BYTES;
-    if a.bytes.len() != len { a.bytes = identity_palette(a.palette_len); }
+    a.changed_ranges.clear();
+    if a.bytes.len() != len {
+        a.bytes = identity_palette(a.palette_len);
+        a.changed_ranges.push(0..len);
+    }
     let changed = if a.enabled {
         let (changed, poses) = evaluate_all(a, &level.0);
         a.eval_time += t0.elapsed();
@@ -253,7 +274,7 @@ fn upload_palette(anim: Option<ResMut<MobyAnim>>, level: Res<crate::Level>, mut 
         false
     };
     if changed || first {
-        crate::asset_write::set_buffer(&mut buffers, &a.palette, &a.bytes);
+        crate::asset_write::set_streamed_buffer(&mut buffers, &a.palette, &a.bytes, &a.changed_ranges);
     }
     let now = time.elapsed_secs();
     if a.enabled && now - a.last_report >= 5.0 {
@@ -269,21 +290,52 @@ fn upload_palette(anim: Option<ResMut<MobyAnim>>, level: Res<crate::Level>, mut 
 /// palettes. A snapshot key A is private to its instance.
 type PoseKey = (usize, u8, u8, u8, u8, u32, Option<usize>);
 
+const POSE_CACHE_BYTES: usize = 4 * 1024 * 1024;
+const POSE_CACHE_ENTRIES: usize = 4096;
+
+#[derive(Default)]
+struct PoseCache {
+    poses: HashMap<PoseKey, (Weak<MobyAnimClass>, Arc<[u8]>)>,
+    bytes: usize,
+}
+
+impl PoseCache {
+    fn get(&self, key: &PoseKey, class: &Arc<MobyAnimClass>) -> Option<Arc<[u8]>> {
+        let (revision, pose) = self.poses.get(key)?;
+        // Scene code edits classes through Arc::make_mut, which disassociates the old weak reference.
+        std::ptr::eq(revision.as_ptr(), Arc::as_ptr(class)).then(|| Arc::clone(pose))
+    }
+
+    fn insert(&mut self, key: PoseKey, class: &Arc<MobyAnimClass>, pose: &Arc<[u8]>) {
+        if pose.len() > POSE_CACHE_BYTES { return; }
+        if self.bytes + pose.len() > POSE_CACHE_BYTES || self.poses.len() >= POSE_CACHE_ENTRIES {
+            self.poses.clear();
+            self.bytes = 0;
+        }
+        if let Some((_, previous)) = self.poses.insert(key, (Arc::downgrade(class), Arc::clone(pose))) {
+            self.bytes -= previous.len();
+        }
+        self.bytes += pose.len();
+    }
+}
+
 /// Brings `anim.bytes` to this tick's palette: identity everywhere except the slot ranges of the visible,
 /// not hidden instances, which hold their pose (in instance order, so a later instance wins an overlap).
 /// Returns whether any byte changed and the number of distinct poses evaluated.
 fn evaluate_all(anim: &mut MobyAnim, level: &LoadedLevel) -> (bool, usize) {
     let classes = &level.mobys.anim;
-    let MobyAnim { instances, hidden, snapshots, mods, layers, bytes, identity, written, .. } = anim;
+    let MobyAnim { instances, hidden, snapshots, mods, layers, bytes, changed_ranges, identity, written,
+        palette_required, shared_poses, .. } = anim;
     let mut changed = false;
     let mut put = |bytes: &mut Vec<u8>, at: usize, src: &[u8]| {
         let Some(dst) = bytes.get_mut(at..at + src.len()) else { return };
         if dst != src {
             dst.copy_from_slice(src);
+            changed_ranges.push(at..at + src.len());
             changed = true;
         }
     };
-    let draws = |k: usize, i: &AnimInstance| i.visible && !hidden[k];
+    let draws = |k: usize, i: &AnimInstance| i.visible && !hidden[k] && palette_required[k] && classes[i.class].joint_count != 0;
     // Slots written last time whose instance is not evaluated now go back to identity first.
     for (k, i) in instances.iter().enumerate() {
         if !written[k] || draws(k, i) { continue; }
@@ -291,7 +343,7 @@ fn evaluate_all(anim: &mut MobyAnim, level: &LoadedLevel) -> (bool, usize) {
         for s in 0..i.slots as usize { put(bytes, (i.base as usize + s) * MATRIX_BYTES, identity); }
     }
     // Pose bytes per distinct key (all its matrices; an instance takes the first `slots`).
-    let mut memo: HashMap<PoseKey, Vec<u8>> = HashMap::new();
+    let mut memo: HashMap<PoseKey, Arc<[u8]>> = HashMap::new();
     for (k, i) in instances.iter().enumerate() {
         if !draws(k, i) { continue; }
         let s = &i.state;
@@ -299,9 +351,14 @@ fn evaluate_all(anim: &mut MobyAnim, level: &LoadedLevel) -> (bool, usize) {
         let snap = (s.seq_a == moby_anim::SNAPSHOT_SEQ || !mods[k].is_empty() || !layers[k].is_empty()).then_some(k);
         let key = (i.class, s.seq_a, s.frame_a, s.seq_b, s.frame_b, s.t.to_bits(), snap);
         let pose = memo.entry(key).or_insert_with(|| {
+            let class = &classes[i.class];
+            let cache = shared_poses.as_mut().filter(|_| snap.is_none());
+            if let Some(hit) = cache.as_ref().and_then(|cache| cache.get(&key, class)) { return hit; }
             let pl: Vec<moby_anim::PoseLayer> = layers[k].iter().map(InstanceLayer::pose).collect();
-            let f = moby_anim::evaluate_posed(&classes[i.class], s, snapshots[k].as_ref(), &pl, &mods[k]);
-            f.iter().flat_map(matrix_bytes).collect()
+            let frame = moby_anim::evaluate_posed(class, s, snapshots[k].as_ref(), &pl, &mods[k]);
+            let pose: Arc<[u8]> = frame.iter().flat_map(matrix_bytes).collect();
+            if let Some(cache) = cache { cache.insert(key, class, &pose); }
+            pose
         });
         let at = i.base as usize * MATRIX_BYTES;
         let n = pose.len().min(i.slots as usize * MATRIX_BYTES);
@@ -310,4 +367,23 @@ fn evaluate_all(anim: &mut MobyAnim, level: &LoadedLevel) -> (bool, usize) {
         written[k] = true;
     }
     (changed, memo.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn class_changes_invalidate_shared_poses() {
+        let mesh = rc_formats::moby::parse_moby_class(&[0; 0x80]).unwrap();
+        let mut class = Arc::new(MobyAnimClass::new(&mesh, Vec::new()));
+        let key = (0, 0, 0, 0, 0, 0, None);
+        let mut cache = PoseCache::default();
+        let pose: Arc<[u8]> = Arc::from(matrix_bytes(&IDENTITY));
+        cache.insert(key, &class, &pose);
+        assert!(Arc::ptr_eq(&cache.get(&key, &class).unwrap(), &pose));
+
+        Arc::make_mut(&mut class).sequences.clear();
+        assert!(cache.get(&key, &class).is_none());
+    }
 }

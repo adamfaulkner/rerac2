@@ -241,6 +241,7 @@ pub(crate) struct Play {
     /// The level's mobys (crate::mobys).
     pub(crate) mobys: Option<crate::mobys::Mobys>,
     placed_pending: bool,
+    worn_pending: bool,
     /// The game-wide state (bolts, health limit).
     pub(crate) game: rc_game::game::GameState,
     /// The HUD's counters (rc_game::hud).
@@ -477,7 +478,7 @@ fn tick(
         || p.game.next_level.is_some() || p.leaving.is_some() || p.death_fade.is_some()
         || p.game.travel.enter || p.game.travel.blocks_play() || p.game.vendor_open.is_some()
         || p.game.vendor_virtual.is_some() || p.vendor.menu.is_some()) {
-        p.finish_placed(occl.as_deref_mut());
+        p.finish_placed(occl.as_deref_mut(), anim.as_deref_mut());
     }
     if level.0.collision.is_none() { return; }
     if p.mobys.is_none() {
@@ -910,7 +911,7 @@ fn tick(
     {
         let mods = p.hero.posture.modifiers(&mobys.hero_targets);
         let hl = mobys.hero_layers(&p.hero.layers);
-        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl };
+        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl, attachments: None };
         // The class sounds play during the loop (`0x3605f0`), heard from the camera as the last tick left it.
         let sound = audio.as_deref_mut().map(|o| crate::mobys::HostSound { system: o.system(), listener: listener(&p.camera), tick: p.ticks, loops: &mut mobys.loop_slots });
         let mut host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: Some(pose), hero_chains: &mobys.hero_chains, chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound };
@@ -1057,7 +1058,8 @@ fn tick(
         let hero_view = rc_game::hero::anim::AnimCtl::view(&p.anim.ctl(class));
         let mods = p.hero.posture.modifiers(&mobys.hero_targets);
         let hl = mobys.hero_layers(&p.hero.layers);
-        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl };
+        let attachments = crate::mobys::HeroAttachments::new();
+        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl, attachments: Some(&attachments) };
         // The items' sounds (the wrench's hits and whirr) play like the loop's.
         let sound = audio.as_deref_mut().map(|o| crate::mobys::HostSound { system: o.system(), listener: listener(&p.camera), tick: p.ticks, loops: &mut mobys.loop_slots });
         // The items read the view shown (the first-person weapon, the look stance's throw).
@@ -1120,10 +1122,12 @@ fn tick(
         }
     }
     // The head item's pose (slot 2, placed by the item pass): from his head.
-    {
+    if deferred_placed() {
+        p.worn_pending = true;
+    } else {
         let mods = p.hero.posture.modifiers(&mobys.hero_targets);
         let hl = mobys.hero_layers(&p.hero.layers);
-        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl };
+        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl, attachments: None };
         mobys.skin_worn(lv, &crate::mobys::Mobys::worn(&p.hero.items), (p.hero.mode == 0).then_some(&pose));
     }
     if mobys.world.changed {
@@ -1136,20 +1140,7 @@ fn tick(
         if deferred_placed() {
             p.placed_pending = true;
         } else {
-            publish_placed(mobys, o, None);
-        }
-        // Joint modifiers belong to the animation player and stay synchronized with each fixed tick.
-        for m in &mobys.world.mobys {
-            let Some(ii) = m.instance else { continue };
-            if m.update.is_some() || m.drive {
-                // A placed moby's modifiers pose it (rc_game::moby::Moby::manips, `joint_scales`, `joint_moves`: Endako's
-                // boss's rotor and turrets, its crane's arm). Without any, its slot is left alone.
-                if !(m.manips.is_empty() && m.joint_scales.is_empty() && m.joint_moves.is_empty() && m.joint_nodes.is_empty()) {
-                    if let (Some(a), Some(k)) = (anim.as_deref_mut(), o.anim_index(ii)) {
-                        if let Some(slot) = a.mods.get_mut(k) { *slot = crate::mobys::moby_mods(&mobys.chains.targets, m); }
-                    }
-                }
-            }
+            publish_placed(mobys, o, anim.as_deref_mut(), None);
         }
     }
     canopy_tick(mobys, lv, occl.as_deref(), anim.as_deref_mut(), None, p.camera.pos, p.game.scenes.mode);
@@ -1203,7 +1194,7 @@ fn tick(
     if p.game.cameras.current_class() == rc_game::ship::CLASS {
         // Flight may move actors after the usual publication point.
         if std::mem::take(&mut p.placed_pending) {
-            if let Some(o) = occl.as_deref_mut() { publish_placed(mobys, o, None); }
+            if let Some(o) = occl.as_deref_mut() { publish_placed(mobys, o, anim.as_deref_mut(), None); }
         }
         if p.ship.is_none() {
             if let Some((pos, rot, idx)) = p.game.cameras.current_record(0x20) {
@@ -1402,29 +1393,58 @@ fn deferred_placed() -> bool {
     *ENABLED.get_or_init(|| cfg!(feature = "rg40xxh") && std::env::var("RC_DEFER_PLACED").as_deref() == Ok("1"))
 }
 
-fn publish_placed_frame(play: Option<ResMut<Play>>, mut occl: Option<ResMut<MobyOcclusion>>) {
-    if let Some(mut play) = play { play.finish_placed(occl.as_deref_mut()); }
+fn publish_placed_frame(
+    play: Option<ResMut<Play>>, level: Res<crate::Level>,
+    mut occl: Option<ResMut<MobyOcclusion>>, mut anim: Option<ResMut<MobyAnim>>,
+) {
+    let Some(mut play) = play else { return };
+    play.finish_placed(occl.as_deref_mut(), anim.as_deref_mut());
+    if !std::mem::take(&mut play.worn_pending) { return; }
+    let p = &mut *play;
+    let Some(mobys) = p.mobys.as_mut() else { return };
+    let worn = crate::mobys::Mobys::worn(&p.hero.items);
+    if p.hero.mode != 0 || worn.iter().all(|(item, _, _)| item.is_none()) {
+        mobys.skinned.clear();
+        return;
+    }
+    let mods = p.hero.posture.modifiers(&mobys.hero_targets);
+    let hl = mobys.hero_layers(&p.hero.layers);
+    let pose = crate::mobys::HeroPose {
+        class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(),
+        pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl, attachments: None,
+    };
+    mobys.skin_worn(&level.0, &worn, Some(&pose));
 }
 
 impl Play {
-    fn finish_placed(&mut self, occl: Option<&mut MobyOcclusion>) {
+    fn finish_placed(&mut self, occl: Option<&mut MobyOcclusion>, anim: Option<&mut MobyAnim>) {
         if !std::mem::take(&mut self.placed_pending) { return; }
         if let (Some(mobys), Some(occl)) = (&self.mobys, occl) {
             let _timing = crate::benchmark::scope(crate::benchmark::Phase::PlacedActorRenderState);
-            publish_placed(mobys, occl, Some(self.instance));
+            publish_placed(mobys, occl, anim, Some(self.instance));
         }
     }
 }
 
 /// Publish visual state after catch-up ticks. Preserve the separate hero placement sent at the end of the tick.
-fn publish_placed(mobys: &crate::mobys::Mobys, occl: &mut MobyOcclusion, keep_hero: Option<usize>) {
+fn publish_placed(
+    mobys: &crate::mobys::Mobys, occl: &mut MobyOcclusion, mut anim: Option<&mut MobyAnim>, keep_hero: Option<usize>,
+) {
     for &ii in &mobys.left_out { occl.set_hidden(ii, true); }
     for m in &mobys.world.mobys {
         let Some(ii) = m.instance else { continue };
         // Detached pieces draw through CreatedDraw. The other chunk and the puzzle can hide placed actors.
         let hidden = m.state >= 0x80 || m.mode & 0x81 != 0 || m.piece.is_some();
         if m.update.is_some() || m.drive {
-            if Some(ii) != keep_hero { occl.drive_deferred(ii, m.pos, m.rows, m.scale, m.light, m.ambient, hidden); }
+            if Some(ii) != keep_hero {
+                occl.drive_deferred(ii, m.pos, m.rows, m.scale, m.light, m.ambient, hidden);
+                // Gameplay reads modifiers from the moby itself. The render palette needs the final pose of the frame.
+                if !(m.manips.is_empty() && m.joint_scales.is_empty() && m.joint_moves.is_empty() && m.joint_nodes.is_empty()) {
+                    if let (Some(a), Some(k)) = (anim.as_deref_mut(), occl.anim_index(ii)) {
+                        if let Some(slot) = a.mods.get_mut(k) { *slot = crate::mobys::moby_mods(&mobys.chains.targets, m); }
+                    }
+                }
+            }
             occl.game_look(ii, m.alpha, m.mode, m.glow, m.draw_dist, m.shine);
             if let Some(&scroll) = mobys.world.class_scroll.get(&m.o_class) { occl.set_scroll(ii, scroll); }
         } else {
@@ -1498,7 +1518,7 @@ fn puzzle_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option<
         p.game.hacker.stick = rc_game::hacker::stick(&p.pad);
         let mods = p.hero.posture.modifiers(&mobys.hero_targets);
         let hl = mobys.hero_layers(&p.hero.layers);
-        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl };
+        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl, attachments: None };
         let mut audio = audio;
         let sound = audio.as_deref_mut().map(|o| crate::mobys::HostSound { system: o.system(), listener: listener(&p.camera), tick: p.ticks, loops: &mut mobys.loop_slots });
         let mut host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: Some(pose), hero_chains: &mobys.hero_chains, chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound };
@@ -2218,7 +2238,7 @@ fn scene_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: &
         let hero_view = rc_game::hero::anim::AnimCtl::view(&p.anim.ctl(class));
         let mods = p.hero.posture.modifiers(&mobys.hero_targets);
         let hl = mobys.hero_layers(&p.hero.layers);
-        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl };
+        let pose = crate::mobys::HeroPose { class: p.class, state: &p.anim.state, snapshot: p.anim.snapshot.as_ref(), pos: p.hero.pos, rows: p.hero.rows, scale: p.scale, mods: &mods, layers: &hl, attachments: None };
         let mut host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: Some(pose), hero_chains: &mobys.hero_chains, chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
         let scene = crate::mobys::scene_of(&mobys.snap, &mobys.coll, &mobys.cache);
         let mut ctx = rc_game::moby::Ctx { host: &mut host, hero: &mut p.hero, game: &mut p.game, coll: Some(coll), scene: scene.as_ref(), hero_moby: mobys.hero_moby, hero_view, level: &mobys.level, parts: parts.as_deref_mut(), view: None };
@@ -2278,7 +2298,7 @@ fn scene_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: &
         // The scene's Ratchet takes none of play's pose layers (below).
         let scene_hero = hero_pose.is_some();
         let hl = if scene_hero { Vec::new() } else { mobys.hero_layers(&p.hero.layers) };
-        let pose = crate::mobys::HeroPose { class: p.class, state: &state, snapshot: snapshot.as_ref(), pos, rows, scale: p.scale, mods: &mods, layers: &hl };
+        let pose = crate::mobys::HeroPose { class: p.class, state: &state, snapshot: snapshot.as_ref(), pos, rows, scale: p.scale, mods: &mods, layers: &hl, attachments: None };
         {
             let hero_view = rc_game::hero::anim::AnimCtl::view(&p.anim.ctl(&lv.mobys.anim[p.class]));
             let mut host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: Some(pose), hero_chains: &mobys.hero_chains, chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
@@ -2291,8 +2311,9 @@ fn scene_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: &
             if let Some(s) = ship { rc_game::moby::classes::props::ride_ship_parts(&mut mobys.world, s, &mut ctx); }
         }
         let hl = if scene_hero { Vec::new() } else { mobys.hero_layers(&p.hero.layers) };
-        let pose = crate::mobys::HeroPose { class: p.class, state: &state, snapshot: snapshot.as_ref(), pos, rows, scale: p.scale, mods: &mods, layers: &hl };
+        let pose = crate::mobys::HeroPose { class: p.class, state: &state, snapshot: snapshot.as_ref(), pos, rows, scale: p.scale, mods: &mods, layers: &hl, attachments: None };
         mobys.skin_worn(lv, &crate::mobys::Mobys::worn(&p.hero.items), Some(&pose));
+        p.worn_pending = false;
     }
     if let Some(o) = occl.as_mut() {
         for &ii in &mobys.left_out { o.set_hidden(ii, true); }
@@ -2513,6 +2534,7 @@ fn draw_hud(
     (dbg, mut audio): (Option<Res<crate::debug_hud::DebugHud>>, Option<ResMut<crate::audio_out::AudioOut>>),
 ) {
     let Some(p) = play.as_mut() else { return };
+    let _timing = crate::benchmark::scope(crate::benchmark::Phase::Hud);
     let Some(mut hud) = hud else {
         let root = crate::level_load::extracted_root();
         let data = match crate::front_end::Data::load(&root) {
@@ -2922,9 +2944,12 @@ fn draw_hud(
         let visible = !d.prims.is_empty();
         let [camera, _, composite] = hud.layer.entities;
         if let Ok((mut camera, retained)) = layer_cameras.get_mut(camera) {
+            let was_visible = retained.as_ref().map_or(camera.is_active, |retained| retained.requested);
             if let Some(mut retained) = retained { retained.requested = visible; }
             if camera.is_active != visible {
                 camera.is_active = visible;
+            }
+            if was_visible != visible {
                 commands.entity(composite).insert(if visible { Visibility::Inherited } else { Visibility::Hidden });
             }
         }
@@ -2949,10 +2974,13 @@ fn draw_created(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<crate::moby_render::MobyMaterial>>,
     mut buffers: ResMut<Assets<crate::vertex_data::ShaderBuffer>>,
-    mut transforms: Query<&mut Transform, Without<crate::fly_cam::FlyCam>>,
+    source: Res<CameraSource>,
+    overlay: Res<crate::overlay_mobys::OverlayWindow>,
     cams: Query<(&Transform, &Projection), With<crate::fly_cam::FlyCam>>,
 ) {
-    let Some(mobys) = play.as_ref().and_then(|p| p.mobys.as_ref()) else { return };
+    let Some(play) = play else { return };
+    let Some(mobys) = play.mobys.as_ref() else { return };
+    let _timing = crate::benchmark::scope(crate::benchmark::Phase::CreatedActors);
     let Some(mut draw) = draw else {
         commands.insert_resource(crate::mobys::CreatedDraw::new(&level.0, &mut buffers));
         return;
@@ -2962,7 +2990,9 @@ fn draw_created(
         let [fwd, left, up] = crate::game_camera::game_rows(t);
         (crate::game_camera::game_eye(t), crate::moby_lod::camera_rows(fwd, left, up), crate::game_camera::projection_tans(Some(p)))
     });
-    draw.update(mobys, &level.0, &mut commands, &mut meshes, &mut images, &mut materials, &mut buffers, &mut transforms, view);
+    let regular_view = *source == CameraSource::Play && overlay.rect.is_none()
+        && play.game.scenes.mode == rc_game::scene::PLAY && play.flight.is_none() && play.ship.is_none();
+    draw.update(mobys, &level.0, &mut commands, &mut meshes, &mut images, &mut materials, &mut buffers, view, regular_view);
 }
 
 /// The ties and shrubs the level's objects moved, hid or recoloured (`MobyWorld::moved_ties` / `moved_shrubs` /
@@ -3000,7 +3030,7 @@ fn move_instances(
             // Each prop needs the last colour published before rendering this frame.
             for (ii, rgb) in world.tie_colours.drain(..).rev() {
                 if let Some(seen) = coloured.get_mut(ii) {
-                    if !std::mem::replace(seen, true) { ties.set_colour(ii, rgb, &mut buffers); }
+                    if !std::mem::replace(seen, true) { ties.set_colour(ii, rgb); }
                 }
             }
         }
@@ -3257,7 +3287,7 @@ fn start(lv: &crate::level_load::LoadedLevel) -> Option<Play> {
     println!("play: Ratchet at ({:.1}, {:.1}, {:.1}), yaw {:.2}: game tick on", inst.position[0], inst.position[1], inst.position[2], inst.rotation[2]);
     Some(Play {
         anim: RatchetAnim { curves: &rc_game::hero::CURVES, ..RatchetAnim::new(&m.anim[class]) },
-        hero, class, instance, scale, pad: PadState::default(), camera, ship: None, chain: false, mobys: None, placed_pending: false, game: Default::default(), hud: rc_game::hud::Hud::new(rc_game::game::GameState::default().max_health), ticks: 0, loaded: false,
+        hero, class, instance, scale, pad: PadState::default(), camera, ship: None, chain: false, mobys: None, placed_pending: false, worn_pending: false, game: Default::default(), hud: rc_game::hud::Hud::new(rc_game::game::GameState::default().max_health), ticks: 0, loaded: false,
         fx_quads: Vec::new(), fx_quads_first: Vec::new(), frame_quads: Vec::new(), exhaust: Default::default(), scene_wad: None, shared_scenes: None, scene_slots: Vec::new(), movie: None, movie_picture: None, leaving: None, scene_listener: None, movie_started: false, hero_loops: [-1; 9], pause: None, pause_opened: false, death_fade: None, qs: Default::default(), qs_paused: false, vendor: Default::default(), upgrade: None, upgrade_fills: Vec::new(), space_scene: None, flight: None, flight_cam: None, flight_quads: Vec::new(), body: None,
         help: Default::default(), boxes: Default::default(), glyphs: None, texts: rc_formats::strings::parse_strings(&lv.gameplay, rc_formats::strings::lang::ENGLISH).map_err(|e| eprintln!("play: no help texts ({e:#})")).unwrap_or_default(),
         trace: std::env::var("RC_PLAY_TRACE").is_ok_and(|v| v.trim() == "1"),

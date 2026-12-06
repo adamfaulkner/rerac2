@@ -9,6 +9,15 @@ use bevy::render::render_resource::*;
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::storage::{GpuShaderBuffer, ShaderBuffer as BevyShaderBuffer};
 use std::ops::Range;
+use std::sync::{Arc, Weak};
+
+/// Immutable texture bytes and the intervals changed since the previous upload.
+#[derive(Clone, Debug)]
+struct StreamFrame {
+    bytes: Arc<[u8]>,
+    previous: Option<Weak<[u8]>>,
+    changed: Vec<Range<usize>>,
+}
 
 #[derive(Asset, TypePath, Debug, Clone, Deref, DerefMut)]
 pub struct ShaderBuffer {
@@ -16,16 +25,62 @@ pub struct ShaderBuffer {
     inner: BevyShaderBuffer,
     uniform: bool,
     sparse: bool,
+    stream: Option<StreamFrame>,
+    texture_capacity: Option<usize>,
 }
 
 impl ShaderBuffer {
     pub fn new(data: &[u8], usage: RenderAssetUsages) -> Self {
-        Self { inner: BevyShaderBuffer::new(data, usage), uniform: false, sparse: false }
+        Self { inner: BevyShaderBuffer::new(data, usage), uniform: false, sparse: false, stream: None, texture_capacity: None }
     }
 
     pub fn palette(data: &[u8]) -> Self {
         let mut buffer = Self::new(data, RenderAssetUsages::default());
         buffer.sparse = cfg!(feature = "rg40xxh") && std::env::var("RC_SPARSE_PALETTES").as_deref() != Ok("0");
+        buffer
+    }
+
+    pub fn streamed_palette(data: &[u8]) -> Self {
+        if !cfg!(feature = "rg40xxh") || !crate::render_compat::uses_data_textures()
+            || std::env::var("RC_STREAMED_PALETTE").as_deref() == Ok("0")
+        {
+            return Self::palette(data);
+        }
+        Self::palette(data).stream_updates()
+    }
+
+    pub fn streamed_records(data: &[u8]) -> Self {
+        let buffer = Self::dynamic(data);
+        if buffer.sparse && crate::render_compat::uses_data_textures()
+            && std::env::var("RC_STREAMED_RECORDS").as_deref() != Ok("0")
+        {
+            buffer.stream_updates()
+        } else {
+            buffer
+        }
+    }
+
+    fn stream_updates(mut self) -> Self {
+        let bytes = self.inner.data.take().expect("new shader buffer has data").into();
+        self.stream = Some(StreamFrame { bytes, previous: None, changed: Vec::new() });
+        self
+    }
+
+    pub fn streams_updates(&self) -> bool { self.stream.is_some() }
+
+    pub fn write_ranges(&mut self, bytes: &[u8], changed: &[Range<usize>]) {
+        let stream = self.stream.as_mut().expect("shader buffer tracks changed ranges");
+        stream.previous = Some(Arc::downgrade(&stream.bytes));
+        stream.bytes = Arc::from(bytes);
+        stream.changed.clear();
+        stream.changed.extend_from_slice(changed);
+    }
+
+    /// A fixed GLES texture whose uploaded bytes are its live prefix.
+    pub fn bounded_texture(data: &[u8], capacity: usize) -> Self {
+        assert!(crate::render_compat::uses_data_textures() && data.len() <= capacity);
+        let mut buffer = Self::new(data, RenderAssetUsages::default());
+        buffer.texture_capacity = Some(capacity);
         buffer
     }
 
@@ -37,7 +92,7 @@ impl ShaderBuffer {
 
     /// The shared fog data fits in a uniform block on the integer-texture path.
     pub fn uniform(data: &[u8], usage: RenderAssetUsages) -> Self {
-        Self { inner: BevyShaderBuffer::new(data, usage), uniform: true, sparse: false }
+        Self { inner: BevyShaderBuffer::new(data, usage), uniform: true, sparse: false, stream: None, texture_capacity: None }
     }
 }
 
@@ -57,7 +112,21 @@ struct ReaderShader(#[allow(dead_code)] Handle<bevy::shader::Shader>);
 
 pub enum GpuVertexData {
     Buffer(GpuShaderBuffer),
-    Texture { texture: Texture, view: TextureView, extent: Extent3d, snapshot: Option<Vec<u8>> },
+    Texture { texture: Texture, view: TextureView, extent: Extent3d, snapshot: Option<TextureBytes> },
+}
+
+pub enum TextureBytes {
+    Owned(Vec<u8>),
+    Shared(Arc<[u8]>),
+}
+
+impl TextureBytes {
+    fn as_bytes(&self) -> &[u8] {
+        match self {
+            Self::Owned(bytes) => bytes,
+            Self::Shared(bytes) => bytes,
+        }
+    }
 }
 
 impl GpuVertexData {
@@ -83,12 +152,15 @@ impl RenderAsset for GpuVertexData {
             GpuShaderBuffer::take_gpu_data(&mut source.inner, previous_buffer)?
         } else {
             let data = source.data.take();
-            if data.is_none() && previous.is_some() {
+            if source.stream.is_none() && data.is_none() && previous.is_some() {
                 return Err(AssetExtractionError::AlreadyExtracted);
             }
             BevyShaderBuffer { data, ..source.inner.clone() }
         };
-        Ok(ShaderBuffer { inner, uniform: source.uniform, sparse: source.sparse })
+        Ok(ShaderBuffer {
+            inner, uniform: source.uniform, sparse: source.sparse, stream: source.stream.clone(),
+            texture_capacity: source.texture_capacity,
+        })
     }
 
     fn prepare_asset(
@@ -97,13 +169,25 @@ impl RenderAsset for GpuVertexData {
         params: &mut SystemParamItem<Self::Param>,
         previous: Option<&Self>,
     ) -> Result<Self, PrepareAssetError<ShaderBuffer>> {
+        let _timing = crate::benchmark::scope(crate::benchmark::Phase::VertexDataUpload);
         if crate::render_compat::uses_data_textures() && !source.uniform {
             let (device, queue) = &mut *params;
-            let data = source.data.take().expect("vertex data assets are backed by CPU bytes");
-            let extent = texture_extent(data.len(), device.limits().max_texture_dimension_2d);
+            let stream = source.stream.take();
+            let bytes = match &stream {
+                Some(stream) => TextureBytes::Shared(stream.bytes.clone()),
+                None => TextureBytes::Owned(source.data.take().expect("vertex data assets are backed by CPU bytes")),
+            };
+            let data = bytes.as_bytes();
+            let limit = device.limits().max_texture_dimension_2d;
+            let extent = if let Some(capacity) = source.texture_capacity {
+                assert!(data.len() <= capacity);
+                bounded_extent(capacity, limit)
+            } else {
+                texture_extent(data.len(), limit)
+            };
             let (texture, view, snapshot) = match previous {
                 Some(Self::Texture { texture, view, extent: old, snapshot }) if *old == extent =>
-                    (texture.clone(), view.clone(), snapshot.as_deref()),
+                    (texture.clone(), view.clone(), snapshot.as_ref()),
                 _ => {
                     let texture = device.create_texture(&TextureDescriptor {
                         label: Some("ReRAC2 vertex data"),
@@ -120,7 +204,18 @@ impl RenderAsset for GpuVertexData {
                 }
             };
             let sparse = source.sparse && data.len() <= 4 * 1024 * 1024;
-            let regions = if sparse { snapshot.and_then(|old| changed_rows(old, &data, extent.width)) } else { None };
+            let regions = if sparse {
+                snapshot.and_then(|old| {
+                    match (stream.as_ref(), old) {
+                        (Some(stream), TextureBytes::Shared(old))
+                            if old.len() == data.len() && stream.previous.as_ref().is_some_and(|base| base.ptr_eq(&Arc::downgrade(old))) =>
+                        {
+                            stream_rows(&stream.changed, data.len(), extent)
+                        }
+                        _ => changed_rows(old.as_bytes(), data, extent.width),
+                    }
+                })
+            } else { None };
             if let Some(regions) = regions {
                 for region in regions {
                     let physical = (region.start / 16 + 1) as u32;
@@ -144,15 +239,18 @@ impl RenderAsset for GpuVertexData {
                     );
                 }
             } else {
-                let bytes = pack(&data, extent);
+                let upload_extent = if source.texture_capacity.is_some() {
+                    Extent3d { height: (data.len() as u32 + 16).div_ceil(extent.width * 16), ..extent }
+                } else { extent };
+                let bytes = pack(data, upload_extent);
                 queue.write_texture(
                     texture.as_image_copy(),
                     &bytes,
-                    TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(extent.width * 16), rows_per_image: Some(extent.height) },
-                    extent,
+                    TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(upload_extent.width * 16), rows_per_image: Some(upload_extent.height) },
+                    upload_extent,
                 );
             }
-            return Ok(Self::Texture { texture, view, extent, snapshot: sparse.then_some(data) });
+            return Ok(Self::Texture { texture, view, extent, snapshot: sparse.then_some(bytes) });
         }
 
         if crate::render_compat::uses_data_textures() && source.uniform {
@@ -162,7 +260,10 @@ impl RenderAsset for GpuVertexData {
         GpuShaderBuffer::prepare_asset(source.inner, id.untyped().typed_unchecked(), params, previous)
             .map(Self::Buffer)
             .map_err(|err| match err {
-                PrepareAssetError::RetryNextUpdate(inner) => PrepareAssetError::RetryNextUpdate(ShaderBuffer { inner, uniform: source.uniform, sparse: source.sparse }),
+                PrepareAssetError::RetryNextUpdate(inner) => PrepareAssetError::RetryNextUpdate(ShaderBuffer {
+                    inner, uniform: source.uniform, sparse: source.sparse,
+                    stream: source.stream, texture_capacity: source.texture_capacity,
+                }),
                 PrepareAssetError::AsBindGroupError(err) => PrepareAssetError::AsBindGroupError(err),
             })
     }
@@ -177,6 +278,15 @@ fn texture_extent(bytes: usize, limit: u32) -> Extent3d {
     let width = pixels.min(limit.min(2048)).next_power_of_two();
     let height = pixels.div_ceil(width);
     assert!(height <= limit, "vertex data exceeds the available 2D texture size");
+    Extent3d { width, height, depth_or_array_layers: 1 }
+}
+
+fn bounded_extent(capacity: usize, limit: u32) -> Extent3d {
+    let pixels = u32::try_from(capacity).expect("vertex data fits the shader address space").div_ceil(16) + 1;
+    // Small live sets need less upload padding with a narrower row.
+    let width = pixels.min(limit.min(256)).next_power_of_two();
+    let height = pixels.div_ceil(width);
+    if height > limit { return texture_extent(capacity, limit); }
     Extent3d { width, height, depth_or_array_layers: 1 }
 }
 
@@ -214,6 +324,28 @@ fn changed_rows(previous: &[u8], current: &[u8], width: u32) -> Option<Vec<Range
         start = end;
     }
     Some(regions)
+}
+
+/// Expand the dirty intervals to one upload per touched texture row.
+fn stream_rows(changes: &[Range<usize>], len: usize, extent: Extent3d) -> Option<Vec<Range<usize>>> {
+    let row_bytes = extent.width as usize * 16;
+    let mut rows = vec![None::<Range<usize>>; extent.height as usize];
+    for changed in changes {
+        if changed.end > len || changed.start % 16 != 0 || changed.end % 16 != 0 { return None; }
+        let mut start = changed.start;
+        while start < changed.end {
+            let row = (start + 16) / row_bytes;
+            let end = changed.end.min((row + 1) * row_bytes - 16);
+            match rows[row].as_mut() {
+                Some(span) => *span = span.start.min(start)..span.end.max(end),
+                None => rows[row] = Some(start..end),
+            }
+            start = end;
+        }
+    }
+    let regions: Vec<_> = rows.into_iter().flatten().collect();
+    let bytes: usize = regions.iter().map(Range::len).sum();
+    (regions.len() <= 48 && bytes * 10 <= len * 9).then_some(regions)
 }
 
 pub(crate) fn layout_entry(binding: u32, visibility: ShaderStages, uniform: bool) -> BindGroupLayoutEntry {
@@ -325,5 +457,13 @@ mod tests {
         assert_eq!(changed_rows(&previous, &current, 4), Some(vec![64..80]));
         current[69] = 0;
         assert_eq!(changed_rows(&previous, &current, 4), Some(vec![]));
+    }
+
+    #[test]
+    fn dirty_pose_regions_join_within_a_row_and_split_at_the_texture_header_offset() {
+        let extent = texture_extent(240, 4);
+        assert_eq!(stream_rows(&[16..64, 80..96, 128..144], 240, extent), Some(vec![16..48, 48..96, 128..144]));
+        assert_eq!(stream_rows(&[16..256], 240, extent), None);
+        assert_eq!(stream_rows(&[0..240], 240, extent), None);
     }
 }

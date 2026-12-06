@@ -200,6 +200,73 @@ fn extract_marker<'a>(data: &'a [u8], range: &core::ops::Range<u32>) -> &'a str 
     core::str::from_utf8(&data[range.start as usize..range.end as usize]).unwrap()
 }
 
+#[cfg(gles_with_std)]
+mod world_probe {
+    use super::{extract_marker, C};
+    use glow::HasContext;
+    use std::sync::{LazyLock, Once};
+
+    #[derive(Clone, Copy)]
+    pub(super) enum Mode { Scissor, Skip }
+
+    pub(super) static MODE: LazyLock<Option<Mode>> =
+        LazyLock::new(|| match std::env::var("WGPU_GLES_WORLD_PROBE").as_deref() {
+            Ok("scissor") => Some(Mode::Scissor),
+            Ok("skip") => Some(Mode::Skip),
+            _ => None,
+        });
+
+    #[derive(Default)]
+    pub(super) struct Pass {
+        depth: u32,
+        scissor: Option<[i32; 4]>,
+        shrunk: bool,
+    }
+
+    impl Pass {
+        pub(super) fn skip(&mut self, mode: Mode, gl: &glow::Context, cmd: &C, data: &[u8]) -> bool {
+            match cmd {
+                C::PushDebugGroup(marker) => {
+                    if self.depth > 0 || matches!(extract_marker(data, marker),
+                        "main_opaque_pass_3d" | "main_transparent_pass_3d" | "world colour-only draws (before the shadows)")
+                    { self.depth += 1; }
+                }
+                C::PopDebugGroup if self.depth > 0 => {
+                    self.depth -= 1;
+                    if self.depth == 0 && self.shrunk {
+                        unsafe {
+                            if let Some([x, y, width, height]) = self.scissor { gl.scissor(x, y, width, height); }
+                            else { gl.disable(glow::SCISSOR_TEST); }
+                        }
+                        self.shrunk = false;
+                    }
+                }
+                C::SetScissor(rect) => {
+                    self.scissor = Some([rect.x, rect.y, rect.w, rect.h]);
+                    self.shrunk = false;
+                }
+                C::ResetFramebuffer { .. } => self.scissor = None,
+                C::Draw { .. } | C::DrawIndexed { .. } | C::DrawIndirect { .. } | C::DrawIndexedIndirect { .. }
+                    if self.depth > 0 =>
+                {
+                    static REPORTED: Once = Once::new();
+                    REPORTED.call_once(|| log::info!("GLES world draw probe active"));
+                    if matches!(mode, Mode::Skip) { return true; }
+                    if !self.shrunk {
+                        unsafe {
+                            gl.scissor(0, 0, 1, 1);
+                            gl.enable(glow::SCISSOR_TEST);
+                        }
+                        self.shrunk = true;
+                    }
+                }
+                _ => {}
+            }
+            false
+        }
+    }
+}
+
 fn to_debug_str(s: &str) -> &str {
     // The spec mentions that if the length given to debug functions is negative,
     // the implementation will access the ptr and look for a null that terminates
@@ -2106,7 +2173,11 @@ impl crate::Queue for super::Queue {
         let mut attachments = framebuffer_reuse::Attachments::default();
         #[allow(unused_mut)]
         let mut reuse_attachments = false;
+        #[cfg(gles_with_std)]
+        let world_probe = if gl.version().is_embedded { *world_probe::MODE } else { None };
         for cmd_buf in command_buffers.iter() {
+            #[cfg(gles_with_std)]
+            let mut probe_pass = world_probe::Pass::default();
             // The command encoder assumes a default state when encoding the command buffer.
             #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
             let skip_reset = framebuffer_reuse::skip_empty(gl, &cmd_buf.commands);
@@ -2136,6 +2207,10 @@ impl crate::Queue for super::Queue {
             }
 
             for (_index, command) in cmd_buf.commands.iter().enumerate() {
+                #[cfg(gles_with_std)]
+                if let Some(mode) = world_probe {
+                    if probe_pass.skip(mode, gl, command, &cmd_buf.data_bytes) { continue; }
+                }
                 #[cfg(gles_with_std)]
                 let start = sample.as_ref().map(|_| std::time::Instant::now());
                 #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]

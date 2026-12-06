@@ -383,10 +383,9 @@ impl AnimState {
 pub fn advance(s: &mut AnimState, class: &MobyAnimClass) -> bool {
     let (sp, r) = (s.speed.to_bits(), s.rate.to_bits());
     s.flags = 0;
-    if r == 0 { return false; }
+    if r == 0 || sp == 0 { return false; }
     // Same sequence: adda.s ACC = 0 + t; madd.s t' = ACC + s·r. Transition: add.s t' = t + r.
     let mut t = if s.seq_a == s.seq_b { ps2::add(ps2::add(0, s.t.to_bits()), ps2::mul(sp, r)) } else { ps2::add(s.t.to_bits(), r) };
-    if sp == 0 { return false; }
     let ti = t as i32;
     // Snap window: 0x3f7f0000 ≤ bits ≤ 0x3f808000 (signed compare; negatives never snap).
     let snap = (0x3f7f_0000..=0x3f80_8000).contains(&ti);
@@ -529,10 +528,10 @@ pub(crate) fn set_sequence_ex(s: &mut AnimState, class: &MobyAnimClass, seq: u8,
 /// loop-sound refresh that tick). A tick whose advance landed a transition (key A ≠ key B before) never fires.
 pub fn advance_trigger(before: &AnimState, after: &AnimState, class: &MobyAnimClass) -> Option<u16> {
     if before.seq_a != before.seq_b || before.trigger_count == 0 { return None; }
-    let seq = class.sequence(before.seq_b)?;
     let hi = after.frame_a as i32 * 16 + (after.t * 16.0) as i32;
     let lo = before.frame_a as i32 * 16 + (before.t * 16.0) as i32;
     if hi - lo <= 0 { return None; }
+    let seq = class.sequence(before.seq_b)?;
     seq.triggers.iter().take(before.trigger_count as usize).find(|&&w| {
         let time = (w >> 16) as i32;
         lo < time && time <= hi
@@ -1247,6 +1246,21 @@ pub fn evaluate_chains(class: &MobyAnimClass, s: &AnimState, snap: Option<&MobyF
     evaluate_chains_layered(class, s, snap, chains, &[])
 }
 
+/// A batch matches the individual queries when every chain includes its parents
+/// in evaluation range and every parent precedes its child.
+pub fn can_group_chains(class: &MobyAnimClass, chains: &[&[u8]]) -> bool {
+    chains.iter().all(|chain| {
+        let Some(&last) = chain.last() else { return false };
+        chain.iter().all(|&joint| {
+            let j = usize::from(joint);
+            if j >= CHAIN_RECORDS || joint > last { return false; }
+            let Some(&parent) = class.parent_word.get(j) else { return false };
+            if parent == 0 { return true; }
+            spr_record(parent).is_some_and(|p| p < j && chain.contains(&(p as u8)))
+        })
+    })
+}
+
 /// [`evaluate_chains`] with the moby's +0x60 pose layers blended in after the interpolation (`MobyAnimEvalChain`
 /// 0x268ee8 walks the list like `MobyProc`), e.g. Ratchet's hand under the weapon arm.
 pub(crate) fn evaluate_chains_layered(class: &MobyAnimClass, s: &AnimState, snap: Option<&MobyFrame>, chains: &[&[u8]], layers: &[PoseLayer]) -> Vec<Rows> {
@@ -1518,6 +1532,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn shared_attachment_evaluation_preserves_each_closed_chain() {
+        let class = class747();
+        let chains: [&[u8]; 2] = [&[0], &[0, 1]];
+        assert!(can_group_chains(&class, &chains));
+        assert!(!can_group_chains(&class, &[&[1]]));
+        let mut state = AnimState::spawn(&class);
+        for _ in 0..8 {
+            advance(&mut state, &class);
+            let shared = evaluate_chains(&class, &state, None, &chains);
+            for (matrix, chain) in shared.iter().zip(chains) {
+                assert_eq!(*matrix, evaluate_chains(&class, &state, None, &[chain])[0]);
+            }
+        }
+    }
 
     #[test]
     fn advance_from_spawn_and_wrap() {

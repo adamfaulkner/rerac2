@@ -94,7 +94,11 @@ struct MobyLod {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
 @group(#{MATERIAL_BIND_GROUP}) @binding(7) var lods: texture_2d<u32>;
 #else
+#ifdef RERAC_COMPACT_MOBY_LOD
+@group(#{MATERIAL_BIND_GROUP}) @binding(7) var<storage, read> lods: array<vec4<u32>>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(7) var<storage, read> lods: array<MobyLod>;
+#endif
 #endif
 
 fn instance_at(i: u32) -> MobyInst {
@@ -109,13 +113,19 @@ fn instance_at(i: u32) -> MobyInst {
 #endif
 }
 
-fn lod_at(i: u32) -> MobyLod {
+fn lod_at(i: u32) -> vec4<u32> {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
-    let o = i * 16u;
-    return MobyLod(data_record_vec4u(lods, o),
-        array(data_record_vec4f(lods, o + 4u), data_record_vec4f(lods, o + 8u), data_record_vec4f(lods, o + 12u)));
+#ifdef RERAC_COMPACT_MOBY_LOD
+    return data_record_vec4u(lods, i * 4u);
 #else
+    return data_record_vec4u(lods, i * 16u);
+#endif
+#else
+#ifdef RERAC_COMPACT_MOBY_LOD
     return lods[i];
+#else
+    return lods[i].misc;
+#endif
 #endif
 }
 
@@ -189,7 +199,7 @@ fn vertex(v: MobyVertex) -> MobyVertexOutput {
     let inst = instance_at(tag);
     let lod = lod_at(tag);
     let base = inst.misc.x;
-    let alpha = f32(lod.misc.x);
+    let alpha = f32(lod.x);
 
     // Blended joint matrix (weights are /256; every blend on the disc sums to 256). Count 0: a low-LOD list
     // drawn with job joint count 0, for which MobyAnimEval only writes the identity (moby_render build_parts).
@@ -245,11 +255,11 @@ fn vertex(v: MobyVertex) -> MobyVertexOutput {
     }
     // The glow list (MobyProc level01 0x26b890, fun_002116b8 0x26a650; crate::moby_lod): after the skin/light pass
     // every vertex colour of a glow packet is replaced by the moby's glow word, its byte 3 by the vertex alpha.
-    let glow = lod.misc.w;
+    let glow = lod.w;
     if ((v.skin.x & 0x1000000u) != 0u && (glow & 0x1000000u) != 0u) {
         out.color = vec4<f32>(f32(glow & 0xffu), f32((glow >> 8u) & 0xffu), f32((glow >> 16u) & 0xffu), alpha) / 128.0;
     }
-    if ((lod.misc.y & 1u) != 0u) {
+    if ((lod.y & 1u) != 0u) {
         out.color = vec4<f32>(out.color.r * 0.5 + 1.0, out.color.gb * 0.3, out.color.a);
     }
 

@@ -53,18 +53,23 @@
 //! **Buffers.** Each blend group has one persistent mesh of [`POOL_RECORDS`] quads (a vertex carries only its
 //! sprite index and corner, [`quad_mesh`]) and one storage buffer of sprites ([`SpriteBuffer`]: the count, then
 //! per sprite the centre, the corner vectors a and b, RGBA and the tag), rewritten each frame in draw order.
-//! Quads past the count are dropped by the vertex shader. Nothing is re-inserted into `Assets<Mesh>`, so the
-//! mesh allocator and material specialisation never see a change; the triangles, their order and every
-//! vertex value are the ones a per-frame mesh of the same sprites would have.
+//! The handheld submits the occupied prefix of each mesh. The vertex shader can also discard unused quads.
+//! The allocator keeps the same vertices and indices between frames.
 
 use crate::game_camera::{game_eye, game_rows, TAN_HALF_FOV_X, NTSC_Y_RATIO};
 use crate::tfrag_render::game_to_bevy;
 use bevy::asset::RenderAssetUsages;
-use bevy::camera::visibility::NoFrustumCulling;
+use bevy::camera::visibility::{NoFrustumCulling, VisibilitySystems};
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexAttributeValues, VertexFormat};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
+use bevy::render::{
+    extract_resource::{ExtractResource, ExtractResourcePlugin},
+    mesh::{RenderMesh, RenderMeshBufferInfo},
+    render_asset::RenderAssets,
+    Render, RenderApp, RenderSystems,
+};
 use bevy::render::render_resource::{
     Extent3d, RenderPipelineDescriptor,
     SpecializedMeshPipelineError, TextureDimension, TextureFormat};
@@ -116,13 +121,13 @@ impl SpriteBuffer {
     }
 
     /// The buffer contents with this frame's count.
-    pub(crate) fn contents(&mut self) -> Vec<u8> {
+    pub(crate) fn contents(&mut self) -> &[u8] {
         self.bytes[0..4].copy_from_slice(&self.count.to_le_bytes());
-        self.bytes.clone()
+        &self.bytes
     }
 
     /// A GPU buffer of this capacity (kept in the main world too: it is rewritten every frame).
-    pub(crate) fn asset(&mut self) -> ShaderBuffer { ShaderBuffer::new(&self.contents(), RenderAssetUsages::default()) }
+    pub(crate) fn asset(&mut self) -> ShaderBuffer { ShaderBuffer::dynamic(self.contents()) }
 }
 
 /// A persistent mesh of `capacity` sprite quads: vertex `4q + k` carries `q << 2 | k`, and quad q is the
@@ -182,6 +187,18 @@ struct ParticleDraw {
 struct ParticleMesh {
     sprites: [SpriteBuffer; 2],
     buffers: [Handle<ShaderBuffer>; 2],
+}
+
+/// Lengths of the occupied mesh prefixes, one per blend group.
+#[derive(Resource, Clone, Default, ExtractResource)]
+struct ParticleIndices([Option<(AssetId<Mesh>, u32)>; 2]);
+
+fn use_live_indices(counts: Res<ParticleIndices>, mut meshes: ResMut<RenderAssets<RenderMesh>>) {
+    for &(id, next) in counts.0.iter().flatten() {
+        if let Some(mesh) = meshes.get_mut(id) {
+            if let RenderMeshBufferInfo::Indexed { count, .. } = &mut mesh.buffer_info { *count = next; }
+        }
+    }
 }
 
 /// Pipeline key: only draw A writes Z.
@@ -250,10 +267,16 @@ impl Plugin for ParticlePlugin {
         if !app.is_plugin_added::<crate::determinism::DeterminismPlugin>() { app.add_plugins(crate::determinism::DeterminismPlugin); }
         // The game ticks at 60 Hz; the determinism plugin sets this clock only in frame-exact mode.
         if !crate::determinism::deterministic() { app.insert_resource(Time::<Fixed>::from_hz(crate::determinism::TICK_HZ)); }
-        app.add_plugins(MaterialPlugin::<ParticleMaterial>::default())
+        app.init_resource::<ParticleIndices>().add_plugins(MaterialPlugin::<ParticleMaterial>::default())
             .add_systems(crate::level_switch::LevelStartup, setup)
             .add_systems(crate::level_switch::LevelUnload, (crate::level_switch::remove::<ParticleSim>, crate::level_switch::remove::<ParticleMesh>))
-            .add_systems(PostUpdate, build_sprites);
+            .add_systems(PostUpdate, build_sprites.before(VisibilitySystems::VisibilityPropagate));
+        if cfg!(feature = "rg40xxh") && std::env::var("RC_PARTICLE_INDICES").as_deref() != Ok("0") {
+            app.add_plugins(ExtractResourcePlugin::<ParticleIndices>::default());
+            if let Some(render) = app.get_sub_app_mut(RenderApp) {
+                render.add_systems(Render, use_live_indices.after(RenderSystems::PrepareMeshes).before(RenderSystems::Queue));
+            }
+        }
     }
 }
 
@@ -264,7 +287,9 @@ fn setup(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<ParticleMaterial>>,
     mut shader_buffers: ResMut<Assets<ShaderBuffer>>,
+    mut counts: ResMut<ParticleIndices>,
 ) {
+    counts.0 = [None; 2];
     let lp = &level.0.particles;
     let defs = lp.textures.as_ref().map(|t| t.defs.clone());
     let mut sys = Particles::new(defs);
@@ -313,6 +338,13 @@ fn setup(
     let textures = images.add(img);
     // One quad per pool record: every record can be drawn, and the two groups split them.
     let mesh = meshes.add(quad_mesh(POOL_RECORDS as u32));
+    let mesh = if cfg!(feature = "rg40xxh") && std::env::var("RC_PARTICLE_INDICES").as_deref() != Ok("0") {
+        let pair = [mesh, meshes.add(quad_mesh(POOL_RECORDS as u32))];
+        counts.0 = pair.each_ref().map(|h| Some((h.id(), 0)));
+        pair
+    } else {
+        [mesh.clone(), mesh]
+    };
     let mut sprites = [SpriteBuffer::new(POOL_RECORDS as u32), SpriteBuffer::new(POOL_RECORDS as u32)];
     let buffers = [shader_buffers.add(sprites[0].asset()), shader_buffers.add(sprites[1].asset())];
     // (group, draw, slot): normal A, normal B, additive B, additive A (see the module doc).
@@ -325,7 +357,7 @@ fn setup(
             slot,
         });
         commands.spawn((
-            Mesh3d(mesh.clone()),
+            Mesh3d(mesh[additive as usize].clone()),
             MeshMaterial3d(mat),
             Transform::IDENTITY,
             NoFrustumCulling,
@@ -374,9 +406,11 @@ fn build_sprites(
     mut draws: Query<(&mut Visibility, &ParticleDraw)>,
     fog: Option<Res<crate::game_camera::GameFog>>,
     display: Option<Res<crate::display::DisplaySettings>>,
+    mut counts: ResMut<ParticleIndices>,
 ) {
     let (Some(mut sim), Some(mut mesh)) = (sim, mesh) else { return };
     let Some((t, proj)) = cams.iter().next() else { return };
+    let _timing = crate::benchmark::scope(crate::benchmark::Phase::Particles);
     let (eye, [fwd, left, up]) = camera(t);
     let (tx, ty) = view_tans(proj);
     sim.view_tan = (tx, ty);
@@ -488,7 +522,11 @@ fn build_sprites(
         if *v != vis { *v = vis; }
     }
     for (g, sprites) in groups.iter_mut().enumerate() {
+        if let Some((id, previous)) = counts.0[g] {
+            let indices = sprites.len() * 6;
+            if indices != previous { counts.0[g] = Some((id, indices)); }
+        }
         if sprites.len() == 0 { continue; }
-        crate::asset_write::set_buffer(&mut buffers, &handles[g], &sprites.contents());
+        crate::asset_write::set_buffer(&mut buffers, &handles[g], sprites.contents());
     }
 }

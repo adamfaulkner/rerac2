@@ -30,6 +30,8 @@
 //! of 2026-09-27. The GS frame buffer's alpha is never used for display either.
 //! The sky camera writes nothing (`CameraOutputMode::Skip`): the main camera's write replaces the whole target, so
 //! the sky's own copy of the main texture to it was a full-frame blit thrown away every frame.
+//! The handheld can draw the same shells first in the world camera's transparent
+//! phase. The reverse-depth test leaves pixels covered by the opaque world alone.
 //!
 //! Frame clear: the game clears (colour = level background, Z = 0) before the sky only while sky header
 //! +4 is non-zero. The loader sets it to 1; [`level_zeroes_clear_flag`] says on which levels the frame code zeroes
@@ -52,7 +54,7 @@ use bevy::mesh::{MeshVertexBufferLayoutRef, PrimitiveTopology};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, BlendState, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension,
+    AsBindGroup, BlendState, CompareFunction, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension,
     TextureFormat,
 };
 use bevy::shader::ShaderRef;
@@ -95,10 +97,11 @@ pub fn level_zeroes_clear_flag(_level: u32) -> bool { false }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SkyMaterialKey {
     textured: bool,
+    background: bool,
 }
 
 impl From<&SkyMaterial> for SkyMaterialKey {
-    fn from(m: &SkyMaterial) -> Self { SkyMaterialKey { textured: m.textured } }
+    fn from(m: &SkyMaterial) -> Self { SkyMaterialKey { textured: m.textured, background: m.background } }
 }
 
 /// One sky draw: a run of consecutive faces of one shell with one texture state.
@@ -110,6 +113,8 @@ pub struct SkyMaterial {
     #[sampler(1)]
     pub texture: Handle<Image>,
     pub textured: bool,
+    /// Draw at the background depth of the world camera.
+    background: bool,
     /// Position in the game's draw order.
     pub order: u32,
 }
@@ -135,6 +140,12 @@ impl Material for SkyMaterial {
         // Depth compare Always, depth write for gouraud shells only, the GS blend (crate::gs_state).
         let pass = if textured { GsPass::SkyTextured } else { GsPass::SkyDome };
         pass.specialize_world(descriptor);
+        if key.bind_group_data.background {
+            if let Some(depth) = &mut descriptor.depth_stencil {
+                depth.depth_compare = Some(CompareFunction::GreaterEqual);
+                depth.depth_write_enabled = Some(false);
+            }
+        }
         if textured {
             descriptor.vertex.shader_defs.push("SKY_TEXTURED".into());
             if let Some(f) = descriptor.fragment.as_mut() { f.shader_defs.push("SKY_TEXTURED".into()); }
@@ -173,6 +184,12 @@ struct SkyAnim {
 
 pub struct SkyRenderPlugin;
 
+fn world_background() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| cfg!(feature = "rg40xxh") && !crate::shadow_render::enabled()
+        && crate::display_blend::fast_effects() && std::env::var("RC_WORLD_SKY").as_deref() != Ok("0"))
+}
+
 impl Plugin for SkyRenderPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<SkyMaterial>::default())
@@ -196,24 +213,25 @@ fn spawn_sky(
         println!("sky: none in this level; the frame is cleared to the level background");
         return;
     };
-    let s = spawn_shells(&mut commands, ls, RenderLayers::layer(SKY_LAYER), &mut meshes, &mut images, &mut materials, |e, si| {
+    let background = world_background();
+    let s = spawn_shells(&mut commands, ls, background, &mut meshes, &mut images, &mut materials, |e, si| {
         e.insert((Transform::IDENTITY, SkyShellEntity { shell: si }));
     });
     let (order, n_tris) = (s.order, s.triangles);
     let has_dome = ls.sky.shells.iter().any(|s| !s.textured());
     let clear_first_frame_only = level_zeroes_clear_flag(ls.level);
-    commands.spawn((
-        Camera3d { depth_load_op: Camera3dDepthLoadOp::Clear(0.0), ..default() },
-        // First frame: the loader's clear_screen = 1 clears to the level background (the ClearColor resource).
-        Camera { order: -1, clear_color: ClearColorConfig::Default, output_mode: CameraOutputMode::Skip, ..default() },
-        game_camera::game_projection(),
-        Tonemapping::None,
-        DebandDither::Disabled,
-        RenderLayers::layer(SKY_LAYER),
-        SkyCamera,
-        // Same MSAA as the main camera (crate::render_settings): the main pass loads this pass's depth.
-        crate::render_settings::WorldCamera,
-    ));
+    if !background {
+        commands.spawn((
+            Camera3d { depth_load_op: Camera3dDepthLoadOp::Clear(0.0), ..default() },
+            Camera { order: -1, clear_color: ClearColorConfig::Default, output_mode: CameraOutputMode::Skip, ..default() },
+            game_camera::game_projection(),
+            Tonemapping::None,
+            DebandDither::Disabled,
+            RenderLayers::layer(SKY_LAYER),
+            SkyCamera,
+            crate::render_settings::WorldCamera,
+        ));
+    }
     println!(
         "sky: {} shells ({} gouraud), {} draws, {} triangles, {} textures; frame clear: {}",
         ls.sky.shells.len(), ls.sky.shells.iter().filter(|s| !s.textured()).count(), order, n_tris, ls.textures.len(),
@@ -234,12 +252,12 @@ struct SpawnedShells {
 }
 
 /// The shells of a sky block as draws (one per run of consecutive faces with the same texture, in shell, cluster and
-/// face order) on render layer `layer`, each given its components by `extra(entity, shell)` (the shell's SkyM
+/// face order), each given its components by `extra(entity, shell)` (the shell's SkyM
 /// `Transform`, a marker).
 fn spawn_shells(
     commands: &mut Commands,
     ls: &LevelSky,
-    layer: RenderLayers,
+    background: bool,
     meshes: &mut Assets<Mesh>,
     images: &mut Assets<Image>,
     materials: &mut Assets<SkyMaterial>,
@@ -253,6 +271,7 @@ fn spawn_shells(
         RenderAssetUsages::RENDER_WORLD,
     ));
     let tex_images: Vec<Handle<Image>> = ls.textures.iter().map(|t| images.add(sky_image(t))).collect();
+    let layer = RenderLayers::layer(if background { 0 } else { SKY_LAYER });
     let (mut order, mut n_tris) = (0u32, 0usize);
     for (si, shell) in ls.sky.shells.iter().enumerate() {
         // Runs of consecutive faces with the same texture, in cluster and face order: one draw each.
@@ -286,11 +305,15 @@ fn spawn_shells(
                 .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors);
             let mut e = commands.spawn((
                 Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(materials.add(SkyMaterial { texture: image, textured, order })),
+                MeshMaterial3d(materials.add(SkyMaterial { texture: image, textured, order, background })),
                 layer.clone(),
                 NoFrustumCulling,
                 Name::new(format!("sky shell {si} tex {tex}")),
             ));
+            if background {
+                use crate::pre_shadow::{BeforeShadows, WorldDrawOrder};
+                e.insert((BeforeShadows, WorldDrawOrder([WorldDrawOrder::SKY, order, 0, 0, 0])));
+            }
             extra(&mut e, si);
             order += 1;
         }
@@ -328,13 +351,14 @@ pub(crate) fn sky_image(t: &SkyTexture) -> Image {
 /// sky camera's output (module doc, "Output").
 fn main_camera_loads(
     sky_cam: Query<(), With<SkyCamera>>,
-    mut cams: Query<(&mut Camera, &mut Camera3d), Without<SkyCamera>>,
+    mut cams: Query<(&mut Camera, &mut Camera3d, Has<crate::fly_cam::FlyCam>), Without<SkyCamera>>,
 ) {
-    if sky_cam.is_empty() { return; }
-    for (mut cam, mut c3d) in &mut cams {
-        cam.clear_color = ClearColorConfig::None;
+    let separate = !sky_cam.is_empty();
+    for (mut cam, mut c3d, main) in &mut cams {
+        if !separate && !(main && world_background()) { continue; }
+        cam.clear_color = if separate { ClearColorConfig::None } else { ClearColorConfig::Default };
         cam.output_mode = CameraOutputMode::Write { blend_state: Some(BlendState::REPLACE), clear_color: ClearColorConfig::None };
-        c3d.depth_load_op = Camera3dDepthLoadOp::Load;
+        c3d.depth_load_op = if separate { Camera3dDepthLoadOp::Load } else { Camera3dDepthLoadOp::Clear(0.0) };
     }
 }
 
@@ -376,7 +400,7 @@ fn spawn_flight_sky(
     if *spawned { return; }
     *spawned = true;
     for e in &shells { commands.entity(e).despawn(); }
-    let s = spawn_shells(&mut commands, &f.0, RenderLayers::layer(SKY_LAYER), &mut meshes, &mut images, &mut materials, |e, si| {
+    let s = spawn_shells(&mut commands, &f.0, world_background(), &mut meshes, &mut images, &mut materials, |e, si| {
         e.insert((Transform::IDENTITY, SkyShellEntity { shell: si }));
     });
     println!("sky: the flight's: {} shells, {} draws, {} triangles, {} textures", f.0.sky.shells.len(), s.order, s.triangles, f.0.textures.len());

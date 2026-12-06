@@ -17,3 +17,13 @@ pub fn set_buffer(buffers: &mut Assets<ShaderBuffer>, h: &Handle<ShaderBuffer>, 
     }
     true
 }
+
+pub fn set_streamed_buffer(
+    buffers: &mut Assets<ShaderBuffer>, h: &Handle<ShaderBuffer>, bytes: &[u8], changed: &[std::ops::Range<usize>],
+) {
+    if buffers.get(h).is_some_and(ShaderBuffer::streams_updates) {
+        if let Some(mut buffer) = buffers.get_mut(h) { buffer.write_ranges(bytes, changed); }
+    } else {
+        set_buffer(buffers, h, bytes);
+    }
+}
