@@ -716,11 +716,12 @@ fn core_arms_tick(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
 
 /// 0x0b1a of kind 0 (`+0x50`), a captive (`0x3da2e0`): set up from the moby holding it (`+0x54`: sequence 9, or 6
 /// while it holds with `+0xc8`; its lights), then idle; let go (`+0x95` set by its holder) it is counted and gone.
-/// Kind 1 is the scientist in the swamp before the Dynamo. Kinds 2 and 3 are not ported.
+/// Kind 1 is the scientist in the swamp before the Dynamo, kind 2 the one surrounded by spitters.
 pub fn update_0b1a(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     match w.mobys[id].pv_i(0x50) {
         0 => {}
         1 => return swamp_scientist(w, id, ctx),
+        2 => return ambushed_scientist(w, id, ctx),
         _ => return,
     }
     match w.mobys[id].state {
@@ -752,7 +753,6 @@ pub fn update_0b1a(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
 /// when Ratchet enters the trigger cuboid. The original water spray is omitted.
 fn swamp_scientist(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     const AREA: usize = 0x58;
-    const COUNT_ON_EXIT: usize = 0x60;
     const VOICE: usize = 0x70;
     match w.mobys[id].state {
         0 => {
@@ -794,13 +794,65 @@ fn swamp_scientist(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 ctx.host.set_anim_speed(&w.mobys[id], speed);
             }
         }
-        2 if wrapped(w, id, ctx) => {
-            let m = &w.mobys[id];
-            if m.pv_i(COUNT_ON_EXIT) != 0 {
-                ctx.game.count_uid(m.uid);
-            }
-            w.delete(id);
-        }
+        2 if wrapped(w, id, ctx) => scientist_exit(w, id, ctx),
         _ => {}
     }
+}
+
+/// Oozla's second scientist (`0x3da4d0`, `0x3da780`) struggles until hit or until
+/// the attacking group loses a member, then plays his escape and dives away.
+fn ambushed_scientist(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+    const ATTACKERS: usize = 0x64;
+    const INITIAL_COUNT: usize = 0x68;
+    const VOICE: usize = 0x70;
+    let group = w.mobys[id].pv_i(ATTACKERS);
+    match (w.mobys[id].state, w.mobys[id].sub_state) {
+        (0, _) => {
+            if let Some(class) = w.class(w.mobys[id].o_class) {
+                w.mobys[id].scale = 1.4 * class.scale;
+            }
+            let count = super::props::group_alive(w, group);
+            play(w, id, ctx, 4, 0, 0);
+            let m = &mut w.mobys[id];
+            m.set_pv_i(INITIAL_COUNT, count as i32);
+            m.set_pv_i(VOICE, -1);
+            m.set_state(1, 0);
+        }
+        (1, 0) => {
+            let hit = w.hit_message(id).is_some_and(|h| h.tmpl.flags & 0x10001 != 0);
+            w.clear_hit(id);
+            if hit {
+                super::spitter::alarm_group(w, group);
+            }
+            let fewer_attackers = super::props::group_alive(w, group) < w.mobys[id].pv_i(INITIAL_COUNT) as usize;
+            if hit || fewer_attackers {
+                let voice = ctx.host.play_sound(&w.mobys[id], 0, 0);
+                play(w, id, ctx, 11, 0, 15);
+                let m = &mut w.mobys[id];
+                m.set_pv_i(VOICE, voice);
+                m.sub_state = 1;
+                m.update_dist = 0xff;
+            } else {
+                let voice = w.mobys[id].pv_i(VOICE);
+                if (voice < 0 || !ctx.host.sound_playing(voice)) && ctx.game.rng.randi(89) == 0 {
+                    let voice = ctx.host.play_sound(&w.mobys[id], 0, 0);
+                    w.mobys[id].set_pv_i(VOICE, voice);
+                }
+            }
+        }
+        (1, 1) if wrapped(w, id, ctx) => {
+            play(w, id, ctx, 3, 0, 15);
+            w.mobys[id].set_state(2, -1);
+        }
+        (2, _) if wrapped(w, id, ctx) => scientist_exit(w, id, ctx),
+        _ => {}
+    }
+}
+
+fn scientist_exit(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+    let m = &w.mobys[id];
+    if m.pv_i(0x60) != 0 {
+        ctx.game.count_uid(m.uid);
+    }
+    w.delete(id);
 }
