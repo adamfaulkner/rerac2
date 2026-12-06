@@ -186,6 +186,12 @@ impl Hud {
         Ok((px.bytes(), clut.bytes(), w, h))
     }
 
+    /// The raw 256-entry palette of frame `i` in CSM1 order.
+    pub fn frame_palette(&self, i: usize) -> Result<&[u8; 1024]> {
+        let (_, clut, _, _) = self.frame_parts(i)?;
+        Ok(clut.try_into().unwrap())
+    }
+
     /// Frame `i` with the raw GS alpha (0x80 = 1.0), as the renderer samples it.
     pub fn decode_frame_raw(&self, i: usize) -> Result<Texture> {
         let (px, clut, w, h) = self.frame_parts(i)?;

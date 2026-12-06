@@ -169,12 +169,12 @@ impl<'a> Toc<'a> {
         Ok((p.sectors > 0).then_some(p))
     }
 
-    /// Planet `level`'s picture lump in `HUD.WAD` (`crate::disc::planet_picture`): the header's rows at +0x1188
-    /// (`0x14ca30`), or the alternate set at +0x126c (`0x14cb14`) with `alt`; `None` for an empty row.
+    /// Planet `level`'s local map and globe lump in `HUD.WAD`: the header's rows at +0x1188
+    /// (`0x14ca30`), or the alternate set at +0x1268 (`0x14cb10`) with `alt`; `None` for an empty row.
     pub fn planet_picture(&self, level: usize, alt: bool) -> Result<Option<Part>> {
         let h = self.header(Global::Hud)?;
         if 0x1c <= level { return Ok(None); }
-        let o = if alt { 0x126c } else { 0x1188 } + level * 8;
+        let o = if alt { 0x1268 } else { 0x1188 } + level * 8;
         if o + 8 > h.len() { return Ok(None); }
         let p = Part { sector: h.u32(o)?, sectors: h.u32(o + 4)? };
         Ok((p.sectors > 0).then_some(p))

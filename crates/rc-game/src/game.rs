@@ -300,6 +300,8 @@ pub struct GameState {
     /// The card save asked for this tick (`0x30d658(force, level)`, [`GameState::autosave`] / `save_forced`): force,
     /// and its level (−1 the current); the engine runs it with the card (crate::save::autosave).
     pub autosave_ask: Option<(bool, i32)>,
+    /// Packed exploration masks, one per level, carried across level changes.
+    pub map_masks: [Option<crate::level_map::SavedMask>; crate::level_map::LEVELS],
     /// The level's state log (L06 `0x21dc50`, L09 `0x21dd90`: the head of the checkpoint block; crate::save::LogEntry)
     /// and the checkpoint's copy of it (the block's copy, L09 `0x21ea00`).
     pub state_log: Vec<crate::save::LogEntry>,
@@ -327,7 +329,7 @@ impl Default for GameState {
             mission_xp: vec![0; 0x30], mission_bolts: vec![0; 0x30], checkpoint: None, checkpoint_bits: Vec::new(), checkpoint_chunk: 0, last_checkpoint: None, messages: Vec::new(), help_state: 0, help_req: None, help_counts: vec![0; 0x100], help_shift: 0, help_shift_ticks: 0, help_aux: vec![0; 0x100], help_last: vec![0; 0x100], help_levels: vec![0; 0x100], help_queue: Vec::new(), help_close: None, hint_flags: [0; 5], no_item_area: false, variant: 0, chunk_request: None, items: vec![0; 0x40], quick_select: vec![0; 28], planets: vec![0; 0x1c], travel: Default::default(), ring: [0; 8], ammo: vec![0; 0x50], held: 0, wrench_out: false, trail_phase: 0.0, view_far: 1024.0, sky: Default::default(), markers: Vec::new(), scenes_seen: vec![false; 0x100], scenes: Default::default(), cameras: Default::default(), ship_parts: Vec::new(), underwater: false, fog: Default::default(), fog_flash: Default::default(), area_ask: Vec::new(), area_hero: Vec::new(), next_level: None, next_level_save: false, bolt_help_done: false, space_bolts: 0, space_bolts_shown: 0, rider_hits: 0, store_left: 0, path_openings: Vec::new(), robot_blast_frame: 0, arc_jitter: (0, [[0.0; 3]; 16]), skill_points: [0; crate::skill_points::LEN], cheats: [0; crate::cheats::LEN], race_times: [0; 10], play_time: 0, visited: vec![0; 0x1c], deaths: vec![0; 0x1c], puzzle: Default::default(), hacker: Default::default(),
             stock: [0xff; crate::vendor::STOCK_SLOTS], challenge: false, rac1_weapons: 0, vendor_open: None, vendor_virtual: None, vendor_phase: [0.0; 3], vendor_beam: [0.0; 2], prompt: Default::default(),
             armor: 0, crystals: 0, moonstones: 0, armor_offer: 0, mods_available: [0; 0x38], mods_bought: [0; 0x38], platinum_spent: 0, platinum_found: 0, platinum: vec![0; 0x70], flags: vec![0; FLAGS_LEN], arena_menu: None, arena_hud: None, arena_wipe: None, arena_results: None, arena_on: false, arena_drop: -1, fade_black: 0.0, fade_white: 0.0, screen_callback: None, hud_slots: Default::default(), held_fade: None, upgrades: Default::default(),
-            talk_records: vec![Default::default(); crate::moby::talk::RECORDS], npc_busy: false, autosave_ask: None, state_log: Vec::new(), checkpoint_log: Vec::new(), rumble: Default::default(),
+            talk_records: vec![Default::default(); crate::moby::talk::RECORDS], npc_busy: false, autosave_ask: None, map_masks: Default::default(), state_log: Vec::new(), checkpoint_log: Vec::new(), rumble: Default::default(),
         }
     }
 }
@@ -389,6 +391,7 @@ impl GameState {
             scenes_seen: old.scenes_seen,
             play_time: old.play_time,
             visited: old.visited,
+            map_masks: old.map_masks,
             deaths: old.deaths,
             stock: old.stock,
             challenge: old.challenge,

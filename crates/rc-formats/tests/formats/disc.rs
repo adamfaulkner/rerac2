@@ -229,3 +229,34 @@ fn maktar_chunks() {
     assert!(w.chunk(2).unwrap().is_none());
 }
 
+
+#[test]
+fn local_map_lumps_and_authored_placement() {
+    use rc_formats::disc::{level::{LevelWad, Lump}, level_map::{self, MapFile, MASK_BYTES}};
+    let Some(header) = read("RC2.HDR") else { eprintln!("skipped: no disc data"); return };
+    let toc = Toc::parse(&header).unwrap();
+    let hud = read("G/HUD.WAD").unwrap();
+    let aranos = read("G/LEVEL0.WAD").unwrap();
+    let overlay = LevelWad::parse(&aranos).unwrap().lump(Lump::Overlay).unwrap().unwrap();
+    let revision = BootElf::parse(&read("SCUS_972.68").unwrap()).unwrap().revision;
+    let placement = level_map::placements(overlay, revision).unwrap();
+    let empty = [5, 10, 15, 21, 27];
+    for level in 0..28 {
+        let pair = [false, true].map(|alt| toc.planet_picture(level, alt).unwrap());
+        assert_eq!(pair[0].is_none(), empty.contains(&level), "level {level}");
+        assert_eq!(pair[0].is_some(), pair[1].is_some(), "level {level}");
+        let [Some(regular), Some(alternate)] = pair else { continue };
+        let [map, alt] = [regular, alternate].map(|p| MapFile::parse(&hud[p.bytes()]).unwrap_or_else(|e| panic!("level {level}: {e}")));
+        assert_eq!(map.zones, alt.zones, "level {level}");
+        assert_eq!(map.runs(), alt.runs(), "level {level}");
+        if level == 1 {
+            let p = placement[level][0];
+            let point = p.pixel([277.5, 640.6]);
+            assert!((point[0] - 125.0).abs() < 0.01 && (point[1] - 27.0).abs() < 0.01);
+            let p = map.picture(&[0; MASK_BYTES], None);
+            assert_ne!(p.rgba, map.picture(&[255; MASK_BYTES], None).rgba);
+        }
+    }
+    let late = placement[20];
+    assert_ne!(late[0].pixel([400.0, 230.0]), late[1].pixel([400.0, 230.0]));
+}

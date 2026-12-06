@@ -1,6 +1,6 @@
 //! The planets' pictures of the pause's map and the ship's pages (L00 `0x351410` / `0x355508`): per level a
-//! WAD-compressed lump of `HUD.WAD` (the `HUD` header's rows at +0x1188, `0x14ca30`, and the alternate set at +0x126c,
-//! `0x14cb14`, used with the byte `0x1a7b05`; `{sector, size}` from the WAD's start), whose words `+0x10`, `+0x14`
+//! WAD-compressed lump of `HUD.WAD` (the `HUD` header's rows at +0x1188, `0x14ca30`, and the alternate set at +0x1268,
+//! `0x14cb10`, used with the byte `0x1a7b05`; `{sector, size}` from the WAD's start), whose words `+0x10`, `+0x14`
 //! and `+0x18` are the offsets of three PIFs: the planet's surface, a second strip and the globe's shading. The game
 //! builds three 128 × 128 textures (`0x3064b8(7, 7, …)`) of the first PIF's palette with each PIF's pixels, and
 //! draws the surface scrolling under the shading (`0x355508`: the kind per level `0x28a3b8`).

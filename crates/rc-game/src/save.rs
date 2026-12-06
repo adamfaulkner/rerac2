@@ -166,6 +166,9 @@ mod at {
     pub const SCENES: u32 = 0x139768;
     pub const SAVE_CLOCK: u32 = 0x1a7360;
     pub const PLAY_TIME: u32 = 0x1a7bc8;
+    pub const MAP_MASK: u32 = 0x18d278;
+    /// The per-level valid bits for the map mask, within the global flags chunk.
+    pub const MAP_VALID: u32 = 0x13965f;
     pub const MISSIONS: u32 = 0x19b2e8;
     pub const UID_BITS: u32 = 0x19b4a8;
     pub const VISITED: u32 = 0x1a7bf0;
@@ -268,6 +271,13 @@ impl GameState {
                 s.set_u8(Scope::Level(l), at::MISSIONS + k, v);
             }
             set_visited(s, l, self.visited.get(l).copied().unwrap_or(0));
+            if let Some(mask) = self.map_masks.get(l).and_then(Option::as_deref) {
+                if let Some(bytes) = s.bytes_mut(Scope::Level(l), at::MAP_MASK, crate::level_map::SAVE_BYTES) {
+                    bytes.copy_from_slice(mask);
+                    let at = at::MAP_VALID + l as u32 / 8;
+                    s.set_u8(G, at, s.u8(G, at) | (1 << (l % 8)));
+                }
+            }
         }
         if let Ok(l) = usize::try_from(self.level) {
             if let Some(b) = s.bytes_mut(Scope::Level(l), at::UID_BITS, 0x400) {
@@ -281,6 +291,13 @@ impl GameState {
     pub fn load(&mut self, s: &SaveData) {
         use Scope::Global as G;
         self.level = s.i32(G, at::LEVEL);
+        for (l, mask) in self.map_masks.iter_mut().enumerate() {
+            let valid = s.u8(G, at::MAP_VALID + l as u32 / 8) & (1 << (l % 8)) != 0;
+            *mask = s.bytes(Scope::Level(l), at::MAP_MASK, crate::level_map::SAVE_BYTES)
+                .filter(|_| valid)
+                .and_then(|bytes| <&[u8; crate::level_map::SAVE_BYTES]>::try_from(bytes).ok())
+                .map(|bytes| Box::new(*bytes));
+        }
         self.bolts = s.i32(G, at::BOLTS) as u32;
         self.raritanium = s.i32(G, at::RARITANIUM) as u32;
         self.max_health = s.i32(G, at::MAX_HEALTH);

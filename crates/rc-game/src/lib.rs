@@ -23,6 +23,7 @@ pub mod help;
 pub mod msgbox;
 pub mod hero;
 pub mod hud;
+pub mod level_map;
 pub mod level;
 pub mod light;
 pub mod memcard;

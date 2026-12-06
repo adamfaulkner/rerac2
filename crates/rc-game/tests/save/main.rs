@@ -145,3 +145,37 @@ mod card {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+#[test]
+fn local_map_exploration_survives_save_and_level_change() {
+    use rc_formats::disc::level_map::MapFile;
+    use rc_game::{level_map::Exploration, save::Scope};
+    let Some((mut s, _)) = blank() else { eprintln!("skipped: no disc data"); return };
+    let hdr = read("RC2.HDR").unwrap();
+    let toc = Toc::parse(&hdr).unwrap();
+    let hud = read("G/HUD.WAD").unwrap();
+    let part = toc.planet_picture(1, false).unwrap().unwrap();
+    let file = || MapFile::parse(&hud[part.bytes()]).unwrap();
+    let mut g = GameState::default();
+    // Legacy saves have no validity bit, even if they carry bytes in the reserved mask chunk.
+    s.bytes_mut(Scope::Level(1), 0x18d278, 0x800).unwrap().fill(0x55);
+    g.load(&s);
+    assert!(g.map_masks[1].is_none());
+    let mut map = Exploration::new(file(), g.map_masks[1].as_deref());
+    assert!(map.reveal([148.8, 358.2]));
+    assert!(!map.reveal([148.8, 358.2]));
+    g.map_masks[1] = Some(map.pack());
+    g.enter_level(2);
+    g.store(&mut s);
+    g = GameState::default();
+    let max = s.max();
+    let serialized = s.to_file().to_bytes(max);
+    let s = SaveData::from_file(s.tables, SaveFile::parse(&serialized, max).unwrap());
+    g.load(&s);
+    assert_eq!(g.level, 2);
+    assert!(g.map_masks[2].is_none());
+    g.enter_level(1);
+    let saved = g.map_masks[1].as_deref().unwrap();
+    assert_eq!(saved[0] & 1, 1, "Oozla's mask fits the lossless run encoding");
+    assert_eq!(Exploration::new(file(), Some(saved)).mask(), map.mask());
+}
