@@ -432,6 +432,8 @@ fn heal_test(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     // `0x3a07a8`: nothing in the line from 0.5 above it to his head (`0x189f00`).
     if w.coll_line(ctx, up(at, 0.5), up(ctx.hero.pos, 1.0), 0x12, None).is_some() { return; }
     w.mobys[id].state = 3;
+    // A collecting cluster owns the orbs until their flight ends, including across camera cuts.
+    w.mobys[id].update_dist = 0xff;
     let n = w.mobys[master].pv_b(pv::PENDING).wrapping_add(1);
     w.mobys[master].set_pv_b(pv::PENDING, n);
     if ctx.game.cheat(INVINCIBLE) { ctx.hero.damage.invincible = CHEAT_INVINCIBLE; }
@@ -644,5 +646,45 @@ pub fn draw(w: &mut MobyWorld, id: usize, cam: V3, out: &mut Vec<FxQuad>) {
             [wrap(e[0] * k * 0.5 + 0.5, 8.0), wrap(e[2] * k * 0.5 + 0.5, 8.0)]
         });
         out.push(FxQuad { fx: GLASS_FX, additive: false, corners, st, rgba: [GLASS_RGBA; 4] });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Host;
+    impl crate::moby::MobyHost for Host {}
+
+    #[test]
+    fn collecting_nanotech_finishes_after_camera_leaves() {
+        let mut world = MobyWorld::new(Vec::new());
+        let mut host = Host;
+        let mut hero = crate::hero::Hero::new();
+        let mut game = crate::game::GameState::default();
+        let level = crate::level::LevelData::default();
+        let mut parts = particles::Particles::new(None);
+        hero.pos = [101.0, 100.0, 100.0];
+        hero.hp = 3;
+        let mut ctx = Ctx {
+            host: &mut host, hero: &mut hero, game: &mut game, coll: None, scene: None,
+            hero_moby: None, hero_view: Default::default(), level: &level, parts: Some(&mut parts), view: None,
+        };
+        let master = create_at(&mut world, [220.0, 100.0, 100.0], 0).unwrap();
+        update(&mut world, master, &mut ctx);
+        free(&mut world, master, &mut ctx);
+        let id = create_at(&mut world, [100.0; 3], 0).unwrap();
+        for _ in 0..ORB_FLIGHT.1 + 2 {
+            world.tick([100.0; 3], &mut ctx);
+            if ctx.hero.hp == 4 { break; }
+        }
+        assert_eq!(ctx.hero.hp, 4);
+        assert!((0..8).any(|k| orb_of(&world, id, k).is_some()));
+
+        // Leave the pickup behind while its remaining orbs are still in flight.
+        for _ in 0..ORB_FLIGHT.1 {
+            world.tick([170.0, 100.0, 100.0], &mut ctx);
+        }
+        assert!((0..8).all(|k| orb_of(&world, id, k).is_none()));
     }
 }
