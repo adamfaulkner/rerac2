@@ -98,3 +98,21 @@ return to muOS. Keep per-run manifests, build commands, captures, raw
 timing and cleanup receipts under `work/handheld/`. Use the ReRAC
 runtime with the [ReRAC2 PortMaster build](../workflows/portmaster.md) and
 retain a known-good ReRAC2 release for rollback.
+
+## Oozla handheld regression replays
+
+Use the fixed RG40XX H profile and the local GLES 3.1 capture workflow. Start
+on level 1 with `RC_SCENES=0`, `RC_GIVE_ITEMS=10`, and
+`RC_MOBY_TRACE=47 RC_MOBY_TRACE_EVERY=1`. An outbound throw enters wrench
+state 10 and a returning throw enters state 11.
+
+| Replay | `RC_PLAY_SCRIPT` | Capture frame |
+| --- | --- | ---: |
+| Square after Ratchet crouches | `70-125:press R1,76:press SQUARE` | 155 |
+| R1 and Square on the same tick | `70:press R1+SQUARE` | 180 |
+| L1 aim and subsequent throw | `50-500:press L1,92-140:rstick 0 -0.55,180:press SQUARE` | 135 and 290 |
+
+Use a private 640×480 Weston output for `RC_CAPTURE_WINDOW=1` so the
+capture includes the handheld display lift. The Oozla spawn overlooks
+the factory facade. Use `RC_HERO_AT=273,383,121,-2.20` to check the
+nearby nanotech crate in the same profile.

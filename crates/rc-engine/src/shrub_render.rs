@@ -428,8 +428,10 @@ pub(crate) fn draw_distances(c: &LevelShrubClass, inst: &ShrubInstance, radius: 
     let distance = runtime_draw_distance(c, inst);
     let fade = billboard_f(c).unwrap_or(-1.0);
     if !fast_shrubs() { return (distance, fade); }
-    let distance = distance.min((radius * 28.0).clamp(24.0, 112.0));
-    let fade = if has_sprite { (fade * 0.55).min(distance - 8.0) } else { -1.0 };
+    let short = distance.min((radius * 28.0).clamp(24.0, 112.0));
+    let fade = if has_sprite { (fade * 0.55).min(short - 8.0) } else { -1.0 };
+    // Keep Oozla's distant trees on their inexpensive billboards.
+    let distance = if has_sprite && crate::level_load::level_index() == 1 { distance } else { short };
     (distance, fade)
 }
 

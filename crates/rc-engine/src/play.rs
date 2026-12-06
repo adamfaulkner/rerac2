@@ -2588,7 +2588,7 @@ fn draw_hud(
         // fights' HUD's (rc_game::ship), font 3 (FX texture 3: the arena's counters,
         // rc_game::moby::classes::arena::draw_hud) and the arena wipe's edge.
         let mut fx = std::collections::HashMap::new();
-        for id in [0x26u16, 0x20, 0x21, 0x27, 0x1f, rc_game::moby::classes::arena::FONT_3, rc_game::moby::classes::arena::WIPE_FX].into_iter().chain(rc_game::ship::HUD_FX).chain(rc_game::hud::SCREEN_FX) {
+        for id in [0x26u16, 0x20, 0x21, 0x27, 0x1f, rc_game::moby::classes::wrench::LOOK_MARKER_FX, rc_game::moby::classes::arena::FONT_3, rc_game::moby::classes::arena::WIPE_FX].into_iter().chain(rc_game::ship::HUD_FX).chain(rc_game::hud::SCREEN_FX) {
             if let Some(t) = level.0.particles.textures.as_ref().and_then(|t| t.fx_textures.get(id as usize)).and_then(Option::as_ref) {
                 fx.insert(id, (textures.len(), [t.width as f32, t.height as f32]));
                 // The HUD's atlas holds the GS's bytes (0x80 = 1.0); the FX textures' alpha is decoded to 0..0xff (their

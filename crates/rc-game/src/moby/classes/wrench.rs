@@ -12,7 +12,7 @@
 //! or the floor, else on a moby [`hit_sound`]'s 0 or 1 (none on a moby whose health block says so); 0xb looped while
 //! it flies (started as it leaves the hand, stopped when it is caught).
 //!
-//! Not ported: the sparks (`0x38ce80`), the trail (`0x323c90`, `+0x70`), the look stance marker (`0x2db498`), the glow
+//! Not ported: the sparks (`0x38ce80`), the trail (`0x323c90`, `+0x70`), the glow
 //! (`0x2e7920`), the gravity frames, the floor skim of the throw (`0x31ce20`), the jump attack's floor strike
 //! (`0x2b3aa0`: its sound 2 and sparks).
 
@@ -27,6 +27,8 @@ const DAMAGE: f32 = 1.0;
 const DAMAGE_JUMP: f32 = 2.0;
 /// `t[3]` of the wrench's templates.
 const NO_KNOCK_LIMIT: f32 = 5627.987;
+/// The look-stance marker at the center of the view.
+pub const LOOK_MARKER_FX: u16 = 0x25;
 
 fn pv_f(m: &Moby, o: usize) -> f32 { m.pvars.get(o..o + 4).map_or(0.0, |b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])) }
 fn set_pv_f(m: &mut Moby, o: usize, v: f32) {
@@ -262,6 +264,12 @@ fn flight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     if m_state == 0 { return; }
     // A wall on the way back sends it home.
     let pos = w.mobys[id].pos;
+    // The flying wrench tumbles around its own Z while its trajectory follows the throw direction.
+    let rows = &mut w.mobys[id].rows;
+    let [x, y, _] = *rows;
+    let (sin, cos) = (24.434_608_f32 / 60.0).sin_cos();
+    rows[0] = add(scale(x, cos), scale(y, sin));
+    rows[1] = add(scale(x, -sin), scale(y, cos));
     if let Some(_o) = ctx.coll.and_then(|c| crate::collision::coll_line_m(c, None, prev, pos, crate::collision::QueryFlags(2), None)) {
         if ctx.hero.melee.wall_hit == 0 {
             ctx.hero.melee.wall_hit = 1;

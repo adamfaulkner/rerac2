@@ -345,6 +345,8 @@ pub enum OcclusionFallback {
     AllVisible = 1,
     /// 2: the octant override if the level has one, else the previous mask.
     Octants = 2,
+    /// Use the face neighbours when available, or leave visibility to the frustum outside coverage.
+    NeighboursOrAllVisible,
 }
 
 /// Where `0x15f610` ("previous mask") points.
@@ -398,7 +400,7 @@ impl OcclusionState {
         } else {
             self.missed = true;
             let mut done = false;
-            if fallback == OcclusionFallback::Neighbours {
+            if matches!(fallback, OcclusionFallback::Neighbours | OcclusionFallback::NeighboursOrAllVisible) {
                 // GetOcclGridFromPair (0x218f50): fraction = p*0.25 - (float)cell; < 0.5 tries the -1 side first.
                 let pair = |frac: f32, lo: [i32; 3], hi: [i32; 3]| {
                     let (a, b) = if frac < 0.5 { (lo, hi) } else { (hi, lo) };
@@ -422,7 +424,7 @@ impl OcclusionState {
             if !done {
                 let all = [0xff; MASK_BYTES];
                 self.mask = match fallback {
-                    OcclusionFallback::AllVisible => all,
+                    OcclusionFallback::AllVisible | OcclusionFallback::NeighboursOrAllVisible => all,
                     OcclusionFallback::Octants if o.octants.is_some() => *o.octants.as_ref().unwrap().mask_for(camera),
                     _ => if debug_camera { all } else { self.previous_mask(o).unwrap_or(all) },
                 };
@@ -465,6 +467,10 @@ mod tests {
         // Far outside: previous (the union) is kept; with the debug camera everything is visible.
         let m = *s.update(Some(&o), OcclusionMode::Active, OcclusionFallback::Neighbours, false, [500.0, 0.0, 0.0]);
         assert!(OcclBits::from_bit(0).visible(&m) && !OcclBits::from_bit(5).visible(&m));
+        let m = *s.update(Some(&o), OcclusionMode::Active, OcclusionFallback::NeighboursOrAllVisible, false, [33.0, 20.5, 12.5]);
+        assert!(OcclBits::from_bit(0).visible(&m) && !OcclBits::from_bit(10).visible(&m));
+        let m = *s.update(Some(&o), OcclusionMode::Active, OcclusionFallback::NeighboursOrAllVisible, false, [500.0, 0.0, 0.0]);
+        assert!(OcclBits::from_bit(5).visible(&m));
         let m = *s.update(Some(&o), OcclusionMode::Active, OcclusionFallback::Neighbours, true, [500.0, 0.0, 0.0]);
         assert!(OcclBits::from_bit(5).visible(&m));
         let m = *s.update(Some(&o), OcclusionMode::Active, OcclusionFallback::AllVisible, false, [36.5, 20.5, 12.5]);

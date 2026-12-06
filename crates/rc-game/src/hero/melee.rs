@@ -531,7 +531,9 @@ impl Hero {
         let mask = it.trigger;
         let pressed = |n: i32| env.pad.pressed_within(mask, n).is_some();
         let held_r1 = env.pad.held & button::R1 != 0;
-        let grounded_ok = self.land_lag == 0 && (self.group < 2 || (self.group == 4 && self.jump.landed != 0));
+        let crouched_throw = held_r1 && self.state == 4;
+        let grounded_ok = self.land_lag == 0
+            && (self.group < 2 || crouched_throw || (self.group == 4 && self.jump.landed != 0));
         if grounded_ok {
             if !pressed(10) { return false; }
             let mut id = 0x13;

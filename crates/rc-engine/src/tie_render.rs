@@ -568,8 +568,8 @@ fn spawn_ties_on(
     let mut colour_bytes = Vec::new();
     let mut models = Vec::with_capacity(ties.instances.len());
     let mut lod_inputs = Vec::with_capacity(ties.instances.len());
-    // Aranos uses ties for room structures as well as small props.
-    let short_props = cfg!(feature = "rg40xxh") && crate::level_load::level_index() != 0
+    // Aranos rooms and Oozla's factory use separate ties for pieces of the same structure.
+    let short_props = cfg!(feature = "rg40xxh") && !matches!(crate::level_load::level_index(), 0 | 1)
         && std::env::var("RC_SHORT_PROPS").as_deref() == Ok("1");
     let compact_endako = cfg!(feature = "rg40xxh") && layer.is_none() && crate::level_load::level_index() == 3
         && std::env::var("RC_ENDAKO_PROP_DISTANCE").as_deref() == Ok("1");
