@@ -716,9 +716,13 @@ fn core_arms_tick(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
 
 /// 0x0b1a of kind 0 (`+0x50`), a captive (`0x3da2e0`): set up from the moby holding it (`+0x54`: sequence 9, or 6
 /// while it holds with `+0xc8`; its lights), then idle; let go (`+0x95` set by its holder) it is counted and gone.
-/// Its other kinds are not ported.
+/// Kind 1 is the scientist in the swamp before the Dynamo. Kinds 2 and 3 are not ported.
 pub fn update_0b1a(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
-    if w.mobys[id].pv_i(0x50) != 0 { return; }
+    match w.mobys[id].pv_i(0x50) {
+        0 => {}
+        1 => return swamp_scientist(w, id, ctx),
+        _ => return,
+    }
     match w.mobys[id].state {
         0 => {
             let m = &mut w.mobys[id];
@@ -741,5 +745,62 @@ pub fn update_0b1a(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 w.delete(id);
             }
         }
+    }
+}
+
+/// L01 `0x3da4a4` and `0x3da5b8`: the stranded scientist treads water, then dives
+/// when Ratchet enters the trigger cuboid. The original water spray is omitted.
+fn swamp_scientist(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+    const AREA: usize = 0x58;
+    const COUNT_ON_EXIT: usize = 0x60;
+    const VOICE: usize = 0x70;
+    match w.mobys[id].state {
+        0 => {
+            let class = w.mobys[id].o_class;
+            if let Some(scale) = w.class(class).map(|class| class.scale) {
+                w.mobys[id].scale = 1.3 * scale;
+            }
+            play(w, id, ctx, 2, 0, 0);
+            let m = &mut w.mobys[id];
+            m.set_pv_i(VOICE, -1);
+            m.set_state(1, 0);
+        }
+        1 => {
+            let voice = w.mobys[id].pv_i(VOICE);
+            let speaking = voice >= 0 && ctx.host.sound_playing(voice);
+            let rescued = ctx.level.in_cuboid(w.mobys[id].pv_i(AREA), ctx.hero.pos);
+            if rescued {
+                let voice = ctx.host.play_sound(&w.mobys[id], 0, 0);
+                w.mobys[id].set_pv_i(VOICE, voice);
+                play(w, id, ctx, 3, 0, 10);
+                w.mobys[id].set_state(2, -1);
+                return;
+            }
+            if !speaking {
+                let voice = if ctx.game.rng.randi(79) == 0 {
+                    ctx.host.play_sound(&w.mobys[id], 0, 0)
+                } else {
+                    -1
+                };
+                w.mobys[id].set_pv_i(VOICE, voice);
+            }
+            if wrapped(w, id, ctx) {
+                let next = if ctx.game.rng.randi(3) == 0 { 2 } else { 1 };
+                if super::props::seq(w, id, ctx) != next {
+                    let blend = ctx.game.rng.rand_range(8, 15);
+                    play(w, id, ctx, next, 0, blend);
+                }
+                let speed = ctx.game.rng.randf(0.7, 1.1);
+                ctx.host.set_anim_speed(&w.mobys[id], speed);
+            }
+        }
+        2 if wrapped(w, id, ctx) => {
+            let m = &w.mobys[id];
+            if m.pv_i(COUNT_ON_EXIT) != 0 {
+                ctx.game.count_uid(m.uid);
+            }
+            w.delete(id);
+        }
+        _ => {}
     }
 }

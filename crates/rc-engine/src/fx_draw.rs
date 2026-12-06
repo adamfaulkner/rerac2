@@ -98,6 +98,11 @@ impl Material for FxPrimMaterial {
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         crate::render_compat::specialize(descriptor);
+        if cfg!(feature = "rg40xxh") && crate::display_blend::fast_effects() {
+            // Large surfaces such as the swamp cross the eye plane.
+            descriptor.vertex.shader_defs.push("FX_PERSPECTIVE".into());
+            if let Some(f) = descriptor.fragment.as_mut() { f.shader_defs.push("FX_PERSPECTIVE".into()); }
+        }
         descriptor.primitive.cull_mode = None;
         if key.bind_group_data.opaque {
             crate::gs_state::GsPass::Opaque.specialize(descriptor);

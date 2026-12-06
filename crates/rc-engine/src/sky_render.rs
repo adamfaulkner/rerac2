@@ -146,6 +146,12 @@ impl Material for SkyMaterial {
                 depth.depth_write_enabled = Some(false);
             }
         }
+        if cfg!(feature = "rg40xxh") {
+            // The shells can cross the eye plane during a pan. Keep their
+            // sampled attributes bounded at newly clipped vertices.
+            descriptor.vertex.shader_defs.push("SKY_PERSPECTIVE".into());
+            if let Some(f) = descriptor.fragment.as_mut() { f.shader_defs.push("SKY_PERSPECTIVE".into()); }
+        }
         if textured {
             descriptor.vertex.shader_defs.push("SKY_TEXTURED".into());
             if let Some(f) = descriptor.fragment.as_mut() { f.shader_defs.push("SKY_TEXTURED".into()); }
