@@ -25,7 +25,13 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-weston --backend=headless --renderer=gl --width=1280 --height=960 \
+width=1280
+height=960
+if [[ ${RERAC2_QA_HANDHELD:-0} == 1 ]]; then
+    width=640
+    height=480
+fi
+weston --backend=headless --renderer=gl --width="$width" --height="$height" \
     --idle-time=0 --socket="$WAYLAND_DISPLAY" --no-config --log="$weston_log" &
 weston_pid=$!
 for _ in {1..100}; do

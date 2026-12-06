@@ -59,6 +59,10 @@ else
     mkdir -- "$out/symbols"
 fi
 args=(--locked --release --target-dir "$target_dir" --target "$target" "${packages[@]}" --features rc-engine/rg40xxh)
+if [[ ${RERAC2_ARM_QA:-0} == 1 ]]; then
+    args+=(--features rc-engine/qa)
+    printf 'qa=1\n' >>"$out/build-options.txt"
+fi
 if [[ -n $profile ]]; then
     cargo rustc "${args[@]}" -- "-Cprofile-use=$profile" 2>&1 | tee "$out/build.log"
 else

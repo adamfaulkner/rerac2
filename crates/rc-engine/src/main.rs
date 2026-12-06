@@ -56,6 +56,8 @@ mod no_clusters;
 mod occlusion;
 mod particle_render;
 mod play_camera;
+#[cfg(feature = "qa")]
+mod qa;
 mod render_settings;
 mod render_compat;
 mod vertex_data;

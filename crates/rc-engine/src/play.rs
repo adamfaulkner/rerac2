@@ -56,6 +56,8 @@ impl Plugin for PlayPlugin {
         if cfg!(feature = "rg40xxh") {
             app.add_systems(Update, hide_world_during_movie);
         }
+        #[cfg(feature = "qa")]
+        crate::qa::configure(app).expect("QA configuration");
     }
 }
 
@@ -454,6 +456,7 @@ fn tick(
     mut parts: Option<ResMut<crate::particle_render::ParticleSim>>,
     mut card: Option<ResMut<crate::card::Card>>,
     mut lights: Option<ResMut<crate::moby_render::PointLightFrame>>,
+    #[cfg(feature = "qa")] mut survey: Option<ResMut<crate::qa::Survey>>,
 ) {
     // The game drives the particles (crate::particles of rc_game on the shared pool; R&C1's own tick stays off).
 
@@ -668,14 +671,26 @@ fn tick(
     if std::mem::take(&mut p.movie_started) {
         if let Some(out) = audio.as_deref_mut() { out.system().movie_stop(); }
     }
+    #[cfg(feature = "qa")]
+    let survey_input = survey.as_mut().map(|qa| {
+        let active = p.game.scenes.mode == rc_game::scene::PLAY
+            && !p.game.travel.blocks_play() && p.game.next_level.is_none();
+        let scripted = script.0.is_some();
+        let (eye, rows) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
+        qa.step(&p.hero, &p.game, p.ship.as_ref(), eye, rows[0], level.0.collision.as_ref(), active, scripted)
+    });
     let input = match &script.0 {
         Some(s) => {
             let input = s.at(p.ticks);
             if input != rc_game::pad::PadInput::neutral() { crate::benchmark::note_script_input(p.ticks); }
             input
         }
-        None if *source == CameraSource::Play => frame.0,
-        None => rc_game::pad::PadInput::neutral(),
+        None => {
+            #[cfg(feature = "qa")]
+            if let Some(input) = survey_input { input } else if *source == CameraSource::Play { frame.0 } else { rc_game::pad::PadInput::neutral() }
+            #[cfg(not(feature = "qa"))]
+            if *source == CameraSource::Play { frame.0 } else { rc_game::pad::PadInput::neutral() }
+        }
     };
     // The mirror cheat (byte 4, rc_game::cheats): the sticks' x and ← / → swapped (`0x3306b0`).
     p.pad.update(Some(&input.bytes()), p.game.cheat(rc_game::cheats::cheat::MIRROR));
@@ -720,6 +735,11 @@ fn tick(
         return;
     }
     p.game.frame += 1;
+    #[cfg(feature = "qa")]
+    if survey.is_some() {
+        p.hero.damage.invincible = p.hero.damage.invincible.max(2);
+        if p.hero.hp > 0 { p.hero.hp = p.game.max_health; }
+    }
     // `0x3596d0`: the play time (NTSC: one a frame).
     p.game.play_time += 1;
     match p.game.scenes.mode {
@@ -1198,6 +1218,8 @@ fn tick(
         }
         let heard = listener(&p.camera);
         if let Some(f) = p.ship.as_mut() {
+            #[cfg(feature = "qa")]
+            if survey.is_some() && f.hull > 0 { f.hull = 100; }
             let sound = audio.as_deref_mut().map(|o| crate::mobys::HostSound { system: o.system(), listener: heard, tick: p.ticks, loops: &mut mobys.loop_slots });
             let mut host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: None, hero_chains: &[], chains: Some(&mobys.chains), camera: f.pos, camera_rows: f.rows, sound };
             let scene = crate::mobys::scene_of(&mobys.snap, &mobys.coll, &mobys.cache);
@@ -1369,6 +1391,12 @@ fn tick(
     // the objects spawn again by their rules (the ones gone for good stay out), Ratchet there with full health. The
     // fade is not ported.
     if p.hero.damage.dead && p.death_fade.is_none() {
+        #[cfg(feature = "qa")]
+        if let Some(qa) = survey.as_mut() {
+            qa.recover(&p.hero, p.game.level);
+            death_reset(p, &level.0);
+            return;
+        }
         p.game.count_death();
         p.death_fade = Some(0);
     }

@@ -17,6 +17,8 @@ gles = ["wgpu/gles"]
 rg40xxh = ["gles", "rc-game/rg40xxh"]
 # `cargo run -p rc-engine --features dev` links Bevy as a dynamic library: seconds, not minutes, per rebuild.
 dev = ["bevy/dynamic_linking"]
+# Exploration controller and evidence capture for isolated gameplay QA runs.
+qa = []
 
 [dependencies]
 bevy = "0.19"
