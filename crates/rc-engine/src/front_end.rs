@@ -38,7 +38,7 @@ use rc_game::front_end::{clock_seed, Assets as FrontAssets, FrontEnd, Request};
 use rc_game::{gui, menus};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// The layer's textures: the front end's texture set, then these.
 const SPLASH0: usize = 3;
@@ -78,7 +78,15 @@ impl Data {
     pub(crate) fn assets(&self) -> &FrontAssets { &self.assets }
     pub(crate) fn textures(&self) -> &[Texture] { &self.textures }
 
-    pub fn load(root: &Path) -> Result<Data> {
+    /// Font and GUI art is shared by all the gameplay HUDs in this process.
+    pub(crate) fn for_game(root: &Path) -> Result<Arc<Self>> {
+        static DATA: OnceLock<Arc<Data>> = OnceLock::new();
+        if let Some(data) = DATA.get() { return Ok(Arc::clone(data)); }
+        let data = Arc::new(Self::load(root, false)?);
+        Ok(Arc::clone(DATA.get_or_init(|| data)))
+    }
+
+    fn load(root: &Path, title: bool) -> Result<Data> {
         let read = |rel: &str| crate::disc_source::read(root, rel);
         let hdr = read("RC2.HDR")?;
         let t = Toc::parse(&hdr).context("RC2.HDR")?;
@@ -92,7 +100,7 @@ impl Data {
         let sprites = gui_sprite::parse(&gui)?;
         let elf = read("SCUS_972.68")?;
         let boot = BootElf::parse(&elf)?;
-        let sound = if crate::audio_out::enabled() {
+        let sound = if title && crate::audio_out::enabled() {
             let load = || -> Result<MenuAudio> {
                 Ok(MenuAudio { system: AudioSystem::standalone_bank(blob.sound_bank()?), defs: boot.front_sound_defs()? })
             };
@@ -110,9 +118,18 @@ impl Data {
         let opaque = |p: Picture| { let mut rgba = p.rgba; rgba.chunks_mut(4).for_each(|c| c[3] = 0x80); Texture { width: p.width, height: p.height, rgba } };
         let mut textures: Vec<Texture> = blob.textures()?.into_iter().map(|p| Texture { width: p.width, height: p.height, rgba: p.rgba }).collect();
         if textures.len() != SPLASH0 { anyhow::bail!("the front end has {} textures, {SPLASH0} expected", textures.len()); }
-        for i in 0..3 { textures.push(opaque(blob.splash(i)?)); }
-        textures.push(opaque(blob.backdrop()?));
+        if title {
+            for i in 0..3 { textures.push(opaque(blob.splash(i)?)); }
+            textures.push(opaque(blob.backdrop()?));
+        } else {
+            // Keep the movie's authored slot number without packing title-only artwork.
+            textures.resize_with(MOVIE, || Texture { width: 1, height: 1, rgba: vec![0; 4] });
+        }
         textures.push(Texture { width: 512, height: 416, rgba: [0, 0, 0, 0x80].repeat(512 * 416) });
+        if !title {
+            return Ok(Data { root: root.to_path_buf(), assets, textures, movies: Vec::new(), movie_files: Vec::new(),
+                icons: Default::default(), option_rows: Vec::new(), sound });
+        }
         let movies = (0..64).map(|r| t.movie(r)).collect::<rc_formats::buf::Result<Vec<_>>>()?;
         // The save pages' images (rc_game::menus): the slots' icons, the bolt, the page's picture.
         let mut icons = std::collections::HashMap::new();
@@ -320,7 +337,7 @@ pub struct FrontEndPlugin {
 impl FrontEndPlugin {
     pub fn new(root: &Path) -> Result<FrontEndPlugin> {
         let script = std::env::var("RC_PLAY_SCRIPT").ok().map(|s| crate::input_map::Script::parse(&s).map_err(anyhow::Error::msg)).transpose()?;
-        Ok(FrontEndPlugin { data: Mutex::new(Some(Data::load(root)?)), script })
+        Ok(FrontEndPlugin { data: Mutex::new(Some(Data::load(root, true)?)), script })
     }
 }
 

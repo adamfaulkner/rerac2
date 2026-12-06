@@ -107,6 +107,12 @@ impl LevelWadReader {
         self.file.read_exact(&mut bytes)?;
         Ok(Some(bytes))
     }
+
+    /// Decode the arrival pictures without reading the rest of the level.
+    pub fn planet_pictures(&mut self) -> io::Result<Option<PlanetPictures>> {
+        let Some(lump) = self.lump(Lump::Transition)? else { return Ok(None) };
+        decode_planet_pictures(&lump).map(Some).map_err(io::Error::other)
+    }
 }
 
 impl<'a> LevelWad<'a> {
@@ -146,21 +152,7 @@ impl<'a> LevelWad<'a> {
     /// its caption (PIFs, `0x2fe120`'s TEX0). `None` without the lump.
     pub fn planet_pictures(&self) -> Result<Option<PlanetPictures>> {
         let Some(lump) = self.lump(Lump::Transition)? else { return Ok(None) };
-        let block = crate::wad::decompress(lump)?;
-        let w = |o: usize| Buf(&block).i32(o);
-        let pif = |o: i32| -> Result<Option<crate::texture::Texture>> {
-            if o <= 0 || block.len() <= o as usize { return Ok(None); }
-            Ok(Some(crate::pif::Pif::parse_at(&block, o as usize)?.decode()?))
-        };
-        let picture = pif(w(4)?)?;
-        let mut captions = Vec::new();
-        for k in 0..6 {
-            match pif(w(8 + 4 * k)?)? {
-                Some(t) => captions.push(t),
-                None => break,
-            }
-        }
-        Ok(Some(PlanetPictures { picture, captions }))
+        decode_planet_pictures(lump).map(Some)
     }
 
     /// A lump of the data part (exact size), `None` when empty.
@@ -168,6 +160,24 @@ impl<'a> LevelWad<'a> {
         let data = &self.file[self.data.clone()];
         Ok(lump_range(data, data.len(), l)?.map(|range| &data[range]))
     }
+}
+
+fn decode_planet_pictures(lump: &[u8]) -> Result<PlanetPictures> {
+    let block = crate::wad::decompress(lump)?;
+    let w = |o: usize| Buf(&block).i32(o);
+    let pif = |o: i32| -> Result<Option<crate::texture::Texture>> {
+        if o <= 0 || block.len() <= o as usize { return Ok(None); }
+        Ok(Some(crate::pif::Pif::parse_at(&block, o as usize)?.decode()?))
+    };
+    let picture = pif(w(4)?)?;
+    let mut captions = Vec::new();
+    for k in 0..6 {
+        match pif(w(8 + 4 * k)?)? {
+            Some(t) => captions.push(t),
+            None => break,
+        }
+    }
+    Ok(PlanetPictures { picture, captions })
 }
 
 #[cfg(test)]
@@ -183,7 +193,7 @@ mod tests {
             let wad = LevelWad::parse(&bytes).unwrap();
             let mut reader = LevelWadReader::new(File::open(&path).unwrap()).unwrap();
             for lump in [Lump::Overlay, Lump::CoreIndex, Lump::CoreData, Lump::Lump3, Lump::HudHeader,
-                Lump::HudBank0, Lump::HudBank1, Lump::HudBank2, Lump::HudBank3] {
+                Lump::HudBank0, Lump::HudBank1, Lump::HudBank2, Lump::HudBank3, Lump::Transition] {
                 assert_eq!(reader.lump(lump).unwrap().as_deref(), wad.lump(lump).unwrap(), "level {index}, {lump:?}");
             }
         }

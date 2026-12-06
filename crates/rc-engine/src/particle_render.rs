@@ -477,6 +477,25 @@ fn build_sprites(
     sim.culled = culled;
     sim.other_kinds += other;
 
+    // Large, overlapping quads from space combat can cover the entire view dozens of times.
+    // Limit their projected area on the handheld while keeping particle simulation and draw order.
+    const SPACE_MAX_CORNER: f32 = 30.0;
+    const SPACE_BILLBOARD_AREA: f32 = 0.5 * 512.0 * 416.0;
+    let limit_space = cfg!(feature = "rg40xxh")
+        && rc_game::travel::space_level(crate::level_load::level_index() as i32);
+    let projected_corner = |size: f32, z: f32| size * size_px / (z + 0.5);
+    let limit_corner = |size, z| projected_corner(size, z).min(SPACE_MAX_CORNER);
+    let space_scale = if limit_space {
+        // Each billboard spans the four corners ±a and ±b, with a 1.0625 vertical scale.
+        let area = 2.125 * items.iter().filter_map(|it| {
+            let r = &sim.sys.pool.recs[it.index];
+            (r[1] & 3 == 0).then(|| limit_corner(f32::from_bits(rec::u32(r, 0xc)), it.c.z).powi(2))
+        }).sum::<f32>();
+        (SPACE_BILLBOARD_AREA / area.max(SPACE_BILLBOARD_AREA)).sqrt()
+    } else {
+        1.0
+    };
+
     let ParticleMesh { sprites: groups, buffers: handles } = &mut *mesh;
     for g in groups.iter_mut() { g.clear(); }
     for it in &items {
@@ -505,7 +524,7 @@ fn build_sprites(
             let (s, c) = (theta.sin() * k, theta.cos() * k);
             ([c, s], [-s, c])
         } else {
-            let q = size * size_px / (it.c.z + 0.5);
+            let q = if limit_space { limit_corner(size, it.c.z) * space_scale } else { projected_corner(size, it.c.z) };
             let (s, c) = (theta.sin() * q, theta.cos() * q);
             ([c, 1.0625 * s], [-s, 1.0625 * c])
         };

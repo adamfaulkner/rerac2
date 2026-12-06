@@ -50,7 +50,11 @@ pub struct LevelBundle {
 
 /// Loads level `index`: the one load path of the boot and of every change.
 pub fn load_bundle(root: &std::path::Path, index: u32) -> anyhow::Result<LevelBundle> {
-    Ok(LevelBundle { index, level: crate::level_load::load_level(root, index)? })
+    let level = crate::level_load::load_level(root, index)?;
+    if level.collision.is_some() && std::env::var("RC_PLAY").as_deref() != Ok("0") {
+        let _ = crate::front_end::Data::for_game(root).map_err(|e| eprintln!("play: no HUD ({e:#})"));
+    }
+    Ok(LevelBundle { index, level })
 }
 
 /// The loader of the next level.
@@ -73,7 +77,16 @@ impl LevelChange {
         if self.load.as_ref().is_some_and(|l| l.index == index) { return; }
         crate::benchmark::milestone("level_request", index as i32);
         let root: PathBuf = crate::level_load::extracted_root();
-        let t = std::thread::Builder::new().name(format!("level {index:02} load")).spawn(move || load_bundle(&root, index));
+        let t = std::thread::Builder::new().name(format!("level {index:02} load")).spawn(move || {
+            let bundle = load_bundle(&root, index)?;
+            if bundle.level.collision.is_some() && !rc_game::travel::space_level(index as i32) {
+                // The first destination frame can request either landing scene, depending on Clank.
+                for clank in [true, false] {
+                    let _ = crate::play::space_scene(&root, rc_game::travel::Travel::lump(false, clank));
+                }
+            }
+            Ok(bundle)
+        });
         let (thread, result) = match t {
             Ok(h) => (Some(h), None),
             Err(e) => (None, Some(Err(anyhow::anyhow!("cannot start the level loader thread: {e}")))),

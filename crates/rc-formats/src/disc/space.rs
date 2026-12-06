@@ -30,7 +30,7 @@ const SCENE_ROWS: usize = 8;
 pub const SCENE_LUMPS: usize = 4;
 
 /// Scene lump `lump`'s part of `SPACE.WAD`.
-pub(crate) fn scene_part(toc: &Toc, lump: usize) -> Result<Part> {
+pub fn scene_part(toc: &Toc, lump: usize) -> Result<Part> {
     if lump >= SCENE_LUMPS { return crate::buf::invalid(format!("ship scene lump {lump}")); }
     let h = toc.header(Global::Space)?;
     let o = SCENE_ROWS + 8 * lump;
@@ -54,7 +54,12 @@ pub fn scene(toc: &Toc, wad: &[u8], lump: usize) -> Result<crate::scene::Scene> 
     let r = scene_part(toc, lump)?.bytes();
     if r.is_empty() { return crate::buf::invalid(format!("ship scene lump {lump}: no sectors")); }
     let b = Buf(wad).sub(r.start, r.len().min(wad.len().saturating_sub(r.start)), "ship scene lump")?;
-    crate::scene::Scene::from_lump(b.bytes(), lump, crate::scene::Region::Ntsc)
+    decode_scene(b.bytes(), lump)
+}
+
+/// Decode the bytes of a single ship scene, as selected by `scene_part`.
+pub fn decode_scene(bytes: &[u8], lump: usize) -> Result<crate::scene::Scene> {
+    crate::scene::Scene::from_lump(bytes, lump, crate::scene::Region::Ntsc)
 }
 
 /// The ship scenes' sound effects, streamed by dialogue IDs 5000–5006 (L00 `0x32e708`).
@@ -102,20 +107,29 @@ pub struct Transition {
     pub raw: Vec<u8>,
 }
 
-/// The flight lump of `kind`, read and decompressed.
-pub fn transition(toc: &Toc, wad: &[u8], kind: usize) -> Result<Transition> {
+/// The compressed flight lump's part of `SPACE.WAD`.
+pub fn transition_part(toc: &Toc, kind: usize) -> Result<Part> {
     if kind >= TRANSITION_KINDS { return crate::buf::invalid(format!("flight lump kind {kind}")); }
     let h = toc.header(Global::Space)?;
     let o = TRANSITION_ROWS + 8 * kind;
-    let r = Part { sector: h.u32(o)?, sectors: h.u32(o + 4)? }.bytes();
+    Ok(Part { sector: h.u32(o)?, sectors: h.u32(o + 4)? })
+}
+
+/// The flight lump of `kind`, read and decompressed.
+pub fn transition(toc: &Toc, wad: &[u8], kind: usize) -> Result<Transition> {
+    let r = transition_part(toc, kind)?.bytes();
     if r.is_empty() { return crate::buf::invalid(format!("flight lump {kind}: no sectors")); }
     let b = Buf(wad).sub(r.start, r.len().min(wad.len().saturating_sub(r.start)), "flight lump")?;
-    let raw = crate::wad::decompress(b.bytes())?;
-    if raw.len() < 0x80 { return crate::buf::invalid(format!("flight lump {kind}: {} bytes", raw.len())); }
-    Ok(Transition { kind, raw })
+    Transition::decode(b.bytes(), kind)
 }
 
 impl Transition {
+    /// Decode the bytes of a single flight lump, as selected by `transition_part`.
+    pub fn decode(bytes: &[u8], kind: usize) -> Result<Self> {
+        let raw = crate::wad::decompress(bytes)?;
+        if raw.len() < 0x80 { return crate::buf::invalid(format!("flight lump {kind}: {} bytes", raw.len())); }
+        Ok(Self { kind, raw })
+    }
     fn word(&self, k: usize) -> Result<usize> {
         let v = Buf(&self.raw).i32(4 * k)?;
         if v < 0 { return crate::buf::invalid(format!("flight lump: header word {k} is {v}")); }
@@ -193,14 +207,14 @@ mod tests {
 }
 
 /// Paint `paint`'s part of `SPACE.WAD`.
-pub(crate) fn paint_part(toc: &Toc, paint: usize) -> Result<Part> {
+pub fn paint_part(toc: &Toc, paint: usize) -> Result<Part> {
     let h = toc.header(Global::Space)?;
     let o = PAINT_ROWS + 8 * paint;
     Ok(Part { sector: h.u32(o)?, sectors: h.u32(o + 4)? })
 }
 
 /// Hull `hull`'s part of `SPACE.WAD`.
-pub(crate) fn hull_part(toc: &Toc, hull: usize) -> Result<Part> {
+pub fn hull_part(toc: &Toc, hull: usize) -> Result<Part> {
     if hull >= (PAINT_ROWS - HULL_ROWS) / 8 { return crate::buf::invalid(format!("ship hull {hull}")); }
     let h = toc.header(Global::Space)?;
     let o = HULL_ROWS + 8 * hull;
@@ -217,6 +231,9 @@ pub fn hull(toc: &Toc, wad: &[u8], hull: usize) -> Result<Vec<u8>> {
 pub fn paint(toc: &Toc, wad: &[u8], paint: usize) -> Result<Texture> {
     let r = paint_part(toc, paint)?.bytes();
     let b = Buf(wad).sub(r.start, r.len().min(wad.len().saturating_sub(r.start)), "ship paint")?;
-    crate::pif::Pif::parse_at(b.bytes(), 0)?.decode()
+    decode_paint(b.bytes())
 }
+
+/// Decode the bytes of the paint PIF selected by `paint_part`.
+pub fn decode_paint(bytes: &[u8]) -> Result<Texture> { crate::pif::Pif::parse_at(bytes, 0)?.decode() }
 

@@ -501,10 +501,12 @@ fn tick(
     // The HUD can draw between ticks or after several. Keep only the latest tick's markers.
     p.game.markers.clear();
     if p.mobys.is_none() {
+        let blobs = level.0.class_blobs.take().unwrap_or_else(|| {
+            crate::level_wad::class_blobs(&crate::level_load::extracted_root(), crate::level_load::level_index(), &level.0.menu_tables)
+                .map_err(|e| eprintln!("play: no class blobs ({e:#}): no moby collision"))
+                .unwrap_or_default()
+        });
         let lv = &level.0;
-        let blobs = crate::level_wad::class_blobs(&crate::level_load::extracted_root(), crate::level_load::level_index(), &lv.menu_tables)
-            .map_err(|e| eprintln!("play: no class blobs ({e:#}): no moby collision"))
-            .unwrap_or(crate::level_wad::ClassBlobs { collision: Vec::new(), blobs: Default::default() });
         let mut created = Default::default();
         let host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut created, hero: None, hero_chains: &[], chains: None, camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
         let fresh = !p.loaded;
@@ -554,64 +556,15 @@ fn tick(
             p.game.checkpoint = Some((at, rot));
         }
         let mut m = m;
-        let revision = crate::disc_source::boot_revision();
-        m.canopy = canopy_mesh(&crate::level_load::extracted_root(), crate::level_load::level_index()).map(rc_game::canopy::Canopy::new);
-        let index = crate::level_load::level_index();
-        let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), index)
-            .map_err(|e| eprintln!("play: the level's effect tables not read ({e:#})")).ok();
-        if let Some(code) = &code {
-            // The four weapon and pickup effects share one relocation of Aranos's tables to this overlay.
-            code.with_effect_reader(revision, |read| {
-                use rc_game::moby::classes::{gravity_bomb, mini_nuke, nanotech, spiderbot};
-                let glow = nanotech::GlowTables::read(read);
-                match &glow {
-                    Some(g) => println!("play: the nanotech glow tables: {} sphere points, {} halo quads", g.verts.len(), g.halo_quads.len()),
-                    None => eprintln!("play: the nanotech glow tables not found in the level's overlay: no nanotech glow"),
-                }
-                m.world.nanotech.tables = glow.map(std::sync::Arc::new);
-
-                let mini_bomb = m.world.class(gravity_bomb::MINI_BOMB).is_some();
-                if mini_bomb || m.world.class(gravity_bomb::BOMB_CLASS).is_some() {
-                    let dome = gravity_bomb::DomeMesh::read(read);
-                    match &dome {
-                        Some(d) => println!("play: the Gravity Bomb's shockwave mesh: {} quads, {} vertices", d.quads.len(), d.verts.len()),
-                        None => eprintln!("play: the Gravity Bomb's shockwave tables not found in the level's overlay: no shockwave mesh"),
-                    }
-                    m.world.gravity_bomb.mesh = dome.map(std::sync::Arc::new);
-                }
-                if mini_bomb {
-                    let cloud = mini_nuke::CloudMesh::read(read);
-                    match &cloud {
-                        Some(c) => println!("play: the Mini-Nuke's cloud: {} stem quads, {} cap quads", c.stem.quads.len(), c.cap.quads.len()),
-                        None => eprintln!("play: the Mini-Nuke's cloud tables not found in the level's overlay: no cloud"),
-                    }
-                    m.world.nuke.mesh = cloud.map(std::sync::Arc::new);
-                }
-                if m.world.class(spiderbot::BOT_CLASS).is_some() {
-                    let sphere = spiderbot::SphereMesh::read(read);
-                    if sphere.is_none() { eprintln!("play: the Spiderbot's sphere tables not found in the level's overlay: no blast sphere"); }
-                    m.world.spiderbot.mesh = sphere.map(std::sync::Arc::new);
-                }
-            });
-
-            // Level-specific effects read their own addresses from the same overlay.
-            if index == 26 && m.world.class(rc_game::moby::classes::level26::veil::CLASS).is_some() {
-                let mesh = code.with_own_reader(|read| rc_game::moby::classes::level26::veil::Mesh::read(read));
-                if mesh.is_none() { eprintln!("play: the veil's tables not found in level 26's overlay: no veil"); }
-                m.world.veil26 = mesh.map(std::sync::Arc::new);
-            }
-            if rc_game::water::ripple::CLASSES.iter().any(|&class| m.world.class(class).is_some()) {
-                let tables = code.with_own_reader(|read| rc_game::water::ripple::read_tables(index as i32, read));
-                if tables.is_none() { eprintln!("play: the ripple water's tables not found in level {index}'s overlay"); }
-                m.world.water_ripple = tables.map(std::sync::Arc::new);
-            }
-        }
-        let fountain = m.world.class(rc_game::fx::fountain::CLASS).is_some();
-        let tables = code.as_ref().filter(|_| fountain).and_then(|code| {
-            code.with_own_reader(|read| rc_game::fx::fountain::read_tables(index as i32, read))
-        });
-        if fountain && tables.is_none() { eprintln!("play: the fountains' tables not found in level {index}'s overlay"); }
-        m.world.fountain = rc_game::fx::fountain::Fountains::new(tables);
+        let effects = &lv.effects;
+        m.canopy = effects.canopy.clone().map(rc_game::canopy::Canopy::new);
+        m.world.nanotech.tables = effects.nanotech.clone();
+        m.world.gravity_bomb.mesh = effects.gravity_bomb.clone();
+        m.world.nuke.mesh = effects.nuke.clone();
+        m.world.spiderbot.mesh = effects.spiderbot.clone();
+        m.world.veil26 = effects.veil.clone();
+        m.world.water_ripple = effects.ripple.clone();
+        m.world.fountain = rc_game::fx::fountain::Fountains::new(effects.fountain.clone());
         // `0x3012a0`: Ratchet's parked ship from the level settings (rc_game::travel).
         {
             let host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut m.created, hero: None, hero_chains: &[], chains: Some(&m.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
@@ -1698,9 +1651,9 @@ fn flight_start(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands:
     let read = || -> anyhow::Result<(space::Transition, Option<rc_formats::disc::level::PlanetPictures>)> {
         let hdr = crate::disc_source::read(&root, "RC2.HDR")?;
         let kind = rc_game::travel::flight_kind(p.game.level, dest);
-        let lump = space::transition(&Toc::parse(&hdr)?, &crate::disc_source::read(&root, "G/SPACE.WAD")?, kind)?;
-        let file = crate::disc_source::read(&root, &crate::level_wad::file_name(dest.max(0) as u32))?;
-        let pictures = rc_formats::disc::level::LevelWad::parse(&file)?.planet_pictures()?;
+        let part = space::transition_part(&Toc::parse(&hdr)?, kind)?;
+        let lump = space::Transition::decode(&crate::disc_source::read_space_part(&root, part)?, kind)?;
+        let pictures = crate::level_wad::open_level(&root, dest.max(0) as u32)?.planet_pictures()?;
         Ok((lump, pictures))
     };
     let (lump, pictures) = match read() {
@@ -1888,15 +1841,20 @@ fn flight_variant_next(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, lo
 }
 
 /// A ship scene's lump of `SPACE.WAD` (rc_formats::disc::space: the landing 0 / 2, the take-off 1 / 3).
-fn space_scene(lump: usize) -> Option<std::sync::Arc<rc_formats::scene::Scene>> {
-    let root = crate::level_load::extracted_root();
+pub(crate) fn space_scene(root: &std::path::Path, lump: usize) -> Option<std::sync::Arc<rc_formats::scene::Scene>> {
+    use std::sync::{Arc, OnceLock};
+    use rc_formats::disc::{space, toc::Toc};
+    use rc_formats::scene::Scene;
+    static SCENES: [OnceLock<Arc<Scene>>; space::SCENE_LUMPS] = [const { OnceLock::new() }; space::SCENE_LUMPS];
+    let cache = SCENES.get(lump)?;
+    if let Some(scene) = cache.get() { return Some(Arc::clone(scene)); }
     let read = || -> anyhow::Result<rc_formats::scene::Scene> {
-        use rc_formats::disc::{space, toc::Toc};
-        let hdr = crate::disc_source::read(&root, "RC2.HDR")?;
-        Ok(space::scene(&Toc::parse(&hdr)?, &crate::disc_source::read(&root, "G/SPACE.WAD")?, lump)?)
+        let hdr = crate::disc_source::read(root, "RC2.HDR")?;
+        let part = space::scene_part(&Toc::parse(&hdr)?, lump)?;
+        Ok(space::decode_scene(&crate::disc_source::read_space_part(root, part)?, lump)?)
     };
     match read() {
-        Ok(s) => Some(std::sync::Arc::new(s)),
+        Ok(scene) => Some(Arc::clone(cache.get_or_init(|| Arc::new(scene)))),
         Err(e) => {
             eprintln!("travel: the ship's scene lump {lump} not read ({e:#})");
             None
@@ -1945,7 +1903,7 @@ fn travel_scene(p: &mut Play, lv: &crate::level_load::LoadedLevel, take_off: boo
     };
     let clank_on_back = p.game.clank && !p.hero.body.clank_away;
     let lump = rc_game::travel::Travel::lump(take_off, clank_on_back);
-    let Some(scene) = space_scene(lump) else { return false };
+    let Some(scene) = space_scene(&crate::level_load::extracted_root(), lump) else { return false };
     if let Some(s) = p.game.travel.ship.and_then(|s| mobys.world.mobys.get_mut(s)) { s.mode |= 1; }
     p.space_scene = Some(scene);
     p.game.scenes.space = Some(rc_game::scene::SpaceScene { sub: if take_off { 0 } else { 3 }, skip_at: None });
@@ -2509,7 +2467,7 @@ fn scene_view(c: &rc_game::scene_camera::SceneCamera) -> CameraView {
 struct GameHud {
     layer: crate::hud_render::Layer,
     previous: Option<crate::hud_render::Hud2d>,
-    data: crate::front_end::Data,
+    data: std::sync::Arc<crate::front_end::Data>,
     /// `(icon, frame)` → layer texture and texel size.
     icons: std::collections::HashMap<(u16, u16), (usize, [f32; 2])>,
     /// FX texture → layer texture and texel size (the markers', rc_game::hud::marker).
@@ -2587,17 +2545,6 @@ impl ItemPictures {
     }
 }
 
-/// Level `index`'s pause tables, found from Aranos's (rc_formats::disc::menu_tables); none on a failure.
-/// The ship's canopy tables in the level's overlay (rc_game::canopy: Aranos's addresses, relocated to the level's).
-fn canopy_mesh(root: &std::path::Path, index: u32) -> Option<rc_game::canopy::CanopyMesh> {
-    use rc_formats::level_overlay::{LevelOverlay, Relocation};
-    let level = crate::level_wad::overlay(root, index).ok()?;
-    let aranos = if index == 0 { level.clone() } else { crate::level_wad::overlay(root, 0).ok()? };
-    let (t, r) = (LevelOverlay::parse(&level).ok()?, LevelOverlay::parse(&aranos).ok()?);
-    let rel = Relocation::new(&r, &t);
-    rc_game::canopy::CanopyMesh::read(|a| rel.data(a), |a, n| t.read(a, n).map(<[u8]>::to_vec))
-}
-
 /// The HUD layer, made on the first frame with a game (composited on the main camera's UI, as crate::hud_render's
 /// HUD is), then drawn each frame.
 #[allow(clippy::too_many_arguments)]
@@ -2611,7 +2558,7 @@ fn draw_hud(
     mut composites: ResMut<Assets<crate::hud_render::HudComposite>>,
     mut layer_cameras: Query<(&mut Camera, Option<&mut crate::hud_render::retained::Retained>), With<crate::hud_render::LayerTarget>>,
     flycams: Query<(Entity, &Transform, &Projection), With<crate::fly_cam::FlyCam>>,
-    level: Res<crate::Level>,
+    mut level: ResMut<crate::Level>,
     card: Option<Res<crate::card::Card>>,
     gfx: Res<crate::graphics::GraphicsSettings>,
     display: Res<crate::display::DisplaySettings>,
@@ -2622,7 +2569,7 @@ fn draw_hud(
     let _timing = crate::benchmark::scope(crate::benchmark::Phase::Hud);
     let Some(mut hud) = hud else {
         let root = crate::level_load::extracted_root();
-        let data = match crate::front_end::Data::load(&root) {
+        let data = match crate::front_end::Data::for_game(&root) {
             Ok(d) => d,
             Err(e) => { eprintln!("play: no HUD ({e:#})"); return; }
         };
@@ -2630,47 +2577,44 @@ fn draw_hud(
         let mut icons = std::collections::HashMap::new();
         let mut map_palette = None;
         let tables = level.0.menu_tables.clone();
-        match crate::level_wad::hud(&root, crate::level_load::level_index()) {
-            Ok(h) => {
-                if p.local_map.is_some() && h.has_icon(0xe999) {
-                    map_palette = h.frame_palette(h.icon_frame(0xe999, p.game.level)).ok().copied();
-                }
-                // The bolt icon and the items' (the weapon panel, `ItemRow::icon`).
-                for id in std::iter::once(0x7567u16).chain(rc_game::hero::items::ROWS.iter().map(|r| r.icon).filter(|&i| i != 0)) {
-                    let f = h.icon_frame(id, 0);
-                    if let Ok(t) = h.decode_frame_raw(f) {
-                        icons.insert((id, 0), (textures.len(), [t.width as f32, t.height as f32]));
-                        textures.push(t);
-                    }
-                }
-                // The pause's pages (rc_game::menus): the Options and Help icons, the save slots' icons and picture.
-                let menu = (0..8).flat_map(|f| [(0xea9eu16, f), (0xea9d, f)]).chain([(rc_game::menus::ICON_SLOT, 2), (rc_game::menus::ICON_SLOT, 3), (rc_game::menus::ICON_SLOT, 4), (rc_game::menus::ICON_PICTURE, 0)]);
-                // The Specials Menu's row icons (rc_game::menus::special).
-                let menu = menu.chain(rc_game::menus::special::ICONS);
-                // The vendors' (rc_game::vendor): the armours' icons, the mods' frames 0..3, the platinum bolt.
-                let menu = menu.chain((1..=4).map(|l| (rc_game::vendor::armor::ICON + l, 0))).chain((0..4).map(|f| (rc_game::vendor::mods::ICON, f))).chain([(rc_game::vendor::mods::PLATINUM_ICON, 0)]);
-                // The item records' icons (the Weapons page's cells, every upgrade's).
-                let menu = menu.chain(tables.items.iter().map(|r| (r.icon, 0)).filter(|&(i, _)| i != 0));
-                // The grids' own icons (the plain cells, `0xea85`, item 7's `0xea9a`).
-                // The ship's pages (rc_game::travel): the galaxy map's picture and its planet dots, the planet page's icon.
-                let menu = menu.chain(tables.grids.iter().flatten().filter(|c| c.icon != 0).map(|c| (c.icon, c.frame))).chain([(0xea9a, 0), (0xe99a, 10), (0xe99a, 5), (0xe99e, 0), (0xe99e, 1), (0xe99e, 2), (0xeaa2, 0), (0xe99d, 1)]);
-                // The space fights' HUD icons (rc_game::ship::HUD_ICONS).
-                let menu = menu.chain((0..16).map(|f| (rc_game::ship::HUD_ICONS, f)));
-                // The boss bar's pictures (rc_game::hud::boss_bar, icon 0xeaa7 by boss).
-                let menu = menu.chain((0..8).map(|f| (0xeaa7, f)));
-                // The crystals' / moonstones' counter (rc_game::moby::classes::gem_counter, icon 0xeaa2).
-                let menu = menu.chain([(0xeaa2, 1), (0xeaa2, 2)]);
-                // The hoverbike race's weapon icon (rc_game::moby::classes::race::hud::WEAPON_ICON, by the weapon).
-                let menu = menu.chain((0..3).map(|f| (rc_game::moby::classes::race::hud::WEAPON_ICON, f)));
-                for (id, f) in menu {
-                    if !h.has_icon(id) || icons.contains_key(&(id, f)) { continue; }
-                    if let Ok(t) = h.decode_frame_raw(h.icon_frame(id, f as i32)) {
-                        icons.insert((id, f), (textures.len(), [t.width as f32, t.height as f32]));
-                        textures.push(t);
-                    }
+        if let Some(h) = level.bypass_change_detection().0.hud.take() {
+            if p.local_map.is_some() && h.has_icon(0xe999) {
+                map_palette = h.frame_palette(h.icon_frame(0xe999, p.game.level)).ok().copied();
+            }
+            // The bolt icon and the items' (the weapon panel, `ItemRow::icon`).
+            for id in std::iter::once(0x7567u16).chain(rc_game::hero::items::ROWS.iter().map(|r| r.icon).filter(|&i| i != 0)) {
+                let f = h.icon_frame(id, 0);
+                if let Ok(t) = h.decode_frame_raw(f) {
+                    icons.insert((id, 0), (textures.len(), [t.width as f32, t.height as f32]));
+                    textures.push(t);
                 }
             }
-            Err(e) => eprintln!("play: no HUD icons ({e:#})"),
+            // The pause's pages (rc_game::menus): the Options and Help icons, the save slots' icons and picture.
+            let menu = (0..8).flat_map(|f| [(0xea9eu16, f), (0xea9d, f)]).chain([(rc_game::menus::ICON_SLOT, 2), (rc_game::menus::ICON_SLOT, 3), (rc_game::menus::ICON_SLOT, 4), (rc_game::menus::ICON_PICTURE, 0)]);
+            // The Specials Menu's row icons (rc_game::menus::special).
+            let menu = menu.chain(rc_game::menus::special::ICONS);
+            // The vendors' (rc_game::vendor): the armours' icons, the mods' frames 0..3, the platinum bolt.
+            let menu = menu.chain((1..=4).map(|l| (rc_game::vendor::armor::ICON + l, 0))).chain((0..4).map(|f| (rc_game::vendor::mods::ICON, f))).chain([(rc_game::vendor::mods::PLATINUM_ICON, 0)]);
+            // The item records' icons (the Weapons page's cells, every upgrade's).
+            let menu = menu.chain(tables.items.iter().map(|r| (r.icon, 0)).filter(|&(i, _)| i != 0));
+            // The grids' own icons (the plain cells, `0xea85`, item 7's `0xea9a`).
+            // The ship's pages (rc_game::travel): the galaxy map's picture and its planet dots, the planet page's icon.
+            let menu = menu.chain(tables.grids.iter().flatten().filter(|c| c.icon != 0).map(|c| (c.icon, c.frame))).chain([(0xea9a, 0), (0xe99a, 10), (0xe99a, 5), (0xe99e, 0), (0xe99e, 1), (0xe99e, 2), (0xeaa2, 0), (0xe99d, 1)]);
+            // The space fights' HUD icons (rc_game::ship::HUD_ICONS).
+            let menu = menu.chain((0..16).map(|f| (rc_game::ship::HUD_ICONS, f)));
+            // The boss bar's pictures (rc_game::hud::boss_bar, icon 0xeaa7 by boss).
+            let menu = menu.chain((0..8).map(|f| (0xeaa7, f)));
+            // The crystals' / moonstones' counter (rc_game::moby::classes::gem_counter, icon 0xeaa2).
+            let menu = menu.chain([(0xeaa2, 1), (0xeaa2, 2)]);
+            // The hoverbike race's weapon icon (rc_game::moby::classes::race::hud::WEAPON_ICON, by the weapon).
+            let menu = menu.chain((0..3).map(|f| (rc_game::moby::classes::race::hud::WEAPON_ICON, f)));
+            for (id, f) in menu {
+                if !h.has_icon(id) || icons.contains_key(&(id, f)) { continue; }
+                if let Ok(t) = h.decode_frame_raw(h.icon_frame(id, f as i32)) {
+                    icons.insert((id, f), (textures.len(), [t.width as f32, t.height as f32]));
+                    textures.push(t);
+                }
+            }
         }
         // The markers' FX textures (the Lancer's reticle, the Pulse Rifle's and the Seeker Gun's crosshair 0x27, the Pulse Rifle's lock 0x20, the Blitz Guns'
         // crosshair 0x21, the Hoverbomb Gun's crosshair 0x1f), the space
