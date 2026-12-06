@@ -249,10 +249,14 @@ fn flight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             let mut s = pv_f(m, 0x60) + k;
             let l = len(d);
             let arrived = l <= s;
+            let far = matches!(ctx.hero.state, 0x31 | 0x61) || 32.0 < l;
+            // Oozla 0x383ef0: blend to the hand pose within five ticks of the catch. Also restore it on a forced recall.
+            if (l < 5.0 * s || far) && ctx.host.anim(m).is_some_and(|a| a.seq_b != 1) {
+                ctx.host.set_anim(m, 1, 0, 5);
+            }
             if arrived { s = l; }
             set_pv_f(m, 0x60, s);
             if 0.0 < l { m.pos = add(m.pos, scale(d, s / l)); }
-            let far = matches!(ctx.hero.state, 0x31 | 0x61) || 32.0 < l;
             if arrived || far {
                 ctx.hero.items.thrown = 0;
                 m.state = 0;
