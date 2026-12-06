@@ -44,7 +44,7 @@ impl Plugin for PlayPlugin {
             .init_resource::<ShotDraw>()
             .add_systems(PreUpdate, (input_map::sample_system, switch_camera).chain().after(bevy::input::InputSystems))
             .add_systems(FixedUpdate, (game_fog, tick, pause_tick, level_sounds).chain().after(crate::card::CardStep))
-            .add_systems(Update, (draw_created, draw_hud, move_instances, ship_screen.after(draw_created), crate::overlay_mobys::assign_layers.after(draw_created)))
+            .add_systems(Update, (draw_created, draw_hud, move_instances, scene_monitor.after(draw_created), crate::overlay_mobys::assign_layers.after(draw_created)))
             .add_systems(Update, crate::puzzle_view::apply)
             .add_systems(Update, play_ticks_exit)
             .add_systems(FixedUpdate, pad_rumble.after(tick))
@@ -3060,11 +3060,12 @@ fn move_instances(
     }
 }
 
-/// Aranos's arrival: the ship's screen (`rc_game::scene::Scenes::ship_screen`) through crate::world_screen. The
-/// actor's entities go to the screen's layer while it shows (off the frame's) and back after.
+/// Draw the scene's monitor feed using the streamed actor poses. The actor's draw entities belong to
+/// the monitor camera's layer while it shows.
 #[allow(clippy::too_many_arguments)]
-fn ship_screen(
+fn scene_monitor(
     mut commands: Commands,
+    level: Res<crate::Level>,
     play: Option<Res<Play>>,
     view: Option<Res<PlayView>>,
     draw: Option<Res<crate::mobys::CreatedDraw>>,
@@ -3081,21 +3082,34 @@ fn ship_screen(
     if screens.is_added() || generation.is_changed() { (*id, *layered) = (None, Vec::new()); }
     let screen = play.as_ref().zip(view.as_ref()).and_then(|(p, v)| {
         let mobys = p.mobys.as_ref()?;
-        p.game.scenes.ship_screen(p.game.level, &mobys.world, v.view.pos_f32()).map(|s| (s, v.tan_half_fov))
+        let root_rotation = |m: &rc_game::moby::Moby| {
+            let actor = mobys.created.get(&m.index).filter(|actor| actor.serial == m.serial)?;
+            let class = level.0.mobys.anim.get(actor.class)?;
+            let pose = rc_formats::moby_anim::evaluate_chains(class, &actor.state, actor.snapshot.as_ref(), &[&[0]]);
+            let joint = pose.first()?;
+            Some(std::array::from_fn(|i| {
+                let [x, y, z, _] = joint[i];
+                rc_game::hero::physics::through(&m.rows, [x, y, z])
+            }))
+        };
+        p.game.scenes.monitor(p.game.level, &mobys.world, v.view.pos_f32(), root_rotation)
+            .map(|s| (s, v.tan_half_fov))
     });
+    let wanted = screen.and_then(|(s, _)| draw.as_ref().map(|d| d.entities_of(s.actor))).unwrap_or_default();
+    for &e in layered.iter().filter(|e| !wanted.contains(e)) {
+        if let Ok(mut c) = commands.get_entity(e) { c.remove::<bevy::camera::visibility::RenderLayers>(); }
+    }
     let Some((s, tan)) = screen else {
-        for e in layered.drain(..) { if let Ok(mut c) = commands.get_entity(e) { c.remove::<bevy::camera::visibility::RenderLayers>(); } }
+        layered.clear();
         if let Some(i) = *id { screens.show(i, None); }
         return;
     };
-    let i = *id.get_or_insert_with(|| screens.create(&mut commands, &mut images, &mut meshes, &mut materials, UVec2::splat(256), "ship"));
+    let i = *id.get_or_insert_with(|| screens.create(&mut commands, &mut images, &mut meshes, &mut materials, UVec2::splat(256), "scene monitor"));
     let layer = screens.layer(i);
-    for e in draw.map(|d| d.entities_of(s.actor)).unwrap_or_default() {
-        if !layered.contains(&e) {
-            commands.entity(e).insert(layer.clone());
-            layered.push(e);
-        }
+    for &e in wanted.iter().filter(|e| !layered.contains(e)) {
+        commands.entity(e).insert(layer.clone());
     }
+    *layered = wanted;
     // The frame's projection centred in the 256×256 target: its 512×416 screen's focal lengths over 128 texels.
     let ty = tan * crate::game_camera::NTSC_Y_RATIO;
     let v = |a: [f32; 3]| [Pf::f(a[0]), Pf::f(a[1]), Pf::f(a[2]), Pf::ZERO];

@@ -497,62 +497,91 @@ impl Scenes {
     }
 }
 
-/// The view on Ratchet's ship's screen in Aranos's arrival ([`Scenes::ship_screen`]).
+/// The scene actor and view drawn on a monitor in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ShipScreen {
-    /// The moby shown: the scene's actor 1.
+pub struct SceneMonitor {
     pub actor: usize,
-    /// The view's eye and its rows (forward, left, up), from `0x27e580` +0 and its angles +0x10..+0x18.
+    /// The offscreen view's eye and its rows (forward, left, up).
     pub eye: V3,
     pub rows: [V3; 3],
-    /// The screen's corners in the world (`0x27e580` +0x20): the bottom and top on the ship's left, then on its right.
+    /// Bottom and top on one side of the monitor, then bottom and top on the other side.
     pub corners: [V3; 4],
-    /// Their texel coordinates in the view's image (`0x2e6350`: `[+0x60, +0x64] · (±0.5) + 0.5`).
     pub uvs: [[f32; 2]; 4],
 }
 
-/// `0x27e580`: the view's eye and angles (x, y, z), the image's texel scale.
-const SCREEN_EYE: V3 = [5.7, 0.0, 2.4];
-const SCREEN_ANGLES: V3 = [0.0, 0.0, -std::f32::consts::PI];
-const SCREEN_UV_SCALE: [f32; 2] = [0.99, 0.99];
-/// `gp - 0x5c10`: the corners in the ship's frame.
-const SCREEN_CORNERS: [V3; 4] = [[0.510_85, 0.159_62, 1.872_69], [0.554_86, 0.159_62, 2.167_56], [0.510_85, -0.159_62, 1.872_69], [0.554_86, -0.159_62, 2.167_56]];
-/// `gp - 0x64a8` / `gp - 0x6498`: the corners' signs in the image.
-const SCREEN_U: [f32; 4] = [-0.5, -0.5, 0.5, 0.5];
-const SCREEN_V: [f32; 4] = [0.5, -0.5, 0.5, -0.5];
+/// The render target descriptor's camera and texel scale (e.g. Aranos `0x27e580` and Oozla `0x27f810`).
+const MONITOR_EYE: V3 = [5.7, 0.0, 2.4];
+const MONITOR_ANGLES: V3 = [0.0, 0.0, -std::f32::consts::PI];
+const MONITOR_UV_SCALE: f32 = 0.99;
+
+/// The quad on the ship 0x0d54 in its own frame (Aranos `gp−0x5c10`, shared story `gp−0x2a30`).
+const SHIP_MONITOR: [V3; 4] = [
+    [0.510_85, 0.159_62, 1.872_69], [0.554_86, 0.159_62, 2.167_56],
+    [0.510_85, -0.159_62, 1.872_69], [0.554_86, -0.159_62, 2.167_56],
+];
+/// The class 0x0fa0 monitor (Oozla `gp−0x5bd0`, Siberius/Array `gp−0x5c10`, level 12 `gp−0x5be0`).
+const STANDING_MONITOR: [V3; 4] = [
+    [0.05, 0.776_30, -0.350_97], [0.05, 0.776_30, 0.347_56],
+    [0.05, -0.775_37, -0.350_97], [0.05, -0.775_37, 0.347_56],
+];
+/// The wall screen on Dobbo's scene actor 0x0e10 (`gp−0x5c00`).
+const DOBBO_MONITOR: [V3; 4] = [
+    [0.196, 1.388, 1.508], [0.197, 1.388, 2.759],
+    [0.196, -1.391, 1.508], [0.197, -1.391, 2.759],
+];
 
 impl Scenes {
-    /// The screen of Ratchet's ship (the actor of class 0x0d54) showing the scene's actor 1 as seen from a view of its
-    /// own: `0x2fd3d8` (Aranos, `0x1a79f8` = 0) in the level's scene record 0 from tick 0xdc to 0x172, and `0x368098`
-    /// (the story scenes' frame `0x3661d8`) in the story scene 0xa9 (record 0, Fizzwidget on the screen) from tick
-    /// 0x32 on; the same view (`0x27e580` / `0x28b2f0`) and corners (`gp−0x5c10` / `gp−0x2a30`). `0x2e6350` hides the
-    /// actor from the frame and draws it alone into a 256×256 image (cleared to black, every texel's alpha then set to
-    /// 0x80 by `0x2f16f8`, so the screen is opaque) with that view and the frame's projection, then draws the image on
-    /// the screen's corners — the ship's frame through its matrix, then 0.15 toward the camera `camera`.
-    pub fn ship_screen(&self, level: i32, world: &crate::moby::MobyWorld, camera: V3) -> Option<ShipScreen> {
-        let p = self.player.as_ref().filter(|_| self.mode == SCENE)?;
-        if rc_formats::disc::scene::record_of(p.id) != 0 { return None; }
-        let on = if rc_formats::disc::scene::is_shared(p.id) { (0x32..10000).contains(&p.tick) } else { level == 0 && (0xdc..=0x172).contains(&p.tick) };
-        if !on { return None; }
-        let actor = p.actors.get(1).map(|a| a.0).filter(|&a| a < world.mobys.len())?;
-        let mut corners = [[0.0; 3]; 4];
-        if let Some(ship) = p.actors.iter().filter_map(|a| world.mobys.get(a.0)).find(|m| m.o_class == 0xd54) {
-            for (c, l) in corners.iter_mut().zip(SCREEN_CORNERS) {
-                *c = std::array::from_fn(|k| l[0] * ship.rows[0][k] + l[1] * ship.rows[1][k] + l[2] * ship.rows[2][k] + ship.pos[k]);
-                // `0x2ef138(0.15, d, d)` on `d` = camera − corner: 0.15 units toward the camera.
-                let d: V3 = std::array::from_fn(|k| camera[k] - c[k]);
-                let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-                let k = if 0.0 < l { 0.15 / l } else { 0.0 };
-                *c = std::array::from_fn(|i| c[i] + d[i] * k);
+    /// The original scene callbacks choose an actor to render alone into a 256×256 target and place it on a
+    /// monitor quad (`0x2e6350`). Most monitor bases are the mount's moby rows. On Siberius and the Jamming
+    /// Array the monitor's root bone supplies its animated rotation instead.
+    pub fn monitor(
+        &self,
+        level: i32,
+        world: &crate::moby::MobyWorld,
+        camera: V3,
+        root_rotation: impl FnOnce(&crate::moby::Moby) -> Option<[V3; 3]>,
+    ) -> Option<SceneMonitor> {
+        let p = self.player.as_ref().filter(|p| self.mode == SCENE && !p.done)?;
+        let actor_id = |i: usize| p.actors.get(i).map(|a| a.0).filter(|&i| i < world.mobys.len());
+        let actor_at = |i| actor_id(i).and_then(|id| world.mobys.get(id));
+        let ship = || p.actors.iter().filter_map(|a| world.mobys.get(a.0)).find(|m| m.o_class == 0x0d54);
+        // L01 `0x2f2ba0` / L12 `0x300980`: the placed monitor nearest the origin.
+        let placed_monitor = || world.mobys.iter().filter(|m| m.instance.is_some() && m.o_class == 0x0fa0)
+            .min_by(|a, b| dot(a.pos, a.pos).total_cmp(&dot(b.pos, b.pos)));
+        let tick = p.tick;
+        let (actor, mount, local, eye, bias, use_root) = match (level, p.id) {
+            (0, 0x21) if (0xdc..=0x172).contains(&tick) => (1, ship()?, SHIP_MONITOR, MONITOR_EYE, 0.15, false),
+            (_, 0xa9) if (0x32..=0x270f).contains(&tick) => (1, ship()?, SHIP_MONITOR, MONITOR_EYE, 0.15, false),
+            // Oozla's Fizzwidget transmission (0x2f2c68).
+            (1, 0x29) if tick < 0x5d7 => (1, placed_monitor()?, STANDING_MONITOR, MONITOR_EYE, 0.0, false),
+            // Siberius (0x2f3740) and the Jamming Array (0x2fd588).
+            (7, 0x51) if tick < 0x62d => (2, actor_at(4)?, STANDING_MONITOR, MONITOR_EYE, 0.0, true),
+            (7, 0x52) if tick < 0x50 => (2, actor_at(4)?, STANDING_MONITOR, MONITOR_EYE, 0.0, true),
+            (26, 0xa7 | 0xa8) if tick < 0x597 => (1, actor_at(2)?, STANDING_MONITOR, MONITOR_EYE, 0.0, true),
+            // Dobbo (0x2f9548), the ship scenes in orbit on level 10 (0x317d00), and level 12 (0x300a48).
+            (9, 0x62) if (1..=0x270f).contains(&tick) => (2, actor_at(3)?, DOBBO_MONITOR, MONITOR_EYE, 0.05, false),
+            (10, 0x69) if (1..=0x4d8).contains(&tick) => (3, ship()?, SHIP_MONITOR, MONITOR_EYE, 0.15, false),
+            (10, 0x6a) if (1..=0x190).contains(&tick) => (3, ship()?, SHIP_MONITOR, MONITOR_EYE, 0.15, false),
+            (12, 0x72) if tick < 0x925 => (2, placed_monitor()?, STANDING_MONITOR, [2.77, 0.0, 1.5], 0.0, false),
+            (12, 0x73) if tick < 0x3c => (2, placed_monitor()?, STANDING_MONITOR, [2.77, 0.0, 1.5], 0.0, false),
+            _ => return None,
+        };
+        let actor = actor_id(actor)?;
+        let (rows, size) = match (level, p.id) {
+            (9, 0x62) => (euler_rows([0.0, 0.0, f32::from_bits(0xbfc8_f5c3)]), 1.0),
+            _ if mount.o_class == 0x0fa0 => {
+                let size = mount.scale / world.class(mount.o_class)?.scale;
+                (if use_root { root_rotation(mount)? } else { mount.rows }, size)
             }
-        }
-        // The angles as the camera matrix `0x129178` / `0x1292c0` / `0x129368` / `0x129218` builds it (x, then y, then
-        // z); the roll is 0 here.
-        let [_, b, c] = SCREEN_ANGLES;
-        let forward = [b.cos() * c.cos(), b.cos() * c.sin(), -b.sin()];
-        let left = [-c.sin(), c.cos(), 0.0];
-        let up = [forward[1] * left[2] - forward[2] * left[1], forward[2] * left[0] - forward[0] * left[2], forward[0] * left[1] - forward[1] * left[0]];
-        let uvs = std::array::from_fn(|i| [SCREEN_UV_SCALE[0] * SCREEN_U[i] + 0.5, SCREEN_UV_SCALE[1] * SCREEN_V[i] + 0.5]);
-        Some(ShipScreen { actor, eye: SCREEN_EYE, rows: [forward, left, up], corners, uvs })
+            _ => (mount.rows, 1.0),
+        };
+        let corners = local.map(|p| {
+            let corner = add(mount.pos, scale(through(&rows, p), size));
+            add(corner, set_len(sub(camera, corner), bias))
+        });
+        let rows = euler_rows(MONITOR_ANGLES);
+        let lo = 0.5 - MONITOR_UV_SCALE * 0.5;
+        let hi = 0.5 + MONITOR_UV_SCALE * 0.5;
+        Some(SceneMonitor { actor, eye, rows, corners, uvs: [[lo, hi], [lo, lo], [hi, hi], [hi, lo]] })
     }
 }
