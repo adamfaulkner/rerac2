@@ -703,8 +703,8 @@ pub struct LevelMobyClass {
     pub o_class: i32,
     pub entry: ClassEntry,
     pub class: MobyClass,
-    /// Added to every used slot: 0 for the level's own classes; the port's appended gadget classes (whose textures go
-    /// in the game's gadget slots, not the level's table) take theirs past the table, where a byte slot cannot reach.
+    /// Added to every used slot. Zero for the level's own textures. Appended textures such as gadgets and ship paint
+    /// use relative byte slots and a base that may exceed 255.
     pub texture_base: usize,
 }
 
