@@ -461,11 +461,7 @@ fn tick(
     if front.is_some_and(|f| !f.done()) { return; }
     // The Sound page's volumes (rc_game::menus::opt, the card's save data; `RC_AUDIO_MUSIC` / `RC_AUDIO_SFX` win).
     if let (Some(out), Some(c)) = (audio.as_deref_mut(), card.as_deref()) {
-        use rc_game::menus::opt;
-        let w = |a: u32| c.save.i32(rc_game::save::Scope::Global, a).clamp(0, 0x400);
-        let sys = out.system();
-        if std::env::var_os("RC_AUDIO_MUSIC").is_none() && sys.music_option != w(opt::MUSIC) { sys.music_option = w(opt::MUSIC); }
-        if std::env::var_os("RC_AUDIO_SFX").is_none() && sys.sfx_option != w(opt::SFX) { sys.sfx_option = w(opt::SFX); }
+        out.sync_options(&c.save);
     }
     // The scenes add sequence slots to the level's class animations (as the game's actors do), unseen by the
     // systems that watch the level for a new one.
@@ -699,7 +695,7 @@ fn tick(
     if p.leaving.is_some() {
         // The flight between the planets (rc_game::travel) over the load, with its sound step (a movie of the story
         // chain mixes its own, movie_tick).
-        if p.game.scenes.mode != rc_game::scene::MOVIE { scene_audio_frame(p, audio.as_deref_mut()); }
+        if p.game.scenes.mode != rc_game::scene::MOVIE { scene_audio_frame(p, audio.as_deref_mut(), true); }
         if p.flight.is_some() {
             if !flight_tick(p, &mut level.0, &mut commands, occl.as_deref_mut(), anim.as_deref_mut(), parts.as_deref_mut().map(|s| &mut s.sys), audio.as_deref_mut(), change.loaded()) {
                 p.ticks += 1;
@@ -776,7 +772,7 @@ fn tick(
     match p.game.scenes.mode {
         rc_game::scene::SCENE => {
             scene_tick(p, &mut level.0, &mut commands, occl.as_deref_mut(), anim.as_deref_mut(), parts.as_deref_mut().map(|s| &mut s.sys));
-            scene_audio_frame(p, audio.as_deref_mut());
+            scene_audio_frame(p, audio.as_deref_mut(), true);
             p.ticks += 1;
             return;
         }
@@ -816,7 +812,9 @@ fn tick(
         return;
     }
     if p.game.travel.blocks_play() {
+        let fly_away = p.game.travel.phase == rc_game::travel::Phase::FlyAway;
         travel_frame(p, &mut level.0, &mut commands, occl.as_deref_mut());
+        if fly_away { scene_audio_frame(p, audio.as_deref_mut(), false); }
         p.ticks += 1;
         return;
     }
@@ -1516,7 +1514,7 @@ fn death_reset(p: &mut Play, lv: &crate::level_load::LoadedLevel) {
 
 /// The scene's audio frame (the world runs in a scene: `0x3716f8`; the level change's flight and story chain, mode 6):
 /// the EE sound step heard from the scene camera, then the frame's samples.
-fn scene_audio_frame(p: &Play, audio: Option<&mut crate::audio_out::AudioOut>) {
+fn scene_audio_frame(p: &Play, audio: Option<&mut crate::audio_out::AudioOut>, world_runs: bool) {
     let Some(out) = audio else { return };
     let l = p.scene_listener.unwrap_or_else(|| listener(&p.camera));
     let input = rc_game::audio::FrameInput { listener: l, hero_pos: p.hero.pos };
@@ -1524,7 +1522,7 @@ fn scene_audio_frame(p: &Play, audio: Option<&mut crate::audio_out::AudioOut>) {
     out.external = true;
     let (sys, buf) = out.parts();
     let mut rng = sys.rng;
-    sys.scene_frame_with(true, &input, p.ticks as u32 + 1, &mut rng, &owner, buf);
+    sys.scene_frame_with(world_runs, &input, p.ticks as u32 + 1, &mut rng, &owner, buf);
     sys.rng = rng;
     out.push_frame();
 }
@@ -1752,7 +1750,7 @@ fn flight_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: 
     use rc_game::travel::FLIGHT_FRAME;
     if !p.game.travel.flight.as_ref().is_some_and(|f| !f.done) { return true; }
     let mut audio = audio;
-    if let (Some(f), Some(out)) = (p.flight.as_mut(), audio.as_deref_mut()) { flight_sounds(f, out.system()); }
+    if let (Some(f), Some(out)) = (p.flight.as_mut(), audio.as_deref_mut()) { flight_sounds(f, out, p.ticks); }
     // The story chain (`0x3671b8`) plays through the scenes' modes (rc_game::scene: the queue, its skip), then the
     // flight goes on.
     if p.chain {
@@ -1824,7 +1822,9 @@ fn flight_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: 
 }
 
 /// The flight's sound requests (FlightRun::stop / FlightRun::play), the banks loaded on the first.
-fn flight_sounds(f: &mut FlightRun, sys: &mut rc_game::audio::AudioSystem) {
+fn flight_sounds(f: &mut FlightRun, out: &mut crate::audio_out::AudioOut, tick: u64) {
+    let trace = out.trace();
+    let sys = out.system();
     if std::mem::take(&mut f.stop) { sys.stop_all_sounds(); }
     let Some(v) = f.play.take() else { return };
     let lump = &f.lump;
@@ -1837,7 +1837,10 @@ fn flight_sounds(f: &mut FlightRun, sys: &mut rc_game::audio::AudioSystem) {
             }
         })
     });
-    if let Some(&Some(sound)) = banks.get(v) { sys.play_sound(sound, 0x400); }
+    if let Some(&Some(sound)) = banks.get(v) {
+        let handle = sys.play_sound(sound, 0x400);
+        if trace { println!("audio trace: tick {tick}: flight variant {v}, bank sound {sound}, handle {handle}"); }
+    }
 }
 
 /// A variant's end (`0x363360`): its actors go; a story chain picked (`gp−0x2d80`) plays (`0x3671b8`: the ids it marks
@@ -1898,6 +1901,29 @@ fn space_scene(lump: usize) -> Option<std::sync::Arc<rc_formats::scene::Scene>> 
             eprintln!("travel: the ship's scene lump {lump} not read ({e:#})");
             None
         }
+    }
+}
+
+/// The ship effects use the same VAG stream player as scene dialogue.
+fn ship_sound(sound: rc_formats::disc::space::ShipSound, tick: u64) {
+    if !crate::audio_out::enabled() { return; }
+    let read = || -> anyhow::Result<std::sync::Arc<[u8]>> {
+        use rc_formats::disc::toc::Toc;
+        let root = crate::level_load::extracted_root();
+        let hdr = crate::disc_source::read(&root, "RC2.HDR")?;
+        let part = sound.part(&Toc::parse(&hdr)?)?;
+        let vag = crate::disc_source::read_range(&root, "G/SPACE.WAD", part.bytes())?;
+        rc_formats::vag::parse_vag(&vag)?;
+        Ok(vag.into())
+    };
+    match read() {
+        Ok(vag) => {
+            rc_game::audio::scene::post(rc_game::audio::scene::SceneAudioCmd::Speech { vag });
+            if std::env::var("RC_AUDIO_TRACE").as_deref() == Ok("1") {
+                println!("audio trace: tick {tick}: ship {sound:?}");
+            }
+        }
+        Err(e) => eprintln!("travel: the ship's {sound:?} audio not read ({e:#})"),
     }
 }
 
@@ -2041,6 +2067,10 @@ fn travel_frame(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands:
             let Some(mobys) = p.mobys.as_mut() else { return };
             let mut riders = Vec::new();
             let out = rc_game::travel::fly_away_tick(&mut p.game, &mut mobys.world, &mobys.level, &p.pad, &p.hero, &mut riders);
+            if p.game.travel.fly.as_ref().is_some_and(|fly| fly.tick == 0) {
+                rc_game::audio::scene::post(rc_game::audio::scene::SceneAudioCmd::PauseMusic);
+                ship_sound(rc_formats::disc::space::ShipSound::FlyAway, p.ticks);
+            }
             // Ratchet on his seat (the rider `0x311320(0)` of the original: the port moves him).
             for (m, pos, rot) in riders {
                 if m.is_none() {
@@ -2252,7 +2282,13 @@ fn start_scene(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, id: i32) {
     // `0x370e08`: the music paused, the scene's speech streamed (its record's English VAG; crate::audio_out).
     use rc_game::audio::scene::{post, SceneAudioCmd};
     post(SceneAudioCmd::PauseMusic);
-    if let Some(vag) = scene_speech(p, id) { post(SceneAudioCmd::Speech { vag }); }
+    use rc_formats::disc::space::ShipSound;
+    match id - rc_game::travel::SCENE_ID_BASE {
+        lump @ (1 | 3) => ship_sound(ShipSound::Boarding { clank: lump == 1 }, p.ticks),
+        lump @ (0 | 2) if p.game.travel.level_start => ship_sound(ShipSound::Landing { clank: lump == 0 }, p.ticks),
+        lump @ (0 | 2) => ship_sound(ShipSound::Exit { clank: lump == 0 }, p.ticks),
+        _ => if let Some(vag) = scene_speech(p, id) { post(SceneAudioCmd::Speech { vag }); }
+    }
     let g = &mut p.game;
     g.scenes.start_scene(id, scene, actors, &mut g.scenes_seen);
 }

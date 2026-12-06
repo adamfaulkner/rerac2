@@ -4,7 +4,7 @@
 //! | Part | Contents |
 //! | --- | --- |
 //! | 0 | the texture set (`FUN_00292650`): `{data offset, count, table offset, data base}`, rows `{palette, pixels, w, h}` |
-//! | 1 | GS data for `FUN_002b7700` (not read here) |
+//! | 1 | the menu sound bank (`0x26f0b4` → `0x2b67e0`) |
 //! | 2 | the menu backdrop: 16-byte header `{w, h}`, then w×h RGBA32 |
 //! | 3–8 | not read here |
 //! | 9 | the text: six language tables (`FUN_0026ede8`'s relocation loop) |
@@ -16,6 +16,7 @@ use std::collections::HashMap;
 
 /// Parts of the blob.
 pub(crate) const TEXTURES: usize = 0;
+const SOUND_BANK: usize = 1;
 pub(crate) const BACKDROP: usize = 2;
 pub(crate) const TEXT: usize = 9;
 /// "Sony Computer Entertainment America presents", "A game created and developed by", the copyright page.
@@ -42,6 +43,11 @@ impl FrontEnd {
     pub(crate) fn part(&self, i: usize) -> &[u8] {
         let (o, n) = self.parts[i];
         &self.blob[o..o + n]
+    }
+
+    /// The sound bank that the boot loads before showing the title.
+    pub fn sound_bank(&self) -> Result<crate::sound_bank::Bank> {
+        crate::sound_bank::parse_bank(self.part(SOUND_BANK))
     }
 
     /// A `{w, h}` + RGBA32 picture (16-byte header).

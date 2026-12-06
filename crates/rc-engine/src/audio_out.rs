@@ -173,6 +173,15 @@ impl AudioOut {
         (ring.underruns, ring.dropped)
     }
 
+    pub(crate) fn sync_options(&mut self, save: &rc_game::save::SaveData) {
+        use rc_game::{menus::opt, save::Scope};
+        let volume = |id| save.i32(Scope::Global, id).clamp(0, 0x400);
+        if std::env::var_os("RC_AUDIO_MUSIC").is_none() { self.system.music_option = volume(opt::MUSIC); }
+        if std::env::var_os("RC_AUDIO_SFX").is_none() { self.system.sfx_option = volume(opt::SFX); }
+    }
+
+    pub(crate) fn trace(&self) -> bool { self.trace }
+
     /// A runtime level change (crate::level_switch): the next level's sound data (bank, defs, sound instances, music) in a
     /// new audio system, with the options, the reverb switch and the logs of the old one; the output (ring, WAV capture,
     /// frame count) goes on.

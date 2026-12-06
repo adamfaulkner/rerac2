@@ -98,6 +98,15 @@ impl<'a> BootElf<'a> {
         Ok((main, options))
     }
 
+    /// The boot's 20 front-end sound definitions (both NTSC revisions). Their indices already address bank 0.
+    pub fn front_sound_defs(&self) -> Result<Vec<crate::sound_bank::SoundDef>> {
+        let at = match self.revision {
+            BootRevision::Us101 => 0x238c80,
+            BootRevision::Us200 => 0x238c00,
+        };
+        Buf(self.read(at, 20 * 0x20)?).pod_slice(0, 20, "front-end sound definitions")
+    }
+
     /// A menu definition: rows of 0x14 bytes `{f32 scale, text id, kind, target, 0}` up to the first row whose
     /// scale is not positive, at most 16 (`FUN_00348da0`).
     pub fn menu(&self, vaddr: u32) -> Result<Vec<MenuRow>> {

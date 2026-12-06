@@ -16,7 +16,7 @@
 //!   blend in display bytes); the splash screens, the backdrop and the movie are textures of the layer's atlas (the
 //!   movie's rewritten each picture), copied as the frame buffer holds them (alpha 0x80).
 //! * **Movies**: decoded on a worker thread (`rc_video`), the pictures in display order at the file's rate (picture
-//!   `⌊k·fps/60⌋` at frame k), and their audio. The front end's own sounds and music are not played yet.
+//!   `⌊k·fps/60⌋` at frame k), and their audio. The front end's effects play from its own sound bank.
 //! * **The level underneath** is neither drawn (its cameras are off) nor heard (the front end feeds the audio output)
 //!   until New Game.
 //!
@@ -31,7 +31,9 @@ use rc_formats::disc::boot::BootElf;
 use rc_formats::disc::front_end::FrontEnd as Blob;
 use rc_formats::disc::toc::{self, Toc, MISC_FRONT_END, MOVIE_FILES};
 use rc_formats::disc::{gui_sprite, Picture};
+use rc_formats::sound_bank::SoundDef;
 use rc_formats::texture::Texture;
+use rc_game::audio::{AudioSystem, SAMPLES_PER_FRAME};
 use rc_game::front_end::{clock_seed, Assets as FrontAssets, FrontEnd, Request};
 use rc_game::{gui, menus};
 use std::path::{Path, PathBuf};
@@ -55,6 +57,20 @@ pub struct Data {
     icons: std::collections::HashMap<(u16, u16), (usize, [f32; 2])>,
     /// The Options page's rows.
     option_rows: Vec<menus::OptionRow>,
+    sound: Option<MenuAudio>,
+}
+
+struct MenuAudio {
+    system: AudioSystem,
+    defs: Vec<SoundDef>,
+}
+
+impl MenuAudio {
+    fn play(&mut self, cue: u32) -> Option<(u16, u32)> {
+        let def = self.defs.get(cue as usize)?;
+        // The menu cues are centered one-shots with no pitch bend.
+        Some((def.index, self.system.play_sound(def.index, def.vol_near)))
+    }
 }
 
 impl Data {
@@ -76,6 +92,12 @@ impl Data {
         let sprites = gui_sprite::parse(&gui)?;
         let elf = read("SCUS_972.68")?;
         let boot = BootElf::parse(&elf)?;
+        let sound = if crate::audio_out::enabled() {
+            let load = || -> Result<MenuAudio> {
+                Ok(MenuAudio { system: AudioSystem::standalone_bank(blob.sound_bank()?), defs: boot.front_sound_defs()? })
+            };
+            load().map_err(|e| eprintln!("front end: cannot load menu sounds ({e:#})")).ok()
+        } else { None };
         let [glyphs, glyphs_2, glyphs_3] = boot.revision.glyph_tables();
         let mut strings = blob.strings(0)?;
         strings.normalize_front_end_ids(boot.revision);
@@ -114,7 +136,7 @@ impl Data {
             assets.main_menu.iter().map(|r| String::from_utf8_lossy(assets.strings.get(r.text)).into_owned()).collect::<Vec<_>>()
         );
         let option_rows = menus::option_rows(&assets.options_menu);
-        Ok(Data { root: root.to_path_buf(), assets, textures, movies, movie_files, icons, option_rows })
+        Ok(Data { root: root.to_path_buf(), assets, textures, movies, movie_files, icons, option_rows, sound })
     }
 }
 
@@ -362,6 +384,7 @@ fn reenter(
     let seed = clock_seed(if crate::determinism::deterministic() { [0; 8] } else { crate::clock::clock_now() });
     let r = &mut *fe;
     (r.done, r.front, r.level, r.movie, r.picture, r.movie_ended) = (false, FrontEnd::at_menu(seed), None, None, None, false);
+    if let Some(a) = r.data.sound.as_mut() { a.system.stop_all_sounds(); }
     spawn_layer(&mut commands, r, &mut images, &mut meshes, &mut materials, &mut composites, card);
 }
 
@@ -395,7 +418,7 @@ fn tick(
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
     gamepads: Query<&Gamepad>,
-    audio: Option<ResMut<crate::audio_out::AudioOut>>,
+    mut audio: Option<ResMut<crate::audio_out::AudioOut>>,
     mut card: Option<ResMut<crate::card::Card>>,
     mut change: ResMut<crate::level_switch::LevelChange>,
     mut commands: Commands,
@@ -404,6 +427,7 @@ fn tick(
 ) {
     let r = &mut *fe;
     if r.done { return; }
+    if let (Some(out), Some(c)) = (audio.as_deref_mut(), card.as_deref()) { out.sync_options(&c.save); }
     r.port = crate::port_options::values(&gfx, &display);
     // A loaded save's level: loading, then swapped in; the game starts on it.
     if let Some(level) = r.level {
@@ -423,7 +447,11 @@ fn tick(
     let mut cx = card.as_deref_mut().map(|c| menus::Ctx { card: &mut c.mc, save: &mut c.save, blank: &c.blank, clock, port: &mut r.port, held, option_rows: &r.data.option_rows, tables: &rc_formats::disc::menu_tables::EMPTY });
     for req in r.front.tick(held, ended, &r.data.assets, cx.as_mut()) {
         match req {
-            Request::Sound(n) => if r.trace { println!("front end: frame {}: sound {n} (not played)", r.ticks) },
+            Request::Sound(n) => {
+                if let Some((index, handle)) = r.data.sound.as_mut().and_then(|a| a.play(n)) {
+                    if r.trace { println!("front end: frame {}: sound {n}, bank sound {index}, handle {handle}", r.ticks); }
+                }
+            }
             // New Game (without a card: the level as it is): level 0, fresh.
             Request::Row { kind: 4, .. } | Request::NewGame => {
                 commands.remove_resource::<crate::play::Carry>();
@@ -474,14 +502,25 @@ fn tick(
             r.movie = None;
         }
     }
-    // The front end's sound: the movie's audio, else silence. The level's audio waits for New Game (its EE frames
-    // would start the level's music under the front end).
+    // The menu and movie share the output. The level's own audio waits for New Game.
     if let Some(mut out) = audio {
         out.external = true;
-        let chunk = r.movie.as_ref().map_or([[0; 2]; 800], |m| m.audio_frame());
         let mut buf = std::mem::take(&mut out.buf);
         buf.clear();
-        out.system().mix_movie(&chunk, &mut buf);
+        let sys = out.system();
+        if let Some(a) = r.data.sound.as_mut().filter(|a| a.system.snd.playing() > 0) {
+            a.system.render_standalone_bank(sys.sfx_option, sys.music_option, &mut buf);
+        }
+        if let Some(m) = r.movie.as_ref() {
+            let menu_samples = buf.len();
+            sys.mix_movie(&m.audio_frame(), &mut buf);
+            for n in 0..menu_samples {
+                let movie = buf[menu_samples + n];
+                for (sample, movie) in buf[n].iter_mut().zip(movie) { *sample = sample.saturating_add(movie); }
+            }
+            buf.truncate(SAMPLES_PER_FRAME);
+        }
+        buf.resize(SAMPLES_PER_FRAME, [0; 2]);
         out.buf = buf;
         out.push_frame();
     }
