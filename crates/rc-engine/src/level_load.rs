@@ -42,9 +42,8 @@ pub struct LoadedLevel {
     /// The decompressed gameplay file (NTSC), for the moby scheduler's loader (pvars, groups, splines, the
     /// spawnable count; crate::gameplay).
     pub gameplay: Vec<u8>,
-    /// The level core's moby class list in order (o_class per entry): the class slot of `MobyClassesRelocate`
-    /// (0x2549d0) is the index here (crate::gameplay).
-
+    /// Item records and pause-menu tables shared by the gadget loader, gameplay and the HUD.
+    pub menu_tables: rc_formats::disc::menu_tables::MenuTables,
     pub timings: LoadTimings,
 }
 
@@ -55,10 +54,9 @@ pub struct LoadTimings {
     pub parse_core: Duration,
     pub parse_tfrags: Duration,
     pub parse_textures: Duration,
-}
-
-impl LoadTimings {
-    pub fn total(&self) -> Duration { self.read + self.decompress + self.parse_core + self.parse_tfrags + self.parse_textures }
+    pub finish_world: Duration,
+    pub audio: Duration,
+    pub total: Duration,
 }
 
 /// The game data folder (`--data-dir`, `RC_DATA_DIR`, else the development `extracted/`; crate::disc_source).

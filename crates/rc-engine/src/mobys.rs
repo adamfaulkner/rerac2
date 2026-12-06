@@ -754,7 +754,7 @@ impl Mobys {
         Mobys { world, shadow_casters: Default::default(), shadow_tris: Default::default(), coll, cache: Arc::new(Mutex::new(PoseCache::default())), hero_moby, snap, created: HashMap::new(), skinned: HashMap::new(), canopy: None, canopy_frame: None, loop_slots: HashMap::new(), hero_chains, hero_targets, hero_seconds, hold, chains, rails, level: {
             let mut l = rc_game::level::LevelData::load(&lv.gameplay);
             l.height_map = lv.height_map.clone();
-            l.items = crate::play::menu_tables(&crate::level_load::extracted_root(), crate::level_load::level_index()).items;
+            l.items = lv.menu_tables.items.clone();
             l.arena = arena_challenges();
             l.joba = joba_challenges();
             l.liquid = liquid_tables(&lv.gameplay);

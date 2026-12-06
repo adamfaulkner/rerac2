@@ -9,7 +9,9 @@
 
 use crate::level_load::{LoadTimings, LoadedLevel};
 use anyhow::{Context, Result};
-use rc_formats::disc::level::{LevelWad, Lump, Part};
+use rc_formats::disc::{gadget, toc::Toc};
+use rc_formats::disc::level::{LevelWad, LevelWadReader, Lump, Part};
+use rc_formats::disc::menu_tables::MenuTables;
 use rc_formats::{level, texture, tfrag};
 use std::path::Path;
 use std::time::Instant;
@@ -63,15 +65,8 @@ pub const GADGETS: [i32; 7] = [rc_game::hero::items::LANCER_CLASS as i32, rc_gam
 /// (`0x150080`, 0x30 entries) and otherwise does nothing, the class being the level's own. The weapons it does not
 /// list (the Zodiac 0xec8, the Clank Zapper 0xed8 and its upgrade 0x259, the Lava Gun's 0xcb2, …) are in every
 /// level's core class table (checked on levels 0..26), so they load with the level's mobys.
-pub fn gadgets(root: &Path, index: u32) -> Vec<i32> {
-    let listed: Vec<i32> = (|| -> Result<Vec<i32>> {
-        use rc_formats::disc::{gadget, toc::Toc};
-        let hdr = crate::disc_source::read(root, "RC2.HDR")?;
-        Ok(gadget::gadgets(&Toc::parse(&hdr)?)?.into_iter().map(|e| e.o_class).filter(|&c| c != 0).collect())
-    })()
-    .unwrap_or_default();
+fn gadget_classes(tables: &MenuTables) -> Vec<i32> {
     let mut out: Vec<i32> = GADGETS.to_vec();
-    let tables = crate::play::menu_tables(root, index);
     // Every weapon a vendor sells, on every level: one bought on a later planet is carried back to the earlier ones,
     // and on into the levels past the vendors' last (the game streams a weapon's class into its gadget slots when it is
     // equipped; the port keeps them all loaded).
@@ -93,17 +88,34 @@ pub fn gadgets(root: &Path, index: u32) -> Vec<i32> {
             next = r.next;
         }
     }
-    if !listed.is_empty() { out.retain(|c| listed.contains(c)); }
     out
+}
+
+/// The level's selected gadgets share one read of their archive.
+struct GadgetWad {
+    bytes: Vec<u8>,
+    entries: Vec<gadget::GadgetEntry>,
+}
+
+impl GadgetWad {
+    fn load(root: &Path, tables: &MenuTables) -> Result<Self> {
+        let hdr = crate::disc_source::read(root, "RC2.HDR")?;
+        let entries = gadget::gadgets(&Toc::parse(&hdr)?)?;
+        let entries = gadget_classes(tables).into_iter().filter_map(|class| {
+            entries.iter().find(|e| e.o_class == class).copied()
+        }).collect();
+        let bytes = crate::disc_source::read(root, "G/GADGET.WAD")?;
+        Ok(Self { bytes, entries })
+    }
 }
 
 /// Gadget `o_class` (part A of its `GADGET.WAD` entry): its class and sequences added to the level's moby classes, its
 /// textures appended to the moby texture table (slot `k` = entry `moby_textures.len() + k`, as the armour's), reached
 /// through the class's texture base (`LevelMobyClass::texture_base`): the game keeps them in its gadget slots, so
 /// they may go past the 255 a byte slot holds on a level whose table is nearly full (Endako).
-fn attach_gadget(root: &Path, core: &level::LevelCore, mobys: &mut crate::moby_render::LevelMobys, textures: &mut Vec<texture::LevelTexture>, o_class: i32) -> Result<()> {
-    let blob = gadget_blob(root, o_class)?;
-    let (blob, tex) = blob;
+fn attach_gadget(wad: &[u8], entry: &gadget::GadgetEntry, core: &level::LevelCore, mobys: &mut crate::moby_render::LevelMobys, textures: &mut Vec<texture::LevelTexture>) -> Result<()> {
+    let o_class = entry.o_class;
+    let gadget::Gadget { class: blob, textures: tex } = gadget::read(wad, entry)?;
     let class = rc_formats::moby::parse_moby_class(&blob).with_context(|| format!("gadget {o_class:#x}: class"))?;
     let seqs = rc_formats::moby_anim::parse_sequences(&blob, &class).with_context(|| format!("gadget {o_class:#x}: sequences"))?;
     let base = core.moby_textures.len().max(textures.iter().filter(|t| t.table == texture::TextureTable::Moby).map(|t| t.index + 1).max().unwrap_or(0));
@@ -116,16 +128,6 @@ fn attach_gadget(root: &Path, core: &level::LevelCore, mobys: &mut crate::moby_r
     mobys.anim.push(std::sync::Arc::new(rc_formats::moby_anim::MobyAnimClass::new(&class, seqs)));
     mobys.classes.push(rc_formats::moby::LevelMobyClass { o_class, entry: level::ClassEntry { offset_in_asset_wad: 0, o_class, unknown_8: 0, unknown_c: 0, textures: slots }, class, texture_base: base });
     Ok(())
-}
-
-/// Gadget `o_class`'s class blob and textures from `GADGET.WAD`.
-fn gadget_blob(root: &Path, o_class: i32) -> Result<(Vec<u8>, Vec<rc_formats::texture::Texture>)> {
-    use rc_formats::disc::{gadget, toc::Toc};
-    let hdr = crate::disc_source::read(root, "RC2.HDR")?;
-    let toc = Toc::parse(&hdr)?;
-    let e = *gadget::gadgets(&toc)?.iter().find(|e| e.o_class == o_class).with_context(|| format!("no gadget {o_class:#x}"))?;
-    let g = gadget::read(&crate::disc_source::read(root, "G/GADGET.WAD")?, &e)?;
-    Ok((g.class, g.textures))
 }
 
 /// The ship's hull class blob (rc_formats::disc::space; `0x1a7af8 & 3`, 0 on a new game).
@@ -184,29 +186,32 @@ pub struct ClassBlobs {
     pub blobs: std::collections::HashMap<i32, Vec<u8>>,
 }
 
-/// Level `index`'s code overlay (the data lump 0: Insomniac's sectioned executable, [`overlay_read`]).
-pub fn overlay(root: &Path, index: u32) -> Result<Vec<u8>> {
-    let name = file_name(index);
-    let file = crate::disc_source::read(root, &name)?;
-    let wad = LevelWad::parse(&file).with_context(|| name.clone())?;
-    Ok(wad.lump(Lump::Overlay)?.context("no overlay")?.to_vec())
+fn open_level(root: &Path, index: u32) -> Result<LevelWadReader> {
+    let path = root.join(file_name(index));
+    let file = std::fs::File::open(&path).with_context(|| format!("opening {}", path.display()))?;
+    LevelWadReader::new(file).with_context(|| format!("reading {}", path.display()))
 }
 
-pub fn class_blobs(root: &Path, index: u32) -> Result<ClassBlobs> {
-    let name = file_name(index);
-    let file = crate::disc_source::read(root, &name)?;
-    let wad = LevelWad::parse(&file).with_context(|| name.clone())?;
+/// Level `index`'s code overlay (the data lump 0: Insomniac's sectioned executable, [`overlay_read`]).
+pub fn overlay(root: &Path, index: u32) -> Result<Vec<u8>> {
+    open_level(root, index)?.lump(Lump::Overlay)?.context("no overlay")
+}
+
+pub fn class_blobs(root: &Path, index: u32, tables: &MenuTables) -> Result<ClassBlobs> {
+    let mut wad = open_level(root, index)?;
     let core_index = wad.lump(Lump::CoreIndex)?.context("no core index")?;
-    let core_data = rc_formats::wad::decompress(wad.lump(Lump::CoreData)?.context("no core data")?)?;
-    let core = level::parse_level_core(core_index, core_data.len())?;
+    let core_data = rc_formats::wad::decompress(&wad.lump(Lump::CoreData)?.context("no core data")?)?;
+    let core = level::parse_level_core(&core_index, core_data.len())?;
     let collision = rc_formats::moby_collision::parse_level(&core, &core_data)?;
     let mut blobs: std::collections::HashMap<i32, Vec<u8>> = core
         .moby_classes
         .iter()
         .filter_map(|e| core.block(&core_data, &format!("moby_class/{:04}", e.o_class)).map(|b| (e.o_class, b.to_vec())))
         .collect();
-    for g in gadgets(root, index) {
-        if let Ok((b, _)) = gadget_blob(root, g) { blobs.insert(g, b); }
+    if let Ok(gadgets) = GadgetWad::load(root, tables) {
+        for entry in &gadgets.entries {
+            if let Ok(blob) = gadget::read_class(&gadgets.bytes, entry) { blobs.insert(entry.o_class, blob); }
+        }
     }
     // The ship's mobys use the hull's class (attach_ship_hull), its collision and joint lists included.
     let mut collision = collision;
@@ -226,15 +231,13 @@ pub fn class_blobs(root: &Path, index: u32) -> Result<ClassBlobs> {
 /// The level's HUD textures (`0x2ff200`): the header is lump 3, its five banks lumps 4..8 (WAD-compressed; the
 /// absent ones 16-byte stubs); R&C1's HUD format (rc_formats::hud).
 pub fn hud(root: &Path, index: u32) -> Result<rc_formats::hud::Hud> {
-    let name = file_name(index);
-    let file = crate::disc_source::read(root, &name)?;
-    let wad = LevelWad::parse(&file).with_context(|| name.clone())?;
+    let mut wad = open_level(root, index)?;
     let header = wad.lump(Lump::Lump3)?.context("no HUD header")?;
-    let bank = |l: Lump| -> Vec<u8> {
-        wad.lump(l).ok().flatten().filter(|b| 16 < b.len()).map(|b| if rc_formats::wad::is_wad(b) { rc_formats::wad::decompress(b).unwrap_or_default() } else { b.to_vec() }).unwrap_or_default()
+    let mut bank = |l: Lump| -> Vec<u8> {
+        wad.lump(l).ok().flatten().filter(|b| 16 < b.len()).map(|b| if rc_formats::wad::is_wad(&b) { rc_formats::wad::decompress(&b).unwrap_or_default() } else { b }).unwrap_or_default()
     };
     let banks = [bank(Lump::HudHeader), bank(Lump::HudBank0), bank(Lump::HudBank1), bank(Lump::HudBank2), bank(Lump::HudBank3)];
-    Ok(rc_formats::hud::parse_hud(header, [&banks[0], &banks[1], &banks[2], &banks[3], &banks[4]])?)
+    Ok(rc_formats::hud::parse_hud(&header, [&banks[0], &banks[1], &banks[2], &banks[3], &banks[4]])?)
 }
 
 /// Level `index`'s chunk `k` world (rc_formats::disc::level::LevelWad::chunk): its tfrags, lit as the load lights
@@ -254,14 +257,14 @@ pub fn chunk_world(root: &Path, index: u32, k: usize) -> Result<Option<(Vec<tfra
 
 pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
     let mut t = LoadTimings::default();
-    let t0 = Instant::now();
+    let start = Instant::now();
     let name = file_name(index);
     let file = crate::disc_source::read(root, &name)?;
     let wad = LevelWad::parse(&file).with_context(|| name.clone())?;
     let lump = |l: Lump| -> Result<&[u8]> { wad.lump(l)?.with_context(|| format!("{name}: no {l:?} lump")) };
     let core_index = lump(Lump::CoreIndex)?;
     let gs_ram = lump(Lump::GsRam)?;
-    t.read = t0.elapsed();
+    t.read = start.elapsed();
 
     let t0 = Instant::now();
     let core_data = rc_formats::wad::decompress(lump(Lump::CoreData)?).context("decompressing the core data")?;
@@ -284,6 +287,7 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
     let t0 = Instant::now();
     let textures = texture::parse_textures(&core, &core_data, gs_ram).context("decoding textures")?;
     t.parse_textures = t0.elapsed();
+    let t0 = Instant::now();
     let tfrag_lod = crate::tfrag_lod::load(&core, &core_data, gs_ram)?;
 
     // Level settings: the background colour (+0x00) and the fog (+0x0c..+0x20) are where R&C1 keeps them (Aranos:
@@ -303,8 +307,19 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
     let mut mobys = crate::moby_render::load_mobys_with_gs(root, &core, &core_data, &gameplay, gs_ram, collision.as_ref()).context("loading mobys")?;
     if let Err(e) = attach_ratchet(root, &core, &mut mobys, &mut textures, 0) { eprintln!("level: Ratchet's armour not attached ({e:#}); he has no mesh"); }
     if let Err(e) = attach_armour_row(root, &core, &mut mobys, &mut textures, 0x47, rc_formats::disc::armor::WRENCH_ROW) { eprintln!("level: the wrench's mesh not attached ({e:#})"); }
-    for g in gadgets(root, index) {
-        if let Err(e) = attach_gadget(root, &core, &mut mobys, &mut textures, g) { eprintln!("level: gadget {g:#x} not loaded ({e:#})"); }
+    let read_menus = || -> Result<MenuTables> {
+        let target = lump(Lump::Overlay)?;
+        let reference = if index == 0 { None } else { Some(overlay(root, 0)?) };
+        Ok(MenuTables::read(target, reference.as_deref().unwrap_or(target), crate::disc_source::boot_revision())?)
+    };
+    let menu_tables = read_menus().map_err(|e| eprintln!("play: no pause tables ({e:#})")).unwrap_or_default();
+    let gadgets = GadgetWad::load(root, &menu_tables).map_err(|e| eprintln!("level: gadgets not loaded ({e:#})")).ok();
+    if let Some(gadgets) = &gadgets {
+        for entry in &gadgets.entries {
+            if let Err(e) = attach_gadget(&gadgets.bytes, entry, &core, &mut mobys, &mut textures) {
+                eprintln!("level: gadget {:#x} not loaded ({e:#})", entry.o_class);
+            }
+        }
     }
     if let Err(e) = attach_ship_hull(root, &mut mobys, 0) { eprintln!("level: the ship's hull not attached ({e:#})"); }
     if let Err(e) = attach_ship_paint(root, &core, &mut mobys, &mut textures, 0) { eprintln!("level: the ship's paint not attached ({e:#})"); }
@@ -316,15 +331,20 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
     let death_z = rc_formats::disc::gameplay::level_settings(&gameplay)?
         .and_then(|s| s.get(0x28..0x2c))
         .map_or(f32::NEG_INFINITY, |b| f32::from_le_bytes(b.try_into().unwrap()));
+    t.finish_world = t0.elapsed();
     println!(
         "level {index} ({name}): {} tfrags, {} textures, {} tie classes / {} instances, {} shrub classes / {} instances, {} moby classes / {} instances, sky {}, collision {}",
         tfrags.len(), textures.len(), ties.classes.len(), ties.instances.len(), shrubs.classes.len(), shrubs.instances.len(),
         mobys.classes.len(), mobys.instances.len(),
         sky.is_some(), collision.is_some()
     );
+    let t0 = Instant::now();
+    let audio = audio(root, index, &wad, core_index, &core, &core_data, &gameplay, collision.clone(), gadgets.as_ref());
+    t.audio = t0.elapsed();
+    t.total = start.elapsed();
     Ok(LoadedLevel {
         tfrags, textures, fog, background, mobys, ties, shrubs, sky, occlusion, tfrag_lod, particles,
-        audio: audio(root, index, &wad, core_index, &core, &core_data, &gameplay, collision.clone()), collision, death_z, height_map, gameplay, timings: t,
+        audio, collision, death_z, height_map, gameplay, menu_tables, timings: t,
     })
 }
 
@@ -352,16 +372,12 @@ fn music(root: &Path, index: u32) -> Result<Vec<Option<std::sync::Arc<rc_game::a
 /// class's defs (blob header +0x0d count, +0x28 pointer) play from it, their `index` the blob's own (the loader only
 /// writes the bank handle). The port's audio has one bank, so each gadget's is appended to the level's and its defs
 /// point past the level's sounds.
-fn gadget_sounds(root: &Path, index: u32, bank: &mut rc_formats::sound_bank::Bank, sounds: &mut rc_formats::sound_bank::LevelSounds) {
-    use rc_formats::disc::{gadget, toc::Toc};
+fn gadget_sounds(gadgets: &GadgetWad, bank: &mut rc_formats::sound_bank::Bank, sounds: &mut rc_formats::sound_bank::LevelSounds) {
     let run = |bank: &mut rc_formats::sound_bank::Bank, sounds: &mut rc_formats::sound_bank::LevelSounds| -> Result<()> {
-        let hdr = crate::disc_source::read(root, "RC2.HDR")?;
-        let toc = Toc::parse(&hdr)?;
-        let wad = crate::disc_source::read(root, "G/GADGET.WAD")?;
-        for o in gadgets(root, index) {
-            let Some(e) = gadget::gadgets(&toc)?.into_iter().find(|e| e.o_class == o) else { continue };
-            let Some(own) = gadget::sound_bank(&wad, &e)? else { continue };
-            let blob = gadget::read(&wad, &e)?.class;
+        for entry in &gadgets.entries {
+            let o = entry.o_class;
+            let Some(own) = gadget::sound_bank(&gadgets.bytes, entry)? else { continue };
+            let blob = gadget::read_class(&gadgets.bytes, entry)?;
             let b = rc_formats::buf::Buf(&blob);
             let (n, ptr) = (b.u8(0x0d)? as usize, b.i32(0x28)?);
             let mut defs: Vec<rc_formats::sound_bank::SoundDef> = if n > 0 && 0 < ptr { b.pod_slice(ptr as usize, n, "gadget sound defs")? } else { Vec::new() };
@@ -408,14 +424,14 @@ fn chunk_sounds(wad: &LevelWad, bank: &mut rc_formats::sound_bank::Bank, sounds:
 /// level's core sound bank (the file's part 1), the sound definitions (level and class, `0x304660`'s remap) and the
 /// music ([`music`]) and the sound instances. Not yet: the env sample points. None with `RC_AUDIO=0` or when the
 /// bank does not read (with a warning).
-fn audio(root: &Path, index: u32, wad: &LevelWad, core_index: &[u8], core: &level::LevelCore, core_data: &[u8], gameplay: &[u8], collision: Option<rc_formats::collision::Collision>) -> Option<rc_game::audio::LevelAudio> {
+fn audio(root: &Path, index: u32, wad: &LevelWad, core_index: &[u8], core: &level::LevelCore, core_data: &[u8], gameplay: &[u8], collision: Option<rc_formats::collision::Collision>, gadgets: Option<&GadgetWad>) -> Option<rc_game::audio::LevelAudio> {
     if !crate::audio_out::enabled() { return None; }
     let run = || -> Result<rc_game::audio::LevelAudio> {
         let part = wad.part_bytes(Part::CoreBank)?.context("no core sound bank part")?;
         let bank = if rc_formats::wad::is_wad(part) { rc_formats::wad::decompress(part)? } else { part.to_vec() };
         let mut bank = rc_formats::sound_bank::parse_bank(&bank)?;
         let mut sounds = rc_formats::sound_bank::parse_level_sounds(core_index, core, core_data)?;
-        gadget_sounds(root, index, &mut bank, &mut sounds);
+        if let Some(gadgets) = gadgets { gadget_sounds(gadgets, &mut bank, &mut sounds); }
         let chunk_banks = chunk_sounds(wad, &mut bank, &mut sounds);
         let bank = std::sync::Arc::new(bank);
         let music = music(root, index).unwrap_or_else(|e| {

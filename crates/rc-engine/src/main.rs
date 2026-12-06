@@ -139,9 +139,9 @@ fn main() -> anyhow::Result<()> {
     let t = &level.timings;
     let bg = level.background;
     println!(
-        "level {index:02} from {}: {} tfrags, {} textures; load {:.1} ms (read {:.1}, WAD {:.1}, core {:.1}, tfrags {:.1}, textures {:.1})",
-        root.display(), level.tfrags.len(), level.textures.len(), ms(t.total()),
-        ms(t.read), ms(t.decompress), ms(t.parse_core), ms(t.parse_tfrags), ms(t.parse_textures)
+        "level {index:02} from {}: {} tfrags, {} textures; load {:.1} ms (read {:.1}, WAD {:.1}, core {:.1}, tfrags {:.1}, textures {:.1}, finish world {:.1}, audio {:.1})",
+        root.display(), level.tfrags.len(), level.textures.len(), ms(t.total),
+        ms(t.read), ms(t.decompress), ms(t.parse_core), ms(t.parse_tfrags), ms(t.parse_textures), ms(t.finish_world), ms(t.audio)
     );
     println!("background (GS clear colour): {bg:?}");
     println!("{}", fly_cam::CONTROLS);

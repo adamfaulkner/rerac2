@@ -5,6 +5,8 @@
 //! shared readers take them as they are (docs/plan/bringup.md §6).
 
 use crate::buf::{invalid, Buf, Result};
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
 
 /// The level header's parts (`{s32 sector, s32 sectors}` from +0x10, sectors from the file's start). A level in
@@ -52,24 +54,70 @@ pub struct LevelWad<'a> {
     data: Range<usize>,
 }
 
+fn data_part(header: &[u8], file_len: usize) -> Result<Range<usize>> {
+    let size = Buf(header).u32(0)?;
+    if size != 0x60 { return invalid(format!("level WAD header size {size:#x}, 0x60 expected")); }
+    part_range(header, file_len, Part::Data)?.ok_or_else(|| crate::buf::FormatError::Invalid("level WAD without a data part".into()))
+}
+
+fn part_range(header: &[u8], file_len: usize, p: Part) -> Result<Option<Range<usize>>> {
+    let b = Buf(header);
+    let o = 0x10 + 8 * p as usize;
+    let (sector, sectors) = (u64::from(b.u32(o)?), u64::from(b.u32(o + 4)?));
+    if sectors == 0 { return Ok(None); }
+    let start = sector * 2048;
+    if start >= file_len as u64 { return invalid(format!("level WAD part {p:?} starts past the file")); }
+    Ok(Some(start as usize..((sector + sectors) * 2048).min(file_len as u64) as usize))
+}
+
+fn lump_range(table: &[u8], data_len: usize, l: Lump) -> Result<Option<Range<usize>>> {
+    let b = Buf(table);
+    let o = 8 * l as usize;
+    let (off, size) = (b.i32(o)?, b.i32(o + 4)?);
+    if off < 0 || size <= 0 { return Ok(None); }
+    let range = off as usize..off as usize + size as usize;
+    if range.end > data_len { return invalid(format!("level lump {l:?} runs past the data part")); }
+    Ok(Some(range))
+}
+
+/// Read individual data lumps without pulling the world and other unrelated parts into memory.
+pub struct LevelWadReader {
+    file: File,
+    data: Range<usize>,
+    table: Vec<u8>,
+}
+
+impl LevelWadReader {
+    pub fn new(mut file: File) -> io::Result<Self> {
+        let file_len = usize::try_from(file.metadata()?.len()).map_err(io::Error::other)?;
+        let mut header = [0; 0x60];
+        file.seek(SeekFrom::Start(0))?;
+        file.read_exact(&mut header)?;
+        let data = data_part(&header, file_len).map_err(io::Error::other)?;
+        let mut table = vec![0; data.len().min(0x80)];
+        file.seek(SeekFrom::Start(data.start as u64))?;
+        file.read_exact(&mut table)?;
+        Ok(Self { file, data, table })
+    }
+
+    pub fn lump(&mut self, l: Lump) -> io::Result<Option<Vec<u8>>> {
+        let Some(range) = lump_range(&self.table, self.data.len(), l).map_err(io::Error::other)? else { return Ok(None) };
+        self.file.seek(SeekFrom::Start((self.data.start + range.start) as u64))?;
+        let mut bytes = vec![0; range.len()];
+        self.file.read_exact(&mut bytes)?;
+        Ok(Some(bytes))
+    }
+}
+
 impl<'a> LevelWad<'a> {
     pub fn parse(file: &'a [u8]) -> Result<LevelWad<'a>> {
-        let b = Buf(file);
-        if b.u32(0)? != 0x60 { return invalid(format!("level WAD header size {:#x}, 0x60 expected", b.u32(0)?)); }
-        let mut w = LevelWad { file, id: b.i32(8)?, data: 0..0 };
-        w.data = w.part(Part::Data)?.ok_or_else(|| crate::buf::FormatError::Invalid("level WAD without a data part".into()))?;
-        Ok(w)
+        let data = data_part(file, file.len())?;
+        Ok(LevelWad { file, id: Buf(file).i32(8)?, data })
     }
 
     /// A part's byte range in the file (sector sized), `None` when empty.
     pub(crate) fn part(&self, p: Part) -> Result<Option<Range<usize>>> {
-        let b = Buf(self.file);
-        let o = 0x10 + 8 * p as usize;
-        let (sector, sectors) = (b.u32(o)? as usize, b.u32(o + 4)? as usize);
-        if sectors == 0 { return Ok(None); }
-        let r = sector * 2048..((sector + sectors) * 2048).min(self.file.len());
-        if r.start >= self.file.len() { return invalid(format!("level WAD part {p:?} starts past the file")); }
-        Ok(Some(r))
+        part_range(self.file, self.file.len(), p)
     }
 
     pub fn part_bytes(&self, p: Part) -> Result<Option<&'a [u8]>> { Ok(self.part(p)?.map(|r| &self.file[r])) }
@@ -118,18 +166,28 @@ impl<'a> LevelWad<'a> {
     /// A lump of the data part (exact size), `None` when empty.
     pub fn lump(&self, l: Lump) -> Result<Option<&'a [u8]>> {
         let data = &self.file[self.data.clone()];
-        let b = Buf(data);
-        let o = 8 * l as usize;
-        let (off, size) = (b.i32(o)?, b.i32(o + 4)?);
-        if off < 0 || size <= 0 { return Ok(None); }
-        let (off, size) = (off as usize, size as usize);
-        data.get(off..off + size).map(Some).ok_or_else(|| crate::buf::FormatError::Invalid(format!("level lump {l:?} runs past the data part")))
+        Ok(lump_range(data, data.len(), l)?.map(|range| &data[range]))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_lump_reads_match_the_full_wad() {
+        let root = crate::test_data::root();
+        for index in [0, 2, 7] {
+            let path = root.join(format!("G/LEVEL{index}.WAD"));
+            let Ok(bytes) = std::fs::read(&path) else { continue };
+            let wad = LevelWad::parse(&bytes).unwrap();
+            let mut reader = LevelWadReader::new(File::open(&path).unwrap()).unwrap();
+            for lump in [Lump::Overlay, Lump::CoreIndex, Lump::CoreData, Lump::Lump3, Lump::HudHeader,
+                Lump::HudBank0, Lump::HudBank1, Lump::HudBank2, Lump::HudBank3] {
+                assert_eq!(reader.lump(lump).unwrap().as_deref(), wad.lump(lump).unwrap(), "level {index}, {lump:?}");
+            }
+        }
+    }
 
     #[test]
     fn planet_pictures_of_a_level_decode() {

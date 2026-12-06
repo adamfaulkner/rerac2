@@ -10,6 +10,7 @@
 use super::toc::{Global, Toc};
 use crate::buf::{invalid, Buf, Result};
 use crate::texture::Texture;
+use std::ops::Range;
 
 /// One entry of the gadget header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,14 +47,25 @@ pub fn sound_bank(wad: &[u8], e: &GadgetEntry) -> Result<Option<crate::sound_ban
     crate::sound_bank::parse_bank(b.bytes()).map(Some)
 }
 
+fn parts(wad: &[u8], e: &GadgetEntry) -> Result<(Range<usize>, Range<usize>)> {
+    let at = e.a.0 * 2048;
+    let w = |k: usize| -> Result<usize> { Ok(Buf(wad).u32(at + 4 * k)? as usize) };
+    let (co, cs, to, ts) = (w(0)?, w(1)?, w(2)?, w(3)?);
+    if cs == 0 { return invalid(format!("gadget {:#x}: no class", e.o_class)); }
+    Ok((co..co + cs, to..to + ts))
+}
+
+/// The class blob in part A, for callers that only need collision, joints or sound definitions.
+pub fn read_class(wad: &[u8], e: &GadgetEntry) -> Result<Vec<u8>> {
+    let (class, _) = parts(wad, e)?;
+    crate::wad::decompress(Buf(wad).sub(class.start, class.len(), "gadget class")?.bytes())
+}
+
 /// Part A of `e` from `GADGET.WAD`'s bytes.
 pub fn read(wad: &[u8], e: &GadgetEntry) -> Result<Gadget> {
     let f = Buf(wad);
-    let at = e.a.0 * 2048;
-    let w = |k: usize| -> Result<usize> { Ok(f.u32(at + 4 * k)? as usize) };
-    let (co, cs, to, ts) = (w(0)?, w(1)?, w(2)?, w(3)?);
-    if cs == 0 { return invalid(format!("gadget {:#x}: no class", e.o_class)); }
-    let class = crate::wad::decompress(f.sub(co, cs, "gadget class")?.bytes())?;
-    let textures = if ts == 0 { Vec::new() } else { super::armor::read_textures(&crate::wad::decompress(f.sub(to, ts, "gadget textures")?.bytes())?)? };
+    let (mesh, tex) = parts(wad, e)?;
+    let class = crate::wad::decompress(f.sub(mesh.start, mesh.len(), "gadget class")?.bytes())?;
+    let textures = if tex.is_empty() { Vec::new() } else { super::armor::read_textures(&crate::wad::decompress(f.sub(tex.start, tex.len(), "gadget textures")?.bytes())?)? };
     Ok(Gadget { class, textures })
 }
