@@ -208,6 +208,13 @@ pub fn read_range(root: &Path, rel: &str, range: std::ops::Range<usize>) -> Resu
     Ok(out)
 }
 
+/// A ship scene or asset selected by the SPACE table in the disc header.
+pub fn read_space_part(root: &Path, part: rc_formats::disc::toc::Part) -> Result<Vec<u8>> {
+    let bytes = read_range(root, "G/SPACE.WAD", part.bytes())?;
+    anyhow::ensure!(!bytes.is_empty(), "G/SPACE.WAD: empty part at sector {}", part.sector);
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

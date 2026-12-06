@@ -44,6 +44,11 @@ pub struct LoadedLevel {
     pub gameplay: Vec<u8>,
     /// Item records and pause-menu tables shared by the gadget loader, gameplay and the HUD.
     pub menu_tables: rc_formats::disc::menu_tables::MenuTables,
+    /// Gameplay class data prepared along with the world and consumed on entry.
+    pub class_blobs: Option<crate::level_wad::ClassBlobs>,
+    /// The decoded level HUD registry, taken by the HUD on its first frame.
+    pub hud: Option<rc_formats::hud::Hud>,
+    pub effects: crate::level_code::LevelEffects,
     pub timings: LoadTimings,
 }
 

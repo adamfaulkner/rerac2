@@ -134,17 +134,16 @@ fn attach_gadget(wad: &[u8], entry: &gadget::GadgetEntry, core: &level::LevelCor
 fn ship_hull_blob(root: &Path, hull: usize) -> Result<Vec<u8>> {
     use rc_formats::disc::{space, toc::Toc};
     let hdr = crate::disc_source::read(root, "RC2.HDR")?;
-    Ok(space::hull(&Toc::parse(&hdr)?, &crate::disc_source::read(root, "G/SPACE.WAD")?, hull)?)
+    crate::disc_source::read_space_part(root, space::hull_part(&Toc::parse(&hdr)?, hull)?)
 }
 
 /// The ship's hull ([`ship_hull_blob`]) as class 0x0d54: the level load (`0x304660`) appends it under that id, so the
 /// ship's mobys draw it (with its metal packets) and not the core's 0x0d54. The core entry stays (its `+8` takes
 /// the paint, [`attach_ship_paint`]).
-fn attach_ship_hull(root: &Path, mobys: &mut crate::moby_render::LevelMobys, hull: usize) -> Result<()> {
+fn attach_ship_hull(mobys: &mut crate::moby_render::LevelMobys, blob: &[u8]) -> Result<()> {
     use rc_formats::disc::space::HULL_CLASS;
-    let blob = ship_hull_blob(root, hull)?;
-    let class = rc_formats::moby::parse_moby_class(&blob).context("ship hull: class")?;
-    let seqs = rc_formats::moby_anim::parse_sequences(&blob, &class).context("ship hull: sequences")?;
+    let class = rc_formats::moby::parse_moby_class(blob).context("ship hull: class")?;
+    let seqs = rc_formats::moby_anim::parse_sequences(blob, &class).context("ship hull: sequences")?;
     match mobys.classes.iter().position(|c| c.o_class == HULL_CLASS) {
         Some(i) => {
             mobys.anim[i] = std::sync::Arc::new(rc_formats::moby_anim::MobyAnimClass::new(&class, seqs));
@@ -167,7 +166,8 @@ fn attach_ship_hull(root: &Path, mobys: &mut crate::moby_render::LevelMobys, hul
 fn attach_ship_paint(root: &Path, core: &level::LevelCore, mobys: &mut crate::moby_render::LevelMobys, textures: &mut Vec<texture::LevelTexture>, paint: usize) -> Result<()> {
     use rc_formats::disc::{space, toc::Toc};
     let hdr = crate::disc_source::read(root, "RC2.HDR")?;
-    let t = space::paint(&Toc::parse(&hdr)?, &crate::disc_source::read(root, "G/SPACE.WAD")?, paint)?;
+    let bytes = crate::disc_source::read_space_part(root, space::paint_part(&Toc::parse(&hdr)?, paint)?)?;
+    let t = space::decode_paint(&bytes)?;
     let index = core.moby_textures.len().max(textures.iter().filter(|t| t.table == texture::TextureTable::Moby).map(|t| t.index + 1).max().unwrap_or(0));
     // The appended paint can sit beyond the byte-sized slots in the level's original table.
     for class in mobys.classes.iter_mut().filter(|c| c.entry.unknown_8 != 0) {
@@ -181,15 +181,14 @@ fn attach_ship_paint(root: &Path, core: &level::LevelCore, mobys: &mut crate::mo
 /// An empty texture-table entry (the armour's textures have no entry in the level's table).
 fn bytemuck_zeroed() -> rc_formats::level::TextureEntry { rc_formats::level::TextureEntry { data_offset: 0, width: 0, height: 0, ty: 0, palette: 0, mipmap: 0, pad: 0 } }
 
-/// What the moby system reads of the level's class blobs, re-read from the level file (the loaded level keeps no
-/// class blobs): the collision blobs (class header +0x10; the same blob and kernels as R&C1's, rc_game::moby) and
-/// the joint lists of the classes that carry attachments (class header +0x1c; Ratchet's, for his attachment points).
+/// The class bytes for gameplay collision, reactions and joint lists.
+#[derive(Default)]
 pub struct ClassBlobs {
     pub collision: Vec<(i32, rc_formats::moby_collision::MobyCollision)>,
     pub blobs: std::collections::HashMap<i32, Vec<u8>>,
 }
 
-fn open_level(root: &Path, index: u32) -> Result<LevelWadReader> {
+pub(crate) fn open_level(root: &Path, index: u32) -> Result<LevelWadReader> {
     let path = root.join(file_name(index));
     let file = std::fs::File::open(&path).with_context(|| format!("opening {}", path.display()))?;
     LevelWadReader::new(file).with_context(|| format!("reading {}", path.display()))
@@ -205,20 +204,24 @@ pub fn class_blobs(root: &Path, index: u32, tables: &MenuTables) -> Result<Class
     let core_index = wad.lump(Lump::CoreIndex)?.context("no core index")?;
     let core_data = rc_formats::wad::decompress(&wad.lump(Lump::CoreData)?.context("no core data")?)?;
     let core = level::parse_level_core(&core_index, core_data.len())?;
-    let collision = rc_formats::moby_collision::parse_level(&core, &core_data)?;
+    let gadgets = GadgetWad::load(root, tables).ok();
+    parse_class_blobs(&core, &core_data, gadgets.as_ref(), ship_hull_blob(root, 0).ok())
+}
+
+fn parse_class_blobs(core: &level::LevelCore, core_data: &[u8], gadgets: Option<&GadgetWad>, hull: Option<Vec<u8>>) -> Result<ClassBlobs> {
+    let mut collision = rc_formats::moby_collision::parse_level(core, core_data)?;
     let mut blobs: std::collections::HashMap<i32, Vec<u8>> = core
         .moby_classes
         .iter()
-        .filter_map(|e| core.block(&core_data, &format!("moby_class/{:04}", e.o_class)).map(|b| (e.o_class, b.to_vec())))
+        .filter_map(|e| core.block(core_data, &format!("moby_class/{:04}", e.o_class)).map(|b| (e.o_class, b.to_vec())))
         .collect();
-    if let Ok(gadgets) = GadgetWad::load(root, tables) {
+    if let Some(gadgets) = gadgets {
         for entry in &gadgets.entries {
             if let Ok(blob) = gadget::read_class(&gadgets.bytes, entry) { blobs.insert(entry.o_class, blob); }
         }
     }
     // The ship's mobys use the hull's class (attach_ship_hull), its collision and joint lists included.
-    let mut collision = collision;
-    if let Ok(b) = ship_hull_blob(root, 0) {
+    if let Some(b) = hull {
         let hull = rc_formats::disc::space::HULL_CLASS;
         collision.retain(|(c, _)| *c != hull);
         match rc_formats::moby_collision::MobyCollision::of_class(&b) {
@@ -235,12 +238,19 @@ pub fn class_blobs(root: &Path, index: u32, tables: &MenuTables) -> Result<Class
 /// absent ones 16-byte stubs); R&C1's HUD format (rc_formats::hud).
 pub fn hud(root: &Path, index: u32) -> Result<rc_formats::hud::Hud> {
     let mut wad = open_level(root, index)?;
-    let header = wad.lump(Lump::Lump3)?.context("no HUD header")?;
+    hud_from_lumps(|l| Ok(wad.lump(l)?))
+}
+
+fn hud_from_lumps<B: AsRef<[u8]>>(mut lump: impl FnMut(Lump) -> Result<Option<B>>) -> Result<rc_formats::hud::Hud> {
+    let header = lump(Lump::Lump3)?.context("no HUD header")?;
     let mut bank = |l: Lump| -> Vec<u8> {
-        wad.lump(l).ok().flatten().filter(|b| 16 < b.len()).map(|b| if rc_formats::wad::is_wad(&b) { rc_formats::wad::decompress(&b).unwrap_or_default() } else { b }).unwrap_or_default()
+        let Some(bytes) = lump(l).ok().flatten() else { return Vec::new() };
+        let bytes = bytes.as_ref();
+        if bytes.len() <= 16 { return Vec::new(); }
+        if rc_formats::wad::is_wad(bytes) { rc_formats::wad::decompress(bytes).unwrap_or_default() } else { bytes.to_vec() }
     };
     let banks = [bank(Lump::HudHeader), bank(Lump::HudBank0), bank(Lump::HudBank1), bank(Lump::HudBank2), bank(Lump::HudBank3)];
-    Ok(rc_formats::hud::parse_hud(&header, [&banks[0], &banks[1], &banks[2], &banks[3], &banks[4]])?)
+    Ok(rc_formats::hud::parse_hud(header.as_ref(), [&banks[0], &banks[1], &banks[2], &banks[3], &banks[4]])?)
 }
 
 /// Level `index`'s chunk `k` world (rc_formats::disc::level::LevelWad::chunk): its tfrags, lit as the load lights
@@ -310,12 +320,31 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
     let mut mobys = crate::moby_render::load_mobys_with_gs(root, &core, &core_data, &gameplay, gs_ram, collision.as_ref()).context("loading mobys")?;
     if let Err(e) = attach_ratchet(root, &core, &mut mobys, &mut textures, 0) { eprintln!("level: Ratchet's armour not attached ({e:#}); he has no mesh"); }
     if let Err(e) = attach_armour_row(root, &core, &mut mobys, &mut textures, 0x47, rc_formats::disc::armor::WRENCH_ROW) { eprintln!("level: the wrench's mesh not attached ({e:#})"); }
-    let read_menus = || -> Result<MenuTables> {
+    let play = std::env::var("RC_PLAY").as_deref() != Ok("0");
+    let revision = crate::disc_source::boot_revision();
+    let read_overlays = || -> Result<(&[u8], Option<Vec<u8>>)> {
         let target = lump(Lump::Overlay)?;
         let reference = if index == 0 { None } else { Some(overlay(root, 0)?) };
-        Ok(MenuTables::read(target, reference.as_deref().unwrap_or(target), crate::disc_source::boot_revision())?)
+        Ok((target, reference))
     };
-    let menu_tables = read_menus().map_err(|e| eprintln!("play: no pause tables ({e:#})")).unwrap_or_default();
+    let (menu_tables, effects) = match read_overlays() {
+        Ok((target, reference)) => {
+            let reference = reference.as_deref().unwrap_or(target);
+            let menus = MenuTables::read(target, reference, revision)
+                .map_err(|e| eprintln!("play: no pause tables ({e:#})")).unwrap_or_default();
+            let effects = if play && collision.is_some() {
+                crate::level_code::LevelEffects::read(target, reference, index, revision)
+                    .map_err(|e| eprintln!("play: the level's effect tables not read ({e:#})")).unwrap_or_default()
+            } else {
+                Default::default()
+            };
+            (menus, effects)
+        }
+        Err(e) => {
+            eprintln!("play: no overlay tables ({e:#})");
+            Default::default()
+        }
+    };
     let gadgets = GadgetWad::load(root, &menu_tables).map_err(|e| eprintln!("level: gadgets not loaded ({e:#})")).ok();
     if let Some(gadgets) = &gadgets {
         for entry in &gadgets.entries {
@@ -324,13 +353,24 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
             }
         }
     }
-    if let Err(e) = attach_ship_hull(root, &mut mobys, 0) { eprintln!("level: the ship's hull not attached ({e:#})"); }
+    let hull = ship_hull_blob(root, 0).and_then(|blob| {
+        attach_ship_hull(&mut mobys, &blob)?;
+        Ok(blob)
+    }).map_err(|e| eprintln!("level: the ship's hull not attached ({e:#})")).ok();
     if let Err(e) = attach_ship_paint(root, &core, &mut mobys, &mut textures, 0) { eprintln!("level: the ship's paint not attached ({e:#})"); }
+    let class_blobs = (play && collision.is_some()).then(|| parse_class_blobs(&core, &core_data, gadgets.as_ref(), hull)
+        .unwrap_or_else(|e| {
+            eprintln!("play: no class blobs ({e:#}): no moby collision");
+            ClassBlobs::default()
+        }));
     let occlusion = crate::occlusion::load(&core, &core_data, &gameplay, &tfrags, &ties.instances, &mobys.instances).context("loading occlusion")?;
     let particles = crate::particle_render::LevelParticles {
         textures: rc_formats::particle_tex::parse_particle_textures(&core, core_index, &core_data).map_err(|e| eprintln!("level: no particle textures ({e})")).ok(),
     };
     let height_map = rc_formats::height_map::parse_height_map(&core, &core_data).map_err(|e| eprintln!("level: no height map ({e})")).ok().flatten();
+    let hud = play.then(|| hud_from_lumps(|l| Ok(wad.lump(l)?))
+            .map_err(|e| eprintln!("play: no HUD icons ({e:#})")).ok())
+        .flatten();
     let death_z = rc_formats::disc::gameplay::level_settings(&gameplay)?
         .and_then(|s| s.get(0x28..0x2c))
         .map_or(f32::NEG_INFINITY, |b| f32::from_le_bytes(b.try_into().unwrap()));
@@ -347,7 +387,7 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
     t.total = start.elapsed();
     Ok(LoadedLevel {
         tfrags, textures, fog, background, mobys, ties, shrubs, sky, occlusion, tfrag_lod, particles,
-        audio, collision, death_z, height_map, gameplay, menu_tables, timings: t,
+        audio, collision, death_z, height_map, gameplay, menu_tables, class_blobs, hud, effects, timings: t,
     })
 }
 
