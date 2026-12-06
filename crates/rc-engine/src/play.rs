@@ -493,7 +493,7 @@ fn tick(
     p.game.markers.clear();
     if p.mobys.is_none() {
         let lv = &level.0;
-        let blobs = crate::level_wad::class_blobs(&crate::level_load::extracted_root(), crate::level_load::level_index())
+        let blobs = crate::level_wad::class_blobs(&crate::level_load::extracted_root(), crate::level_load::level_index(), &lv.menu_tables)
             .map_err(|e| eprintln!("play: no class blobs ({e:#}): no moby collision"))
             .unwrap_or(crate::level_wad::ClassBlobs { collision: Vec::new(), blobs: Default::default() });
         let mut created = Default::default();
@@ -547,78 +547,62 @@ fn tick(
         let mut m = m;
         let revision = crate::disc_source::boot_revision();
         m.canopy = canopy_mesh(&crate::level_load::extracted_root(), crate::level_load::level_index()).map(rc_game::canopy::Canopy::new);
-        // The nanotech clusters' glow tables (rc_game::moby::classes::nanotech): Aranos's addresses at this level's copy
-        // (crate::level_code), on every level (the cluster's class is not in a level's own list: the crates make it).
-        let glow = || -> Option<rc_game::moby::classes::nanotech::GlowTables> {
-            let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), crate::level_load::level_index())
-                .map_err(|e| eprintln!("play: the level's code not read ({e:#}): no nanotech glow"))
-                .ok()?;
-            let t = code.with_effect_reader(revision, |read| rc_game::moby::classes::nanotech::GlowTables::read(read));
-            match &t {
-                Some(g) => println!("play: the nanotech glow tables: {} sphere points, {} halo quads", g.verts.len(), g.halo_quads.len()),
-                None => eprintln!("play: the nanotech glow tables not found in the level's overlay: no nanotech glow"),
+        let index = crate::level_load::level_index();
+        let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), index)
+            .map_err(|e| eprintln!("play: the level's effect tables not read ({e:#})")).ok();
+        if let Some(code) = &code {
+            // The four weapon and pickup effects share one relocation of Aranos's tables to this overlay.
+            code.with_effect_reader(revision, |read| {
+                use rc_game::moby::classes::{gravity_bomb, mini_nuke, nanotech, spiderbot};
+                let glow = nanotech::GlowTables::read(read);
+                match &glow {
+                    Some(g) => println!("play: the nanotech glow tables: {} sphere points, {} halo quads", g.verts.len(), g.halo_quads.len()),
+                    None => eprintln!("play: the nanotech glow tables not found in the level's overlay: no nanotech glow"),
+                }
+                m.world.nanotech.tables = glow.map(std::sync::Arc::new);
+
+                let mini_bomb = m.world.class(gravity_bomb::MINI_BOMB).is_some();
+                if mini_bomb || m.world.class(gravity_bomb::BOMB_CLASS).is_some() {
+                    let dome = gravity_bomb::DomeMesh::read(read);
+                    match &dome {
+                        Some(d) => println!("play: the Gravity Bomb's shockwave mesh: {} quads, {} vertices", d.quads.len(), d.verts.len()),
+                        None => eprintln!("play: the Gravity Bomb's shockwave tables not found in the level's overlay: no shockwave mesh"),
+                    }
+                    m.world.gravity_bomb.mesh = dome.map(std::sync::Arc::new);
+                }
+                if mini_bomb {
+                    let cloud = mini_nuke::CloudMesh::read(read);
+                    match &cloud {
+                        Some(c) => println!("play: the Mini-Nuke's cloud: {} stem quads, {} cap quads", c.stem.quads.len(), c.cap.quads.len()),
+                        None => eprintln!("play: the Mini-Nuke's cloud tables not found in the level's overlay: no cloud"),
+                    }
+                    m.world.nuke.mesh = cloud.map(std::sync::Arc::new);
+                }
+                if m.world.class(spiderbot::BOT_CLASS).is_some() {
+                    let sphere = spiderbot::SphereMesh::read(read);
+                    if sphere.is_none() { eprintln!("play: the Spiderbot's sphere tables not found in the level's overlay: no blast sphere"); }
+                    m.world.spiderbot.mesh = sphere.map(std::sync::Arc::new);
+                }
+            });
+
+            // Level-specific effects read their own addresses from the same overlay.
+            if index == 26 && m.world.class(rc_game::moby::classes::level26::veil::CLASS).is_some() {
+                let mesh = code.with_own_reader(|read| rc_game::moby::classes::level26::veil::Mesh::read(read));
+                if mesh.is_none() { eprintln!("play: the veil's tables not found in level 26's overlay: no veil"); }
+                m.world.veil26 = mesh.map(std::sync::Arc::new);
             }
-            t
-        };
-        m.world.nanotech.tables = glow().map(std::sync::Arc::new);
-        // The Gravity Bomb's shockwave mesh (rc_game::moby::classes::gravity_bomb): the blast's tables at this level's
-        // copy of Aranos's addresses (crate::level_code), on the levels that have the bomb's class (the blast's own
-        // class has no assets of its own: it is not in the level's class list).
-        let bombs = m.world.class(rc_game::moby::classes::gravity_bomb::BOMB_CLASS).is_some() || m.world.class(rc_game::moby::classes::gravity_bomb::MINI_BOMB).is_some();
-        m.world.gravity_bomb.mesh = bombs.then(|| {
-            let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), crate::level_load::level_index())
-                .map_err(|e| eprintln!("play: the level's code not read ({e:#}): no shockwave mesh"))
-                .ok()?;
-            let mesh = code.with_effect_reader(revision, |read| rc_game::moby::classes::gravity_bomb::DomeMesh::read(read));
-            match &mesh {
-                Some(d) => println!("play: the Gravity Bomb's shockwave mesh: {} quads, {} vertices", d.quads.len(), d.verts.len()),
-                None => eprintln!("play: the Gravity Bomb's shockwave tables not found in the level's overlay: no shockwave mesh"),
+            if rc_game::water::ripple::CLASSES.iter().any(|&class| m.world.class(class).is_some()) {
+                let tables = code.with_own_reader(|read| rc_game::water::ripple::read_tables(index as i32, read));
+                if tables.is_none() { eprintln!("play: the ripple water's tables not found in level {index}'s overlay"); }
+                m.world.water_ripple = tables.map(std::sync::Arc::new);
             }
-            mesh.map(std::sync::Arc::new)
-        }).flatten();
-        // The Mini-Nuke's cloud meshes (rc_game::moby::classes::mini_nuke): its stem and cap at this level's copy of
-        // Aranos's addresses, on the levels that have its bomb's class.
-        m.world.nuke.mesh = m.world.class(rc_game::moby::classes::gravity_bomb::MINI_BOMB).is_some().then(|| {
-            let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), crate::level_load::level_index()).ok()?;
-            let mesh = code.with_effect_reader(revision, |read| rc_game::moby::classes::mini_nuke::CloudMesh::read(read));
-            match &mesh {
-                Some(c) => println!("play: the Mini-Nuke's cloud: {} stem quads, {} cap quads", c.stem.quads.len(), c.cap.quads.len()),
-                None => eprintln!("play: the Mini-Nuke's cloud tables not found in the level's overlay: no cloud"),
-            }
-            mesh.map(std::sync::Arc::new)
-        }).flatten();
-        // The Spiderbot's blast sphere (rc_game::moby::classes::spiderbot::draw_blast): its tables at this level's copy
-        // of Aranos's addresses, on the levels that have the bot's class.
-        m.world.spiderbot.mesh = m.world.class(rc_game::moby::classes::spiderbot::BOT_CLASS).is_some().then(|| {
-            let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), crate::level_load::level_index()).ok()?;
-            let mesh = code.with_effect_reader(revision, |read| rc_game::moby::classes::spiderbot::SphereMesh::read(read));
-            if mesh.is_none() { eprintln!("play: the Spiderbot's sphere tables not found in the level's overlay: no blast sphere"); }
-            mesh.map(std::sync::Arc::new)
-        }).flatten();
-        // Level 26's veil's quads (rc_game::moby::classes::level26::veil): its own tables in the level's overlay.
-        m.world.veil26 = (crate::level_load::level_index() == 26 && m.world.class(rc_game::moby::classes::level26::veil::CLASS).is_some()).then(|| {
-            let code = crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), 26).ok()?;
-            let mesh = code.with_own_reader(|read| rc_game::moby::classes::level26::veil::Mesh::read(read));
-            if mesh.is_none() { eprintln!("play: the veil's tables not found in level 26's overlay: no veil"); }
-            mesh.map(std::sync::Arc::new)
-        }).flatten();
-        // Barlow's ripple water (rc_game::water::ripple) and the quad fountains (rc_game::fx::fountain): their own
-        // tables in the level's overlay, on the levels whose class lists have them.
-        {
-            let level = crate::level_load::level_index() as i32;
-            let has = |c: i16| m.world.class(c).is_some();
-            let ripple = rc_game::water::ripple::CLASSES.iter().any(|&c| has(c));
-            let fountain = has(rc_game::fx::fountain::CLASS);
-            let code = (ripple || fountain).then(|| crate::level_code::LevelCode::load(&crate::level_load::extracted_root(), level as u32).ok()).flatten();
-            if ripple {
-                let t = code.as_ref().and_then(|c| c.with_own_reader(|read| rc_game::water::ripple::read_tables(level, read)));
-                if t.is_none() { eprintln!("play: the ripple water's tables not found in level {level}'s overlay"); }
-                m.world.water_ripple = t.map(std::sync::Arc::new);
-            }
-            let t = code.as_ref().filter(|_| fountain).and_then(|c| c.with_own_reader(|read| rc_game::fx::fountain::read_tables(level, read)));
-            if fountain && t.is_none() { eprintln!("play: the fountains' tables not found in level {level}'s overlay"); }
-            m.world.fountain = rc_game::fx::fountain::Fountains::new(t);
         }
+        let fountain = m.world.class(rc_game::fx::fountain::CLASS).is_some();
+        let tables = code.as_ref().filter(|_| fountain).and_then(|code| {
+            code.with_own_reader(|read| rc_game::fx::fountain::read_tables(index as i32, read))
+        });
+        if fountain && tables.is_none() { eprintln!("play: the fountains' tables not found in level {index}'s overlay"); }
+        m.world.fountain = rc_game::fx::fountain::Fountains::new(tables);
         // `0x3012a0`: Ratchet's parked ship from the level settings (rc_game::travel).
         {
             let host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut m.created, hero: None, hero_chains: &[], chains: Some(&m.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
@@ -2541,18 +2525,6 @@ fn canopy_mesh(root: &std::path::Path, index: u32) -> Option<rc_game::canopy::Ca
     rc_game::canopy::CanopyMesh::read(|a| rel.data(a), |a, n| t.read(a, n).map(<[u8]>::to_vec))
 }
 
-pub(crate) fn menu_tables(root: &std::path::Path, index: u32) -> rc_formats::disc::menu_tables::MenuTables {
-    let read = || -> anyhow::Result<_> {
-        let level = crate::level_wad::overlay(root, index)?;
-        let aranos = if index == 0 { level.clone() } else { crate::level_wad::overlay(root, 0)? };
-        Ok(rc_formats::disc::menu_tables::MenuTables::read(&level, &aranos, crate::disc_source::boot_revision())?)
-    };
-    read().unwrap_or_else(|e| {
-        eprintln!("play: no pause tables ({e:#})");
-        Default::default()
-    })
-}
-
 /// The HUD layer, made on the first frame with a game (composited on the main camera's UI, as crate::hud_render's
 /// HUD is), then drawn each frame.
 #[allow(clippy::too_many_arguments)]
@@ -2584,7 +2556,7 @@ fn draw_hud(
         let mut textures: Vec<rc_formats::texture::Texture> = data.textures().to_vec();
         let mut icons = std::collections::HashMap::new();
         let mut map_palette = None;
-        let tables = menu_tables(&root, crate::level_load::level_index());
+        let tables = level.0.menu_tables.clone();
         match crate::level_wad::hud(&root, crate::level_load::level_index()) {
             Ok(h) => {
                 if p.local_map.is_some() && h.has_icon(0xe999) {

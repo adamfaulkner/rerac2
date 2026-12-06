@@ -447,10 +447,12 @@ fn tick(
     // The movie the front end asks for: started, kept, or stopped.
     let want = r.front.movie();
     if r.movie.as_ref().map(|m| m.id) != want {
+        // Release the prefetched logo when Start takes us straight to the title.
+        let boot_logo = r.boot_logo.take();
         r.movie = want.map(|id| {
             if r.trace { println!("front end: frame {}: movie {id:#x}", r.ticks) }
             if id == rc_game::front_end::MOVIE_LOGO {
-                if let Some(movie) = r.boot_logo.take() { return movie; }
+                if let Some(movie) = boot_logo { return movie; }
             }
             Playing::start(&r.data, id)
         });

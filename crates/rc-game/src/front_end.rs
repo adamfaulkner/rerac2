@@ -7,8 +7,8 @@
 //! **Timeline** (frames): splash 10 fades in (`FUN_0026ea00`: black at alpha 0x80 → 0 in steps of 2, 65 frames),
 //! holds 45, fades out (`FUN_0027d9b0(30)`: one frame, 30 frames of black at `0x80 − i·0x80/30`, i = 29..0, one
 //! black frame), 30 black frames; splash 11 the same with a 25-frame hold; one frame; then movie 0xb2 (the
-//! Insomniac logo, not skippable: `0x1a7478 = 3`). The game-mode loop starts with its idle counter at 0x708, so the
-//! first mode-0 frame starts the title.
+//! Insomniac logo). A Start press during this sequence takes the port directly to the title. The game-mode loop
+//! starts with its idle counter at 0x708, so the first mode-0 frame starts the title.
 //!
 //! **Title** (mode 0 → 1): the attract playlist (`FUN_0026ec58`, 24 entries from three shuffles of 0xb3..0xbb),
 //! played from entry 1 and wrapping after 24, "Press START" over every picture (`FUN_0027db38`). A press ends it
@@ -197,6 +197,7 @@ impl FrontEnd {
         let pressed = held & !self.held_before;
         let mut req = Vec::new();
         match self.phase {
+            Phase::Splash { .. } | Phase::Gap | Phase::Logo if pressed & button::START != 0 => self.start_title(),
             Phase::Splash { i, k } => {
                 let len = FADE_IN + HOLD[i] + FADE_OUT + if i == 0 { BLACK } else { 0 };
                 self.phase = if k + 1 < len { Phase::Splash { i, k: k + 1 } } else if i == 0 { Phase::Splash { i: 1, k: 0 } } else { Phase::Gap };
@@ -401,13 +402,29 @@ mod tests {
         // 65 + 45 + 32 + 30, 65 + 25 + 32, one frame.
         assert_eq!(frames_to_movie(&mut fe, &a), 172 + 122 + 1);
         assert_eq!(fe.movie(), Some(MOVIE_LOGO));
-        // Buttons do not skip the logo.
-        fe.tick(button::START, false, &a, None);
+        // Ordinary gameplay buttons let the logo finish naturally.
+        fe.tick(button::CROSS, false, &a, None);
         fe.tick(0, false, &a, None);
         assert_eq!(fe.movie(), Some(MOVIE_LOGO));
         fe.tick(0, true, &a, None);
         let first = fe.movie().unwrap();
         assert!((0xb3..=0xbb).contains(&first));
+    }
+
+    #[test]
+    fn start_skips_every_boot_logo_without_opening_the_menu() {
+        let a = assets();
+        for phase in [Phase::Splash { i: 0, k: 0 }, Phase::Splash { i: 1, k: 0 }, Phase::Gap, Phase::Logo] {
+            let mut fe = FrontEnd { phase, ..FrontEnd::new(1) };
+            fe.tick(button::START, false, &a, None);
+            let title = fe.movie().unwrap();
+            assert!((0xb3..=0xbb).contains(&title));
+            fe.tick(button::START, false, &a, None);
+            assert_eq!(fe.movie(), Some(title));
+            fe.tick(0, false, &a, None);
+            fe.tick(button::START, false, &a, None);
+            assert_eq!(fe.movie(), None);
+        }
     }
 
     #[test]
