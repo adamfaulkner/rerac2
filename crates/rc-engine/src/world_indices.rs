@@ -66,7 +66,7 @@ impl IndexStream {
     }
 
     fn select(&self, groups: &[IndexGroup], selected: &[bool], count: usize) -> Self {
-        let padded = (count * self.width).next_multiple_of(4);
+        let padded = (count * self.width).next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT as usize);
         let mut bytes = Vec::with_capacity(padded);
         for (group, &show) in groups.iter().zip(selected) {
             if show {
@@ -249,7 +249,8 @@ fn upload(
         let offset = slice.range.start;
         if uploaded.get(id).is_some_and(|(old, prior_buffer, prior_offset)|
             Arc::ptr_eq(old, &indices.bytes) && *prior_buffer == buffer && *prior_offset == offset) { continue; }
-        assert!(indices.bytes.len() <= slice.range.len() * indices.width);
+        // The reported element range excludes the aligned upload padding.
+        assert!(indices.count <= slice.range.len());
         queue.write_buffer(slice.buffer, u64::from(offset) * indices.width as u64, &indices.bytes);
         uploaded.insert(*id, (indices.bytes.clone(), buffer, offset));
     }

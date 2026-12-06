@@ -1,4 +1,13 @@
-# GLES multisampling dependency patches
+# Renderer dependency patches
+
+Bevy Render is the published 0.19.1 source from Bevy revision
+`b56fc29d3016e641754765244b5ba3f9cc504671`. The crate archive's SHA-256 is
+`fc86a32b2eef9859e1e7d323c6d1a9150fe77aa17c30fd05abebc12f645929dc`, and its
+MIT and Apache 2.0 licenses are included. The allocator aligns the mapped
+capacity of dedicated mesh slabs and tracks the logical element range separately.
+This lets meshes with an odd number of 16-bit indices use dedicated buffers.
+
+## GLES multisampling and performance
 
 Naga and wgpu-hal are the published 29.0.4 sources used by Cargo.lock, from
 gfx-rs/wgpu revision `e99f5305ded96ff7006f0714d043a7f735bd45c2`. Their
