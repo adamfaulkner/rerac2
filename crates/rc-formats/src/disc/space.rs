@@ -11,7 +11,7 @@
 //!   class with metal packets, `0x3115e0`).
 //! * **The ship's scenes** (the boot's `0x294848(lump, fade)` = L00 `0x305690`): row `lump` of the `{sector offset,
 //!   sectors}` table at header + 8 (`0x14f368`; the offsets from the WAD's start `0x14f364`) is a scene lump
-//!   ([`crate::scene::lump_chunks`]): the take-off (lump 1, 3 with Clank on Ratchet's back) and the landing (0, 2)
+//!   ([`crate::scene::lump_chunks`]): the take-off (lump 1) and the landing (0), with 3 and 2 when Clank is away,
 //!   the ship mode plays ship-locally (`0x361d08`, `rc_game::travel`).
 
 use super::toc::{Global, Part, Toc};
@@ -26,7 +26,7 @@ const HULL_ROWS: usize = 0xab8;
 pub const HULL_CLASS: i32 = 0x0d54;
 /// The scene lump table's offset in the `SPACE` header (`0x14f368`).
 const SCENE_ROWS: usize = 8;
-/// The scene lumps the ship mode reads (`0x361d08`): the landing without and with Clank, the take-off without and with.
+/// The ship scene lumps (`0x361d08`): landing and take-off with Clank, then landing and take-off without him.
 pub const SCENE_LUMPS: usize = 4;
 
 /// Scene lump `lump`'s part of `SPACE.WAD`.

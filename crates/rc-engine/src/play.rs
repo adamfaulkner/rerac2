@@ -1919,7 +1919,8 @@ fn travel_scene(p: &mut Play, lv: &crate::level_load::LoadedLevel, take_off: boo
         eprintln!("travel: no parked ship on this level: no ship scene");
         return false;
     };
-    let lump = rc_game::travel::Travel::lump(take_off, p.game.clank);
+    let clank_on_back = p.game.clank && !p.hero.body.clank_away;
+    let lump = rc_game::travel::Travel::lump(take_off, clank_on_back);
     let Some(scene) = space_scene(lump) else { return false };
     if let Some(s) = p.game.travel.ship.and_then(|s| mobys.world.mobys.get_mut(s)) { s.mode |= 1; }
     p.space_scene = Some(scene);

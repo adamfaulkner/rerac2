@@ -16,8 +16,8 @@
 //! **Mode 6** (`0x32c858` case 6 → `0x361f98` / `0x362010(dest)` / `0x362138`; the frame `0x364260`; leaving it
 //! `0x3621c8`):
 //! * the take-off (`0x361f98` → `0x361d08(0)`): Ratchet in the scene state (0x61) and hidden, the parked ship hidden
-//!   (mode bit 1), the 0x4a / 0xcb mobys hidden (mode bit 7); the scene lump 1 (3 with Clank on his back) of
-//!   `SPACE.WAD` (rc_formats::disc::space) behind a 6-frame fade, its speech stream 5002 (5005). The scene plays
+//!   (mode bit 1), the 0x4a / 0xcb mobys hidden (mode bit 7); the scene lump 3 (1 with Clank on his back) of
+//!   `SPACE.WAD` (rc_formats::disc::space) behind a 6-frame fade, its speech stream 5005 (5002). The scene plays
 //!   **in the ship's frame** ([`ShipFrame`]): each actor's track and the camera's record are turned by the ship's yaw
 //!   and moved to its place with z on the ground; the actors face the ship's yaw; a class-0 actor is Ratchet, 10 Clank,
 //!   0x215 / 0x10d1 the ship (crate::scene plays it: the fade 0.125 a tick, any button past tick 12 skips to the
@@ -332,8 +332,8 @@ impl Travel {
     /// The scene's rows for its actors (identity outside a ship scene).
     pub fn scene_rows(&self) -> [V3; 3] { self.frame.map_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], |f| f.rows()) }
 
-    /// `0x361d08`'s lump: the landing (0, 2 with Clank) or the take-off (1, 3).
-    pub fn lump(take_off: bool, clank: bool) -> usize { (take_off as usize) + 2 * (clank as usize) }
+    /// `0x361d08`'s lump: landing (0) or take-off (1), plus 2 while Clank is away from the back (`0x18c31c`).
+    pub fn lump(take_off: bool, clank_on_back: bool) -> usize { (take_off as usize) + 2 * (!clank_on_back as usize) }
 
     /// `entry`'s landing test (module docs) for the level just entered.
     pub fn lands_on_arrival(&self, g: &GameState) -> bool {
@@ -1371,10 +1371,10 @@ mod tests {
 
     #[test]
     fn lumps_by_clank() {
-        assert_eq!(Travel::lump(false, false), 0);
-        assert_eq!(Travel::lump(true, false), 1);
-        assert_eq!(Travel::lump(false, true), 2);
-        assert_eq!(Travel::lump(true, true), 3);
+        assert_eq!(Travel::lump(false, false), 2);
+        assert_eq!(Travel::lump(true, false), 3);
+        assert_eq!(Travel::lump(false, true), 0);
+        assert_eq!(Travel::lump(true, true), 1);
     }
 
     #[test]
