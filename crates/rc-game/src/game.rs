@@ -176,7 +176,7 @@ pub struct GameState {
     pub view_far: f32,
     /// The sky's turning shells (crate::sky).
     pub sky: crate::sky::SkySpin,
-    /// `0x1bb000` (count `0x1bb120`): the screen markers of the tick (crate::hud::marker), drawn and cleared by the HUD.
+    /// `0x1bb000` (count `0x1bb120`): the latest tick's screen markers (crate::hud::marker), drawn by the HUD.
     pub markers: Vec<crate::hud::Marker>,
     /// `0x139768`: the scenes seen (one bit each).
     pub scenes_seen: Vec<bool>,

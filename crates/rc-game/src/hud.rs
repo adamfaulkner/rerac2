@@ -72,10 +72,10 @@ pub fn marker(list: &mut Vec<Marker>, size: f32, moby: usize, colour: u32, pos: 
 }
 
 /// `0x2db598` → `0x2dab20` (mode 2) → `0x2e8e68`: each marker whose moby is alive (`alive`) as a quad, in pixels: the
-/// point seen from the camera at `eye` (rows forward, left, up; half-angle tangent `tan`, y × 0.775) or the screen's
+/// point seen from the camera at `eye` (rows forward, left, up and half-angle tangents `tan_x`, `tan_y`) or the screen's
 /// centre, 40 × size square, its texels 1..63 (`tex`: the FX texture's layer texture and texel size, 64 × 64 on the
 /// GS). Behind the camera: not drawn.
-pub fn marker_quads(markers: &[Marker], eye: [f32; 3], rows: [[f32; 3]; 3], tan: f32, tex: &dyn Fn(u16) -> Option<(Tex, [f32; 2])>, alive: &dyn Fn(usize) -> bool) -> Vec<Quad> {
+pub fn marker_quads(markers: &[Marker], eye: [f32; 3], rows: [[f32; 3]; 3], (tan_x, tan_y): (f32, f32), tex: &dyn Fn(u16) -> Option<(Tex, [f32; 2])>, alive: &dyn Fn(usize) -> bool) -> Vec<Quad> {
     let mut out = Vec::new();
     let (cx, cy) = (gui::SCREEN_W * 0.5, gui::SCREEN_H * 0.5);
     for m in markers {
@@ -87,7 +87,7 @@ pub fn marker_quads(markers: &[Marker], eye: [f32; 3], rows: [[f32; 3]; 3], tan:
                 let dot = |r: [f32; 3]| r[0] * d[0] + r[1] * d[1] + r[2] * d[2];
                 let z = dot(rows[0]);
                 if z <= 0.0 { continue; }
-                [cx - dot(rows[1]) / z * (cx / tan), cy - dot(rows[2]) / z * (cy / (tan * 0.775))]
+                [cx - dot(rows[1]) / z * (cx / tan_x), cy - dot(rows[2]) / z * (cy / tan_y)]
             }
             None => [cx, cy],
         };
@@ -1017,6 +1017,25 @@ pub fn quads(draws: &[Draw], sprites: &HashMap<u32, Sprite>, glyphs: &[Glyph; 25
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn world_markers_follow_the_view_and_target() {
+        let mut markers = Vec::new();
+        marker(&mut markers, 1.0, 1, 0xff0f_ff0f, None, 0x26);
+        marker(&mut markers, 1.0, 1, 0xff0f_ff0f, Some([5.0, 8.0, 4.0]), 0x26);
+        let tex = |_| Some((Tex::Slot(0), [64.0, 64.0]));
+        let alive = |_| true;
+        let centre = |q: &Quad| -> [f32; 2] { std::array::from_fn(|i| (q.pos[0][i] + q.pos[3][i]) / 2.0) };
+        let rows = [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+        let quads = marker_quads(&markers, [2.0, 0.0, 2.0], rows, (0.75, 0.5), &tex, &alive);
+        assert_eq!(centre(&quads[0]), [256.0, 208.0]);
+        assert_eq!(centre(&quads[1]), [384.0, 104.0]);
+
+        markers[1].pos = Some([6.0, 10.0, 1.0]);
+        let quads = marker_quads(&markers, [2.0, 2.0, 2.0], rows, (0.5, 0.25), &tex, &alive);
+        assert_eq!(centre(&quads[0]), [256.0, 208.0]);
+        assert_eq!(centre(&quads[1]), [512.0, 312.0]);
+    }
 
     fn health_bar_widths(hud: &Hud, game: &GameState) -> Vec<f32> {
         hud.draw(game).into_iter().filter_map(|draw| match draw {
