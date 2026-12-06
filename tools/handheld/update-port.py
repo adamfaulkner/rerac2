@@ -2,6 +2,7 @@
 """Update a ReRAC2 PortMaster installation from a frozen ARM candidate."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -11,13 +12,13 @@ import subprocess
 import tempfile
 import zipfile
 
-from update_port_remote import ENGINE, LAUNCHER, PROGRAM_CACHE, SHADER, sha256, update_order
+from update_port_remote import ENGINE, ENGINE_CACHE, LAUNCHER, PROGRAM_CACHE, SHADER, sha256, update_order
 
 
 REPO = Path(__file__).resolve().parents[2]
 
 
-def snapshot(candidate, include_launcher, program_cache=None):
+def snapshot(candidate, include_launcher, program_cache=None, engine_cache=None):
     files, paths = {}, {}
     for line in (candidate / 'SHA256SUMS').read_text().splitlines():
         digest, name = line.split('  ', 1)
@@ -57,6 +58,28 @@ def snapshot(candidate, include_launcher, program_cache=None):
                 raise ValueError(f'Damaged shader program seed entry {damaged}')
         files[PROGRAM_CACHE] = {'sha256': sha256(program_cache), 'size': program_cache.stat().st_size}
         paths[PROGRAM_CACHE] = program_cache
+    if engine_cache is not None:
+        with paths[ENGINE].open('rb') as binary:
+            header = hashlib.sha256(binary.read(64 * 1024)).hexdigest()
+        manifest = {'engine_header': header, 'engine_size': files[ENGINE]['size'],
+                    'shaders': {Path(name).name: entry['sha256'] for name, entry in files.items()
+                                if SHADER.fullmatch(name)}}
+        with zipfile.ZipFile(engine_cache) as archive:
+            if sorted(archive.namelist()) != ['engine.squashfs', 'manifest.json']:
+                raise ValueError('Invalid engine cache inventory.')
+            image = archive.getinfo('engine.squashfs')
+            if not 4 <= image.file_size <= 96 * 1024 * 1024 or image.compress_type != zipfile.ZIP_STORED:
+                raise ValueError('Invalid engine cache image.')
+            if (archive.getinfo('manifest.json').file_size > 16 * 1024
+                    or json.loads(archive.read('manifest.json')) != manifest):
+                raise ValueError('Engine cache does not match the ARM candidate.')
+            with archive.open(image) as data:
+                if data.read(4) != b'hsqs':
+                    raise ValueError('Engine cache is missing its SquashFS header.')
+            if damaged := archive.testzip():
+                raise ValueError(f'Damaged engine cache entry {damaged}')
+        files[ENGINE_CACHE] = {'sha256': sha256(engine_cache), 'size': engine_cache.stat().st_size}
+        paths[ENGINE_CACHE] = engine_cache
     return files, paths
 
 
@@ -112,11 +135,12 @@ def main():
                         help='SSH command and options, or a path to an enrolled SSH wrapper')
     parser.add_argument('--launcher', action='store_true', help='also update the two Python launcher scripts from this checkout')
     parser.add_argument('--program-cache', type=Path, help='also update the archive of RG40XX H shader program binaries')
+    parser.add_argument('--engine-cache', type=Path, help='also stage the matching compressed engine for RAM-backed launches')
     parser.add_argument('--apply', action='store_true', help='install the changed files (default only checks)')
     args = parser.parse_args()
 
     candidate = args.candidate.resolve(strict=True)
-    files, sources = snapshot(candidate, args.launcher, args.program_cache)
+    files, sources = snapshot(candidate, args.launcher, args.program_cache, args.engine_cache)
     script = Path(__file__).with_name('update_port_remote.py').read_text()
     command = [*shlex.split(args.ssh_command), args.host, shlex.join(['/usr/bin/python3', '-B', '-c', script])]
     check = call(command, {'files': files})

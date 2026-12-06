@@ -18,6 +18,7 @@ SD2 = Path('/mnt/sdcard')
 PORT = SD2 / 'ports/rerac2'
 RAM = Path('/dev')
 ENGINE = 'rerac2'
+ENGINE_CACHE = 'engine-cache.zip'
 SHADER = re.compile(r'assets/shaders/[a-zA-Z0-9_.-]+\.wgsl')
 LAUNCHER = ('runtime/run-port.py', 'runtime/benchmark.py')
 PROGRAM_CACHE = 'program-cache.zip'
@@ -39,7 +40,7 @@ def validate_install():
 
 
 def installed_path(name):
-    if name in LAUNCHER or name == PROGRAM_CACHE:
+    if name in LAUNCHER or name in (PROGRAM_CACHE, ENGINE_CACHE):
         return PORT / name
     if name == ENGINE or SHADER.fullmatch(name):
         return PORT / 'engine' / name
@@ -139,12 +140,17 @@ def apply(files, expected, payloads, stream):
             raise ValueError('Unexpected bytes after the update.')
 
         attempted = []
+        refreshes_engine = any(name == ENGINE or SHADER.fullmatch(name) for name in changed)
         try:
             for name, target, ready, backup in staged:
                 attempted.append((name, target, backup))
                 replace(ready, target, name == ENGINE)
                 if sha256(target) != files[name]['sha256']:
                     raise OSError(f'Installed checksum mismatch for {name}')
+            if refreshes_engine and ENGINE_CACHE not in files:
+                cache = installed_path(ENGINE_CACHE)
+                if cache.is_file() and not cache.is_symlink():
+                    cache.unlink()
         except BaseException:
             for name, target, backup in reversed(attempted):
                 if backup is None:

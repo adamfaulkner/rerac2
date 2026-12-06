@@ -109,6 +109,18 @@ to include the two package-owned Python launcher scripts from this checkout.
 Pass `--program-cache path/to/program-cache.zip` to install a verified
 native shader seed in the same update.
 
+To use the RAM-backed engine cache, pack the same frozen build with
+`python3 -B tools/handheld/pack-engine-cache.py "$candidate" engine-cache.zip`
+and pass `--launcher --engine-cache engine-cache.zip` to the updater. The
+launcher copies the matching compressed image to RAM and mounts it read-only
+for the session. The loose executable remains available for launch if the
+cache is missing, stale, or unreadable. An engine or shader update without a
+replacement cache removes the previous cache.
+
+While the port runs, the launcher requests the stock 600 MHz GPU floor when
+the device exposes that operating point. A watchdog restores the prior floor
+when the launcher exits or the CPU or GPU reaches 80°C.
+
 The updater keeps staging and rollback copies in RAM, verifies the replacement
 files, and writes only changed files to SD2. A binary delta reduces network
 traffic. The replacement executable is written once in full. Use the RAM-backed
