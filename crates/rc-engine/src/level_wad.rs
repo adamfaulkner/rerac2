@@ -169,8 +169,11 @@ fn attach_ship_paint(root: &Path, core: &level::LevelCore, mobys: &mut crate::mo
     let hdr = crate::disc_source::read(root, "RC2.HDR")?;
     let t = space::paint(&Toc::parse(&hdr)?, &crate::disc_source::read(root, "G/SPACE.WAD")?, paint)?;
     let index = core.moby_textures.len().max(textures.iter().filter(|t| t.table == texture::TextureTable::Moby).map(|t| t.index + 1).max().unwrap_or(0));
-    let slot = u8::try_from(index).context("moby texture index past 255")?;
-    for class in mobys.classes.iter_mut().filter(|c| c.entry.unknown_8 != 0) { class.entry.textures = [slot; 16]; }
+    // The appended paint can sit beyond the byte-sized slots in the level's original table.
+    for class in mobys.classes.iter_mut().filter(|c| c.entry.unknown_8 != 0) {
+        class.texture_base = index;
+        class.entry.textures = [0; 16];
+    }
     textures.push(texture::LevelTexture { table: texture::TextureTable::Moby, index, source: texture::TextureSource::Entry(bytemuck_zeroed()), texture: t });
     Ok(())
 }
