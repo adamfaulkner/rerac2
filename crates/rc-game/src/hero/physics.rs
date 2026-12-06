@@ -54,8 +54,10 @@ pub struct Env<'a> {
     /// The mobys the queries test (None: the world mesh only) and Ratchet's moby (`0x18c0b0`), which they ignore.
     pub scene: Option<&'a MobyScene<'a>>,
     pub hero_moby: Option<usize>,
-    /// The target list (`0x1fac60`) as the moby loop left it, for the aims.
-    pub targets: &'a [super::melee::Target],
+    /// The moby loop's completed state and camera, used to build the aim list on demand.
+    pub actors: &'a crate::moby::MobyWorld,
+    pub target_camera: V3,
+    pub target_cache: std::cell::OnceCell<Vec<super::melee::Target>>,
     /// Ratchet's hit record this tick (his moby's `+0xa8`) and the level's death height (`0x1b1a68`).
     pub hit: Option<super::damage::HitIn>,
     pub death_z: Option<f32>,
@@ -75,12 +77,6 @@ pub struct Env<'a> {
     pub arena_on: bool,
     /// `0x1a7a48`: the cheat bytes (crate::cheats; [`Env::cheat`]).
     pub cheats: [u8; crate::cheats::LEN],
-    /// Every moby's o_class by its index (the ground moby's class).
-    pub classes: &'a [i16],
-    /// The Swingshot nodes (class 0x2f6), the hook nodes (0x323) and the pull targets (0x99d).
-    pub nodes: &'a [super::swing::Node],
-    pub hooks: &'a [super::swing::Node],
-    pub pulls: &'a [super::swing::Node],
     /// The liquid grid (crate::water::grid) the water's height query `0x31d7a0` asks; None: none.
     pub liquid: Option<&'a crate::water::grid::Grid>,
 }
@@ -92,6 +88,14 @@ pub fn stick_angle_ago(pad: &PadState, n: i32) -> f32 {
 }
 
 impl Env<'_> {
+    pub(crate) fn targets(&self) -> &[super::melee::Target] {
+        self.target_cache.get_or_init(|| self.actors.targets(self.target_camera))
+    }
+
+    pub(crate) fn actor_class(&self, id: usize) -> Option<i16> {
+        self.actors.mobys.get(id).map(|actor| actor.o_class)
+    }
+
     /// `0x2de878(a, b, flags, Ratchet, 0)`: the line query (world mesh only here).
     pub fn line(&self, a: V3, b: V3, flags: u32) -> Option<CollOutput> { coll_line_m(self.coll, self.scene, a, b, QueryFlags(flags), self.hero_moby) }
     /// `0x2df8d8(r, c, flags, Ratchet)`: the sphere query.
@@ -715,7 +719,7 @@ impl Hero {
             if 0 <= o.kind {
                 self.ground_moby = o.moby;
                 self.ground_yaw = atan2(o.normal[0], o.normal[1]);
-                self.ground_class = o.moby.and_then(|m| env.classes.get(m).copied()).unwrap_or(-1);
+                self.ground_class = o.moby.and_then(|m| env.actor_class(m)).unwrap_or(-1);
                 self.on_moby = o.moby.is_some();
                 self.ground_point = o.point;
                 // With the sphere on (`0x1a8ff0`) the ground's height is its distance from the centre (`0x326820`).

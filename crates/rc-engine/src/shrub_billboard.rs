@@ -120,6 +120,7 @@ impl Material for BillboardMaterial {
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         crate::render_compat::specialize(descriptor);
+        if crate::shrub_render::fast_shrubs() { descriptor.vertex.shader_defs.push("RERAC_FAST_SHRUBS".into()); }
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize_world(descriptor);
         descriptor.vertex.buffers =
@@ -231,7 +232,7 @@ pub(crate) fn spawn_billboards(
     let mut no_texture = 0;
     let mut record = vec![None; shrubs.instances.len()];
     for (ci, c) in shrubs.classes.iter().enumerate() {
-        let (Some(bb), Some(f)) = (c.class.billboard, billboard_f(c)) else { continue };
+        let (Some(bb), Some(_)) = (c.class.billboard, billboard_f(c)) else { continue };
         if c.class.header.mode_bits & 1 != 0 { continue; }
         let members: Vec<usize> = (0..shrubs.instances.len()).filter(|&ii| shrubs.class_of[ii] == Some(ci)).collect();
         if members.is_empty() { continue; }
@@ -244,7 +245,7 @@ pub(crate) fn spawn_billboards(
             let inst = &shrubs.instances[ii];
             let t: [f32; 3] = inst.matrix[3][..3].try_into().unwrap();
             let s = instance_centre(&c.class, inst);
-            let d = crate::shrub_render::runtime_draw_distance(c, inst);
+            let (d, f) = crate::shrub_render::draw_distances(c, inst, s[3], true);
             let extent = billboard_extent(&bb, c.class.header.scale, packed_column_lengths(&inst.matrix));
             write_record(&mut bytes, t, f, game_to_bevy([s[0], s[1], s[2]]), d, extent, average_colour(&shrubs.palettes[ii]));
             record[ii] = Some((n_records as usize, d));
@@ -279,8 +280,9 @@ pub(crate) fn spawn_billboards(
     let usage = if layer.is_none() { RenderAssetUsages::default() } else { RenderAssetUsages::RENDER_WORLD };
     let instances = buffers.add(ShaderBuffer::new(&bytes, usage));
     if layer.is_none() { commands.insert_resource(BillboardRecords { buffer: instances.clone(), bytes: bytes.clone(), record }); }
+    let variants = if crate::shrub_render::fast_shrubs() { 1 } else { 3 };
     for d in &draws {
-        for variant in 0..3u8 {
+        for variant in 0..variants {
             let params = BillboardParams { misc: Vec4::new(variant as f32, d.mxl as f32, d.k, crate::game_camera::NEAR) };
             let mat = materials.add(BillboardMaterial { texture: d.image.clone(), fog: crate::game_camera::fog_buffer(), params, instances: instances.clone(), variant });
             let mut e = commands.spawn((
@@ -298,6 +300,6 @@ pub(crate) fn spawn_billboards(
     }
     println!(
         "shrub billboards: {n_records} instances in {} classes ({no_texture} without a decoded texture), {} draws; build {:.1} ms",
-        draws.len(), draws.len() * 3, t0.elapsed().as_secs_f64() * 1e3
+        draws.len(), draws.len() * variants as usize, t0.elapsed().as_secs_f64() * 1e3
     );
 }

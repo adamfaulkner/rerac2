@@ -132,22 +132,37 @@ pub fn sample_system(
     frame.0 = sample(&keys, &mouse, &motion, gamepads.iter().next());
 }
 
-/// Return to muOS after a deliberate Start + Select hold, including on the title screen.
+#[derive(Default)]
+pub struct HandheldExit {
+    held_since: Option<std::time::Duration>,
+    requested: bool,
+}
+
+impl HandheldExit {
+    fn update(&mut self, menu_start: bool, start_select: bool, now: std::time::Duration, card_idle: bool) -> bool {
+        if start_select {
+            let since = *self.held_since.get_or_insert(now);
+            self.requested |= now.saturating_sub(since).as_secs() >= 2;
+        } else {
+            self.held_since = None;
+        }
+        self.requested |= menu_start;
+        self.requested && card_idle
+    }
+}
+
+/// Menu + Start returns to muOS as soon as the memory card is idle, including on the title screen.
 pub fn handheld_exit(
     gamepads: Query<&Gamepad>,
     time: Res<Time<Real>>,
     card: Option<Res<crate::card::Card>>,
-    mut held_since: Local<Option<std::time::Duration>>,
+    mut state: Local<HandheldExit>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    let held = gamepads.iter().any(|pad| pad.pressed(GamepadButton::Start) && pad.pressed(GamepadButton::Select));
-    if !held {
-        *held_since = None;
-        return;
-    }
-    let now = time.elapsed();
-    let since = *held_since.get_or_insert(now);
-    if now.saturating_sub(since).as_secs() >= 2 && card.as_ref().is_none_or(|card| card.mc.idle()) {
+    let menu_start = gamepads.iter().any(|pad| pad.pressed(GamepadButton::Mode) && pad.pressed(GamepadButton::Start));
+    let start_select = gamepads.iter().any(|pad| pad.pressed(GamepadButton::Select) && pad.pressed(GamepadButton::Start));
+    let card_idle = card.as_ref().is_none_or(|card| card.mc.idle());
+    if state.update(menu_start, start_select, time.elapsed(), card_idle) {
         exit.write(AppExit::Success);
     }
 }
@@ -245,6 +260,14 @@ impl Script {
 mod tests {
     use super::*;
     use rc_game::pad::{axis, PadState};
+
+    #[test]
+    fn handheld_exit_remembers_the_hotkey_during_a_save() {
+        use std::time::Duration;
+        let mut exit = HandheldExit::default();
+        assert!(!exit.update(true, false, Duration::ZERO, false));
+        assert!(exit.update(false, false, Duration::from_secs(1), true));
+    }
 
     #[test]
     fn script_ranges_and_actions() {

@@ -150,7 +150,7 @@ fn report(level: &LoadedLevel, mode: OcclusionMode, freeze: bool) {
 
 /// `UpdateOcclusion` once per frame, at the camera `tfrag_lod` scales by 1024 (the game's 0x167240).
 /// The neighbours' fallback, debug camera off.
-fn update_occlusion(frame: Option<ResMut<OcclusionFrame>>, level: Res<crate::Level>, cams: Query<&Transform, With<Camera3d>>) {
+fn update_occlusion(frame: Option<ResMut<OcclusionFrame>>, level: Res<crate::Level>, cams: Query<&Transform, With<crate::fly_cam::FlyCam>>) {
     let (Some(mut f), Some(cam)) = (frame, cams.iter().next()) else { return };
     let eye = crate::game_camera::game_eye(cam);
     let grid = level.0.occlusion.grid.as_ref();

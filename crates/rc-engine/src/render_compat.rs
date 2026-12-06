@@ -139,6 +139,13 @@ impl Plugin for RenderCompatPlugin {
             let data = if uses_data_textures() { "integer textures" } else { "storage buffers" };
             info!("GL renderer: {}; {} storage buffers per shader stage; shader data uses {data}",
                 adapter_info.driver_info, limits.max_storage_buffers_per_shader_stage);
+            if uses_data_textures() && std::env::var("RC_DORMANT_MESHES").as_deref() == Ok("1") {
+                crate::hidden_world::install(app);
+            }
+            if uses_data_textures() && std::env::var("RC_MESH_SLAB_SHARED").as_deref() != Ok("1") {
+                app.sub_app_mut(bevy::render::RenderApp).world_mut()
+                    .resource_mut::<bevy::render::mesh::allocator::MeshAllocatorSettings>().large_threshold = 0;
+            }
             install_gl_fallback_images(app);
             view_bindings::install(app);
             // EGL owns one serialized GL context. Keep GPU preparation and the
@@ -186,6 +193,11 @@ fn check_gl_requirements(version: &str, storage_buffers: u32) -> Result<(), Stri
 /// Both stages must agree on their varying interface. Call from materials whose
 /// shaders contain screen-space linear attributes (colour, fog, and sky UV).
 pub fn specialize(descriptor: &mut RenderPipelineDescriptor) {
+    if cfg!(feature = "rg40xxh") {
+        if let Some(fragment) = descriptor.fragment.as_mut() {
+            fragment.shader_defs.push("RERAC_FIXED_TEXTURE_FILTER".into());
+        }
+    }
     if uses_data_textures() {
         descriptor.vertex.shader_defs.push("RERAC_VERTEX_DATA_TEXTURES".into());
         if let Some(fragment) = descriptor.fragment.as_mut() {

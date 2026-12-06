@@ -15,7 +15,7 @@
 // (`(a + b + c + d) >> 2`, Going Commando's light pass `0x36f0a8` writing the colour cache), or 0 (black flag).
 // Texture: same GS rules as tfrag.wgsl (MODULATE, raw display-encoded bytes, As = At * Af >> 7, mip level
 // round(log2(z / 32) + K) clamped to 0..MXL).
-#import rerac::vertex_data::{data_mat4f, data_u32, data_vec4f, data_vec4u}
+#import rerac::vertex_data::{data_record_mat4f, data_u32, data_record_vec4f, data_record_vec4u}
 #import bevy_pbr::{
     mesh_functions,
     view_transformations::{position_world_to_clip, position_world_to_view},
@@ -43,7 +43,11 @@ struct TieInst {
     misc: vec4<f32>,
 }
 
+#ifdef RERAC_TIE_TEXTURE_ARRAY
+@group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d_array<f32>;
+#else
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var tex: texture_2d<f32>;
+#endif
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var tex_sampler: sampler;
 #ifdef RERAC_VERTEX_DATA_TEXTURES
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> fog: TieFog;
@@ -71,7 +75,7 @@ struct TieInst {
 fn instance_at(i: u32) -> TieInst {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
     let o = i * 24u;
-    return TieInst(data_mat4f(insts, o), data_vec4f(insts, o + 16u), data_vec4f(insts, o + 20u));
+    return TieInst(data_record_mat4f(insts, o), data_record_vec4f(insts, o + 16u), data_record_vec4f(insts, o + 20u));
 #else
     return insts[i];
 #endif
@@ -79,7 +83,7 @@ fn instance_at(i: u32) -> TieInst {
 
 fn lod_word(i: u32) -> vec4<u32> {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
-    return data_vec4u(lods, i * 4u);
+    return data_record_vec4u(lods, i * 4u);
 #else
     return lods[i];
 #endif
@@ -93,17 +97,48 @@ fn color_at(i: u32) -> u32 {
 #endif
 }
 
+fn first_color(i: u32) -> u32 {
+#ifdef RERAC_VERTEX_DATA_TEXTURES
+    return data_record_vec4u(insts, i * 24u + 20u).y;
+#else
+    return bitcast<u32>(insts[i].misc.y);
+#endif
+}
+
 // The texture option (crate::graphics, `fog.tex_mode.x`): 0 Original = the GS level round(L) clamped to 0..MXL (one
 // level, bilinear inside it); 1 Smooth = L unrounded, the two nearest levels blended by the sampler (no switch line);
 // 2 Sharp = the GPU's own level from the UV footprint `duv` (dx, dy), anisotropic. The sampler's mip filter is linear:
 // an integer level reads that level alone, as the GS does.
-fn sample_world(uv: vec2<f32>, l: f32, mxl: f32, duv: vec4<f32>) -> vec4<f32> {
+fn sample_world(uv: vec2<f32>, l: f32, mxl: f32, duv: vec4<f32>, metadata: u32) -> vec4<f32> {
+#ifdef RERAC_TIE_TEXTURE_ARRAY
+#ifdef RERAC_FAST_WORLD_MIPS
+    let rounded_level = l;
+#else
+    let rounded_level = floor(l + 0.5);
+#endif
+    if (metadata & 0x80000000u) == 0u {
+        return textureSampleLevel(tex, tex_sampler, uv, 0, clamp(rounded_level, 0.0, mxl));
+    }
+    let bias = f32(i32((metadata >> 10u) & 15u) - 8);
+    let maximum = f32((metadata >> 14u) & 15u);
+    let level = clamp(rounded_level + bias, 0.0, maximum);
+    let edge = f32(1u << u32(level)) / 128.0;
+    var pos = uv;
+    if (metadata & 256u) != 0u { pos.x = clamp(pos.x, edge, 1.0 - edge); }
+    if (metadata & 512u) != 0u { pos.y = clamp(pos.y, edge, 1.0 - edge); }
+    return textureSampleLevel(tex, tex_sampler, pos, i32(metadata & 255u), level);
+#else
+#ifdef RERAC_FIXED_TEXTURE_FILTER
+    let mode = 0.0;
+#else
     let mode = fog.tex_mode.x;
+#endif
     if mode > 1.5 {
         return textureSampleGrad(tex, tex_sampler, uv, duv.xy, duv.zw);
     }
     let level = select(clamp(floor(l + 0.5), 0.0, mxl), clamp(l, 0.0, mxl), mode > 0.5);
     return textureSampleLevel(tex, tex_sampler, uv, level);
+#endif
 }
 
 struct TieVertex {
@@ -114,7 +149,14 @@ struct TieVertex {
     @location(2) info: u32,
     // colour 2 | black << 10 | fat << 12 | LOD << 13 | colour 3 << 16
     @location(3) morph: u32,
+#ifdef RERAC_TIE_INDEX_BATCH
+    @location(6) tie_instance: u32,
+#else
     @location(4) delta: vec3<f32>,
+#endif
+#ifdef RERAC_TIE_TEXTURE_ARRAY
+    @location(5) metadata: u32,
+#endif
 }
 
 struct TieVertexOutput {
@@ -127,17 +169,27 @@ struct TieVertexOutput {
 #endif
     @location(2) @interpolate(flat) fog: f32,
     // Camera depth in raw units, perspective-correct (= n / Q per pixel).
+#ifndef RERAC_FAST_WORLD_MIPS
     @location(3) depth: f32,
+#endif
     @location(4) @interpolate(flat) k: f32,
     // Debug tint: 0 none, 1 LOD 1, 2 LOD 2.
     @location(5) @interpolate(flat) tint: u32,
+#ifdef RERAC_TIE_TEXTURE_ARRAY
+    @location(6) @interpolate(flat) metadata: u32,
+#endif
 }
 
 @vertex
 fn vertex(v: TieVertex) -> TieVertexOutput {
     var out: TieVertexOutput;
+#ifdef RERAC_TIE_INDEX_BATCH
+    let tag = v.tie_instance;
+    let lod = lod_word(2u * tag);
+    let vlod = v.morph >> 30u;
+    let pos = v.position;
+#else
     let tag = mesh_functions::get_tag(v.instance_index);
-    let inst = instance_at(tag);
     let lod = lod_word(2u * tag);
     let vlod = (v.morph >> 13u) & 3u;
     if ((lod.x & 3u) != vlod) {
@@ -147,6 +199,14 @@ fn vertex(v: TieVertex) -> TieVertexOutput {
     }
     let k = bitcast<f32>(lod.y);
     let pos = v.position + k * v.delta;
+#endif
+#ifdef RERAC_TIE_TEXTURE_ARRAY
+    out.metadata = v.metadata;
+#endif
+    let inst = instance_at(tag);
+#ifdef RERAC_TIE_NO_SWAY
+    let world = (inst.model * vec4<f32>(pos, 1.0)).xyz;
+#else
     let sw = bitcast<vec2<f32>>(lod_word(2u * tag + 1u).xy);
     var world: vec3<f32>;
     if (sw.x != 0.0 || sw.y != 0.0) {
@@ -157,8 +217,18 @@ fn vertex(v: TieVertex) -> TieVertexOutput {
     } else {
         world = (inst.model * vec4<f32>(pos, 1.0)).xyz;
     }
+#endif
     out.position = position_world_to_clip(world);
     out.uv = v.uv + params.st.xy;
+#ifdef RERAC_TIE_INDEX_BATCH
+    var sum = vec3<u32>(v.morph, v.morph >> 10u, v.morph >> 20u) & vec3<u32>(1023u);
+    let weight = (v.info >> 10u) & 7u;
+    if weight != 0u {
+        let dynamic = color_at(first_color(tag) + (v.info & 1023u));
+        sum += (vec3<u32>(dynamic, dynamic >> 8u, dynamic >> 16u) & vec3<u32>(255u)) * weight;
+    }
+    out.color = vec4<f32>(vec3<f32>(sum >> vec3<u32>(2u)) / 128.0, 1.0);
+#else
     var rgba = 0u;
     if (((v.morph >> 10u) & 1u) == 0u) {
         let first = bitcast<u32>(inst.misc.y);
@@ -170,9 +240,17 @@ fn vertex(v: TieVertex) -> TieVertexOutput {
         }
     }
     out.color = unpack4x8unorm(rgba) * (255.0 / 128.0);
+#endif
+#ifndef RERAC_FAST_WORLD_MIPS
     out.depth = -position_world_to_view(world).z * 1024.0;
+#endif
     out.fog = f32(lod.x >> 8u) / 255.0;
     out.k = f32(bitcast<i32>(v.info) >> 20u) / 16.0;
+#ifdef RERAC_FAST_WORLD_MIPS
+    // GS nearest mip is floor(log2(z/n) + K + 0.5). Scale Z by the
+    // flat factor once per vertex, then read the float exponent in the fragment.
+    out.k = exp2(clamp(out.k, -32.0, 32.0) + 0.5) * (1024.0 / params.misc.x);
+#endif
     out.tint = select(0u, vlod, params.misc.z > 0.5);
 #ifdef RERAC_GLES
     // Cancel perspective interpolation for the GS screen-space attributes.
@@ -183,8 +261,12 @@ fn vertex(v: TieVertex) -> TieVertexOutput {
 
 fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     let lo = c / 12.92;
+#ifdef RERAC_FAST_WORLD_COLOUR
+    return max(lo, c * (c * (c * 0.305306 + 0.682171) + 0.012523));
+#else
     let hi = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
     return select(hi, lo, c <= vec3<f32>(0.04045));
+#endif
 }
 
 @fragment
@@ -195,13 +277,26 @@ fn fragment(raw: TieVertexOutput) -> @location(0) vec4<f32> {
     in.color *= raw.position.w;
 #endif
     let duv = vec4<f32>(dpdx(in.uv), dpdy(in.uv));
-    let t = sample_world(in.uv, log2(in.depth / params.misc.x) + in.k, params.misc.y, duv);
+#ifdef RERAC_TIE_TEXTURE_ARRAY
+    let metadata = in.metadata;
+#else
+    let metadata = 0u;
+#endif
+#ifdef RERAC_FAST_WORLD_MIPS
+    let level = f32(i32(bitcast<u32>(in.k / raw.position.w) >> 23u) - 127);
+#else
+    let level = log2(in.depth / params.misc.x) + in.k;
+#endif
+    let t = sample_world(in.uv, level, params.misc.y, duv, metadata);
     var rgb = min(t.rgb * in.color.rgb, vec3<f32>(1.0));
     if (fog.color.w > 0.5) {
         rgb = mix(fog.color.rgb, rgb, in.fog);
     }
     if (in.tint == 1u) { rgb = mix(rgb, vec3<f32>(1.0, 0.0, 0.0), 0.5); }
     if (in.tint == 2u) { rgb = mix(rgb, vec3<f32>(0.0, 0.2, 1.0), 0.5); }
+#ifdef RERAC_WORLD_OPAQUE
+    return vec4<f32>(srgb_to_linear(rgb), 1.0);
+#else
     let a_s = min(floor(round(t.a * 255.0) * round(in.color.a * 128.0) / 128.0), 255.0);
     // GS TEST_1 alpha test (ATST GEQUAL AREF, AFAIL RGB_ONLY): which half of the split this draw is (gs_state.rs).
 #ifdef GS_ATEST_PASS
@@ -211,4 +306,5 @@ fn fragment(raw: TieVertexOutput) -> @location(0) vec4<f32> {
     if (a_s >= f32(#{GS_AREF})) { discard; }
 #endif
     return vec4<f32>(srgb_to_linear(rgb), a_s / 128.0);
+#endif
 }

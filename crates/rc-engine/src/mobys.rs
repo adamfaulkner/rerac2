@@ -15,7 +15,7 @@ use rc_game::collision::mobys::{pose_joints, CollMoby, MobyGrid, MobyScene, Moby
 use rc_game::hero::physics::V3;
 use rc_game::moby::{ClassInfo, Moby, MobyHost, MobyWorld};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Ratchet's joint lists `0x2aa1f0` evaluates (the nine words at `0x1a7f68`); attachment `k` is list `HERO_LISTS[k]`.
 pub const HERO_LISTS: [usize; 9] = [0, 1, 2, 3, 4, 5, 6, 29, 30];
@@ -47,7 +47,7 @@ pub struct Mobys {
     /// Ratchet's moby (the class-0 instance): the queries ignore it.
     pub hero_moby: Option<usize>,
     /// The collision snapshot of the last rebuild (when a moby moved) and the grid it was taken with.
-    pub snap: Option<(Snapshot, Arc<MobyGrid>)>,
+    pub snap: Option<Snapshot>,
     /// Created mobys by moby index.
     pub created: HashMap<usize, Created>,
     /// Created mobys posed from another's joints (Ratchet's worn items: [`Mobys::skin_worn`]): their palettes.
@@ -148,13 +148,13 @@ impl Host<'_> {
     }
 
     /// The class index (into `LevelMobys`) and the animation state of moby `m`.
-    fn state_of(&self, m: &Moby) -> Option<(usize, AnimState, Option<MobyFrame>)> {
-        if let Some(c) = self.created.get(&m.index).filter(|c| c.serial == m.serial) { return Some((c.class, c.state, c.snapshot.clone())); }
+    fn state_of(&self, m: &Moby) -> Option<(usize, AnimState, Option<&MobyFrame>)> {
+        if let Some(c) = self.created.get(&m.index).filter(|c| c.serial == m.serial) { return Some((c.class, c.state, c.snapshot.as_ref())); }
         match self.placed_index(m) {
             Some(k) => {
                 let a = self.anim.as_deref()?;
                 let i = a.instances.get(k)?;
-                Some((i.class, i.state, a.snapshots.get(k).cloned().flatten()))
+                Some((i.class, i.state, a.snapshots.get(k).and_then(Option::as_ref)))
             }
             // A created moby nothing has animated yet plays its class's first sequence (`InitMobyInstance`): its
             // sphere and joints are that sequence's.
@@ -205,7 +205,7 @@ impl Host<'_> {
     /// shadow list's `0x3167f8`), Ratchet with his posture's modifiers and layers as he is drawn.
     pub fn pose_joints(&self, m: &Moby, top: usize) -> Option<Vec<moby_anim::Rows>> {
         let (class, state, snap) = match (self.hero, m.o_class) {
-            (Some(h), 0) => (h.class, *h.state, h.snapshot.cloned()),
+            (Some(h), 0) => (h.class, *h.state, h.snapshot),
             _ => self.state_of(m)?,
         };
         let ac = self.lv.anim.get(class)?;
@@ -215,9 +215,9 @@ impl Host<'_> {
         Some(match (self.hero, m.o_class) {
             (Some(h), 0) => {
                 let pl: Vec<moby_anim::PoseLayer> = h.layers.iter().map(crate::moby_anim::InstanceLayer::pose).collect();
-                moby_anim::evaluate_chains_posed(ac, &state, snap.as_ref(), &refs, &pl, h.mods)
+                moby_anim::evaluate_chains_posed(ac, &state, snap, &refs, &pl, h.mods)
             }
-            _ => moby_anim::evaluate_chains(ac, &state, snap.as_ref(), &refs),
+            _ => moby_anim::evaluate_chains(ac, &state, snap, &refs),
         })
     }
 
@@ -297,7 +297,7 @@ impl MobyHost for Host<'_> {
             moby_anim::hard_cut(&mut i.state, ac, seq, frame as i32);
             return;
         }
-        let mut snap = a.snapshots.get(k).cloned().flatten();
+        let mut snap = a.snapshots.get_mut(k).and_then(Option::take);
         moby_anim::set_sequence(&mut i.state, ac, seq, frame as i32, blend as i32, &mut snap);
         if let Some(s) = a.snapshots.get_mut(k) { *s = snap; }
     }
@@ -328,7 +328,7 @@ impl MobyHost for Host<'_> {
     /// `0x3127c8(m, list, out)`: the last joint of the class's joint list `list` (`0x3175f8`) in the world.
     fn joint(&self, m: &Moby, j: usize) -> Option<V3> {
         let (class, state, snap) = match (self.hero, m.o_class) {
-            (Some(h), 0) => (h.class, *h.state, h.snapshot.cloned()),
+            (Some(h), 0) => (h.class, *h.state, h.snapshot),
             _ => self.state_of(m)?,
         };
         let ac = self.lv.anim.get(class)?;
@@ -337,19 +337,19 @@ impl MobyHost for Host<'_> {
             // Ratchet with his posture's modifiers, as he is drawn.
             (Some(h), 0) => {
                 let pl: Vec<moby_anim::PoseLayer> = h.layers.iter().map(crate::moby_anim::InstanceLayer::pose).collect();
-                let r = moby_anim::evaluate_chains_posed(ac, &state, snap.as_ref(), &[chain], &pl, h.mods);
+                let r = moby_anim::evaluate_chains_posed(ac, &state, snap, &[chain], &pl, h.mods);
                 let r = r.first()?;
                 [r[3][0], r[3][1], r[3][2]]
             }
             // A moby with modifiers (its manipulators: `0x3175f8` poses the joints with the moby's `+0x54` list).
             _ if self.has_mods(m) => {
                 let mods = self.mods_of(m);
-                let r = moby_anim::evaluate_chains_posed(ac, &state, snap.as_ref(), &[chain], &[], &mods);
+                let r = moby_anim::evaluate_chains_posed(ac, &state, snap, &[chain], &[], &mods);
                 let r = r.first()?;
                 [r[3][0], r[3][1], r[3][2]]
             }
             _ => {
-                let t = moby_anim::joint_translations(ac, &state, snap.as_ref(), &[chain]);
+                let t = moby_anim::joint_translations(ac, &state, snap, &[chain]);
                 let t = t.first()?;
                 [f32::from_bits(t[0]), f32::from_bits(t[1]), f32::from_bits(t[2])]
             }
@@ -366,9 +366,9 @@ impl MobyHost for Host<'_> {
         let ac: &MobyAnimClass = self.lv.anim.get(class)?;
         let chain = self.chain(m.o_class, j)?;
         let p = if self.has_mods(m) {
-            moby_anim::evaluate_chains_posed(ac, &state, snap.as_ref(), &[chain], &[], &self.mods_of(m))
+            moby_anim::evaluate_chains_posed(ac, &state, snap, &[chain], &[], &self.mods_of(m))
         } else {
-            moby_anim::evaluate_chains(ac, &state, snap.as_ref(), &[chain])
+            moby_anim::evaluate_chains(ac, &state, snap, &[chain])
         };
         let p = p.first()?;
         let rows = m.rows.map(|r| [r[0].to_bits(), r[1].to_bits(), r[2].to_bits(), 0]);
@@ -378,7 +378,7 @@ impl MobyHost for Host<'_> {
     fn bone_matrix(&self, m: &Moby, j: u8) -> Option<([V3; 3], V3)> {
         let (class, state, snap) = self.state_of(m)?;
         let ac: &MobyAnimClass = self.lv.anim.get(class)?;
-        let p = moby_anim::evaluate_chains(ac, &state, snap.as_ref(), &[&[j]]);
+        let p = moby_anim::evaluate_chains(ac, &state, snap, &[&[j]]);
         let p = p.first()?;
         let rows = m.rows.map(|r| [r[0].to_bits(), r[1].to_bits(), r[2].to_bits(), 0]);
         Some(rows_f(moby_anim::attach_matrix(p, &rows, m.pos, m.scale)))
@@ -559,6 +559,7 @@ impl Mobys {
     /// item's class as key A. It is drawn in his frame, so it follows him.
     pub fn skin_worn(&mut self, lv: &crate::level_load::LoadedLevel, worn: &[(Option<usize>, &[u8], bool)], pose: Option<&HeroPose>) {
         self.skinned.clear();
+        if worn.iter().all(|(item, _, _)| item.is_none()) { return; }
         let Some(h) = pose else { return };
         let Some(ac) = lv.mobys.anim.get(h.class) else { return };
         let Some(f) = moby_anim::snapshot(ac, h.state, h.snapshot) else { return };
@@ -722,7 +723,8 @@ impl Mobys {
         let targets = lists.iter().map(|(&c, l)| (c, l.iter().map(|(_, b)| rc_formats::moby_anim::list_target(b).unwrap_or(0xff)).collect())).collect();
         let chains = Chains { lists: lists.into_iter().map(|(c, l)| (c, l.into_iter().map(|(a, _)| a).collect())).collect(), targets };
         let coll = Arc::new(blobs.collision.into_iter().map(|(c, b)| (c as i16, b)).collect());
-        let snap = Some(take_snapshot(&world, &coll, host));
+        let mut snap = None;
+        take_snapshot(&mut snap, &world, &coll, host);
         let rails = g2::grind_paths(&lv.gameplay).map_err(|e| eprintln!("mobys: grind paths: {e}")).unwrap_or_default();
         Mobys { world, shadow_casters: Default::default(), shadow_tris: Default::default(), coll, cache: Arc::new(Mutex::new(PoseCache::default())), hero_moby, snap, created: HashMap::new(), skinned: HashMap::new(), canopy: None, canopy_frame: None, loop_slots: HashMap::new(), hero_chains, hero_targets, hero_seconds, hold, chains, rails, level: {
             let mut l = rc_game::level::LevelData::load(&lv.gameplay);
@@ -786,24 +788,41 @@ fn joba_challenges() -> Vec<rc_game::moby::classes::level11::arena::Challenge> {
     arena::read_challenges(&read).unwrap_or_else(|| { eprintln!("arena: Joba's challenge table at {:#x} was not read", arena::CHALLENGE_TABLE); Vec::new() })
 }
 
-/// The scene the queries test: every moby's collision view and, for classes whose blob poses joints, the joint
-/// positions of its current animation state; with the grid as it is now.
-pub fn take_snapshot(world: &MobyWorld, coll: &HashMap<i16, MobyCollision>, host: &Host) -> (Snapshot, Arc<MobyGrid>) {
-    let mobys: Vec<CollMoby> = world.mobys.iter().map(Moby::coll).collect();
-    let joints = world
-        .mobys
-        .iter()
-        .map(|m| {
-            let Some(b) = coll.get(&m.o_class) else { return Vec::new() };
-            let n = b.joint_counts[0].max(b.joint_counts[1]) as usize;
-            if n == 0 { return Vec::new(); }
-            match host.state_of(m) {
-                Some((class, s, snap)) => pose_joints(host.lv.anim.get(class), &s, snap.as_ref(), n),
-                None => vec![[0; 4]; n],
-            }
-        })
-        .collect();
-    (Snapshot { mobys, joints }, Arc::new(world.grid.clone()))
+/// Freeze the collision view, including the exact animation inputs, while
+/// the world is at this point in the tick. Only queried actors need joints.
+pub fn take_snapshot(out: &mut Option<Snapshot>, world: &MobyWorld, coll: &HashMap<i16, MobyCollision>, host: &Host) {
+    let _timing = crate::benchmark::scope(crate::benchmark::Phase::CollisionSnapshot);
+    let out = out.get_or_insert_with(|| {
+        let size = coll.keys().map(|&class| class as u16 as usize + 1).max().unwrap_or(0);
+        let mut joint_counts = vec![0; size];
+        for (&class, blob) in coll {
+            joint_counts[class as u16 as usize] = blob.joint_counts[0].max(blob.joint_counts[1]);
+        }
+        Snapshot { joint_counts, ..Snapshot::default() }
+    });
+    out.slots.clear();
+    out.mobys.clear();
+    out.poses.clear();
+    out.grid.clone_from(&world.grid);
+    out.slots.reserve(world.mobys.len());
+    static EAGER: OnceLock<bool> = OnceLock::new();
+    let eager = *EAGER.get_or_init(|| std::env::var("RC_EAGER_COLLISION_POSES").as_deref() == Ok("1"));
+    for m in &world.mobys {
+        if !m.has_collision {
+            out.slots.push(usize::MAX);
+            continue;
+        }
+        let slot = out.mobys.len();
+        out.slots.push(slot);
+        out.mobys.push(m.coll());
+        let count = out.joint_counts.get(m.o_class as u16 as usize).copied().unwrap_or(0) as usize;
+        if count == 0 { continue; }
+        let Some((class, state, frame)) = host.state_of(m) else { continue };
+        let Some(class) = host.lv.anim.get(class).cloned() else { continue };
+        let pose = CollisionPose { class, state, frame: frame.cloned(), count, evaluated: OnceLock::new() };
+        if eager { pose.joints(); }
+        out.poses.push((slot, pose));
+    }
 }
 
 /// The ties' world bounding spheres (`$gp+0x34a4`): the class sphere (× the class scale) through the instance matrix,
@@ -840,20 +859,41 @@ pub fn moby_mods(targets: &HashMap<i16, Vec<u8>>, m: &Moby) -> Vec<moby_anim::Jo
 }
 
 /// The scene from the snapshot's parts (a free function, so the world can be borrowed mutably beside it).
-pub fn scene_of<'a>(snap: &'a Option<(Snapshot, Arc<MobyGrid>)>, coll: &'a Arc<HashMap<i16, MobyCollision>>, cache: &'a Mutex<PoseCache>) -> Option<MobyScene<'a>> {
-    snap.as_ref().map(|(s, g)| MobyScene { mobys: s, grid: g, classes: coll, cache })
+pub fn scene_of<'a>(snap: &'a Option<Snapshot>, coll: &'a Arc<HashMap<i16, MobyCollision>>, cache: &'a Mutex<PoseCache>) -> Option<MobyScene<'a>> {
+    snap.as_ref().map(|snapshot| MobyScene { mobys: snapshot, grid: &snapshot.grid, classes: coll, cache })
 }
 
 /// The mobys as the collision kernels see them, taken after the moby loop.
+#[derive(Default)]
 pub struct Snapshot {
+    /// Runtime slot to its offset in the packed collision records.
+    slots: Vec<usize>,
     mobys: Vec<CollMoby>,
-    joints: Vec<Vec<[u32; 4]>>,
+    /// Jointed collision records, in packed slot order.
+    poses: Vec<(usize, CollisionPose)>,
+    grid: MobyGrid,
+    joint_counts: Vec<u16>,
+}
+
+struct CollisionPose {
+    class: Arc<MobyAnimClass>,
+    state: AnimState,
+    frame: Option<MobyFrame>,
+    count: usize,
+    evaluated: OnceLock<Vec<[u32; 4]>>,
+}
+
+impl CollisionPose {
+    fn joints(&self) -> &[[u32; 4]] {
+        self.evaluated.get_or_init(|| pose_joints(Some(&self.class), &self.state, self.frame.as_ref(), self.count))
+    }
 }
 
 impl MobySource for Snapshot {
-    fn moby(&self, id: usize) -> Option<CollMoby> { self.mobys.get(id).copied() }
+    fn moby(&self, id: usize) -> Option<CollMoby> { self.mobys.get(*self.slots.get(id)?).copied() }
     fn joints(&self, id: usize, count: usize) -> Vec<[u32; 4]> {
-        let mut v = self.joints.get(id).cloned().unwrap_or_default();
+        let pose = self.slots.get(id).and_then(|slot| self.poses.binary_search_by_key(slot, |(id, _)| *id).ok());
+        let mut v = pose.map_or_else(Vec::new, |index| self.poses[index].1.joints().to_vec());
         v.resize(count, [0; 4]);
         v
     }
@@ -869,6 +909,8 @@ pub struct CreatedDraw {
     extra: ExtraMobys,
     /// Moby index → draw slot.
     slots: HashMap<usize, u32>,
+    palette: Vec<u8>,
+    palette_joints: [usize; DRAW_SLOTS],
 }
 
 impl CreatedDraw {
@@ -877,8 +919,9 @@ impl CreatedDraw {
 
     pub fn new(level: &crate::level_load::LoadedLevel, buffers: &mut Assets<ShaderBuffer>) -> CreatedDraw {
         let records = vec![0u8; DRAW_SLOTS * moby_render::EXTRA_RECORD_SIZE];
-        let extra = ExtraMobys::new(level, records, crate::moby_anim::identity_palette(DRAW_SLOTS as u32 * SLOT_JOINTS), buffers);
-        CreatedDraw { extra, slots: HashMap::new() }
+        let palette = crate::moby_anim::identity_palette(DRAW_SLOTS as u32 * SLOT_JOINTS);
+        let extra = ExtraMobys::new(level, records, palette.clone(), buffers);
+        CreatedDraw { extra, slots: HashMap::new(), palette, palette_joints: [0; DRAW_SLOTS] }
     }
 
     /// Draws every live created moby with a class of the level (state < 0x80, not hidden), and every placed one
@@ -899,11 +942,13 @@ impl CreatedDraw {
         view: Option<(Vec3, [Vec3; 3], (f32, f32))>,
     ) {
         let lv = &level.mobys;
-        let mut palette = crate::moby_anim::identity_palette(DRAW_SLOTS as u32 * SLOT_JOINTS);
         let mut records = vec![0u8; DRAW_SLOTS * moby_render::EXTRA_RECORD_SIZE];
         let live = |m: &Moby| m.slot_drawn() && m.state < 0x80 && m.mode & 0x81 == 0 && m.o_class != 0;
         self.slots.retain(|id, _| mobys.world.mobys.get(*id).is_some_and(live));
-        let mut shown: Vec<u32> = Vec::new();
+        let mut shown = [false; DRAW_SLOTS];
+        let mut joints = [0; DRAW_SLOTS];
+        let mut palette_changed = false;
+        let metal_view = if crate::moby_lod::metal_enabled() { view } else { None };
         for m in mobys.world.mobys.iter().filter(|m| live(m)) {
             let id = m.index;
             let fallback;
@@ -930,7 +975,7 @@ impl CreatedDraw {
             let model = moby_render::extra_model(m.rows, m.scale, m.pos);
             // MobyProc's shine gate (crate::moby_lod, the moby's `+0x63`): the metal pass (chrome, glass: the ship's
             // canopy) within its distance, with its sphere-map basis.
-            let (shine, e) = view.map_or((0, [[0.0; 3]; 3]), |(eye, cam, tans)| {
+            let (shine, e) = metal_view.map_or((0, [[0.0; 3]; 3]), |(eye, cam, tans)| {
                 let h = &class.class.header;
                 let shine_distance = m.shine;
                 let inp = crate::moby_lod::ProcInput { position: m.pos, rows: m.rows, scale: m.scale, draw_distance: i32::MAX, lod_trans: h.lod_trans, shine_distance, alpha: 0x80 };
@@ -944,13 +989,26 @@ impl CreatedDraw {
             });
             let look = moby_render::SlotLook { model, alpha: m.alpha, fading: false, mode: m.mode, glow: m.glow, shine, e, late: mobys.shadow_casters.contains(&id), piece: m.piece, bangles: m.bangles };
             self.extra.show_slot(commands, level, slot, Some((class, look)), meshes, images, materials, buffers);
-            shown.push(slot);
+            shown[slot as usize] = true;
             let mods = moby_mods(&mobys.chains.targets, m);
             let pose = |ac: &MobyAnimClass| if mods.is_empty() { moby_anim::evaluate_with_snapshot(ac, &c.state, c.snapshot.as_ref()) } else { moby_anim::evaluate_posed(ac, &c.state, c.snapshot.as_ref(), &[], &mods) };
-            if let Some(f) = mobys.skinned.get(&id).cloned().or_else(|| lv.anim.get(c.class).map(pose)) {
+            let evaluated;
+            let frame = if let Some(frame) = mobys.skinned.get(&id) {
+                Some(frame)
+            } else {
+                evaluated = lv.anim.get(c.class).map(Arc::as_ref).map(pose);
+                evaluated.as_ref()
+            };
+            if let Some(frame) = frame {
+                let count = frame.len().min(SLOT_JOINTS as usize);
+                joints[slot as usize] = count;
                 let at = (slot * SLOT_JOINTS) as usize * 64;
-                for (k, b) in f.iter().take(SLOT_JOINTS as usize).flat_map(|r| r.iter().flatten().flat_map(|v| v.to_le_bytes())).enumerate() {
-                    if let Some(p) = palette.get_mut(at + k) { *p = b; }
+                for (dst, matrix) in self.palette[at..at + count * 64].chunks_exact_mut(64).zip(frame) {
+                    let want = crate::moby_anim::matrix_bytes(matrix);
+                    if dst != want {
+                        dst.copy_from_slice(&want);
+                        palette_changed = true;
+                    }
                 }
             }
             let lights = moby_lights(lv, m.rows, m.light, m.ambient);
@@ -958,10 +1016,19 @@ impl CreatedDraw {
             let at = slot as usize * moby_render::EXTRA_RECORD_SIZE;
             records[at..at + rec.len()].copy_from_slice(&rec);
         }
-        for slot in 0..DRAW_SLOTS as u32 {
-            if !shown.contains(&slot) { self.extra.show_slot(commands, level, slot, None, meshes, images, materials, buffers); }
+        for (slot, (&count, old_count)) in joints.iter().zip(&mut self.palette_joints).enumerate() {
+            if !shown[slot] { self.extra.show_slot(commands, level, slot as u32, None, meshes, images, materials, buffers); }
+            if count < *old_count {
+                let at = slot * SLOT_JOINTS as usize * 64;
+                let identity = crate::moby_anim::matrix_bytes(&rc_formats::moby_anim::IDENTITY);
+                for matrix in self.palette[at + count * 64..at + *old_count * 64].chunks_exact_mut(64) {
+                    matrix.copy_from_slice(&identity);
+                }
+                palette_changed = true;
+            }
+            *old_count = count;
         }
-        crate::asset_write::set_buffer(buffers, &self.extra.palette, &palette);
+        if palette_changed { crate::asset_write::set_buffer(buffers, &self.extra.palette, &self.palette); }
         crate::asset_write::set_buffer(buffers, &self.extra.instances, &records);
     }
 }

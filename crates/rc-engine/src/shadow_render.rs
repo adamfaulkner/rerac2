@@ -75,8 +75,11 @@ pub struct ShadowCamera;
 
 pub struct ShadowPlugin;
 
+pub use rc_game::shadow_volumes::enabled;
+
 impl Plugin for ShadowPlugin {
     fn build(&self, app: &mut App) {
+        if !enabled() { return; }
         app.init_resource::<ShadowVolumes>()
             .add_plugins((ExtractResourcePlugin::<ShadowVolumes>::default(), ExtractComponentPlugin::<ShadowCamera>::default()))
             .add_systems(Update, tag_camera)

@@ -139,6 +139,7 @@ struct TfragCullInfo {
 #[derive(Resource)]
 pub struct TfragLodState {
     pub modes: Handle<ShaderBuffer>,
+    cpu_modes: Vec<u32>,
     tfrags: Vec<TfragCullInfo>,
     draw: Vec<Tfrag>,
     /// Per tfrag: the load-time occlusion word (header 0x3a/0x3b, `crate::occlusion`).
@@ -154,6 +155,8 @@ pub struct TfragLodState {
 }
 
 impl TfragLodState {
+    pub fn cpu_modes(&self) -> &[u32] { &self.cpu_modes }
+
     /// crate::world_lights: the tfrags' nibble lists and the bank bytes, into the buffer after the modes.
     pub fn set_point_lights(&mut self, lists: &[u16], bank: &[u8], buffers: &mut Assets<ShaderBuffer>) {
         let n = self.tfrags.len().max(1);
@@ -192,6 +195,7 @@ impl TfragLodState {
         let draw = level.tfrags.iter().map(|t| Tfrag { header: t.header, ..Default::default() }).collect();
         TfragLodState {
             modes,
+            cpu_modes: vec![MODE_CULLED; level.tfrags.len()],
             tfrags,
             draw,
             occl: level.occlusion.objects.tfrag.clone(),
@@ -270,11 +274,11 @@ fn tfrag_proc(info: &TfragCullInfo, t: &Tfrag, cam: Vec3, rows: [Vec3; 3], thres
     t.draw_mode(p.z, thresholds).mscal() as u32
 }
 
-fn update_tfrag_modes(
+pub(crate) fn update_tfrag_modes(
     state: Option<ResMut<TfragLodState>>,
     occl: Option<ResMut<crate::occlusion::OcclusionFrame>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
-    cams: Query<(&Transform, Option<&Projection>), With<Camera3d>>,
+    cams: Query<(&Transform, Option<&Projection>), With<crate::fly_cam::FlyCam>>,
     (time, gfx): (Res<Time>, Res<crate::graphics::GraphicsSettings>),
     mut last_print: Local<f32>,
 ) {
@@ -321,6 +325,7 @@ fn update_tfrag_modes(
         state.last_hist = hist;
         println!("tfrag modes: culled {} ({occluded} occluded), clip {}, LOD2 {}, 0x8 {}, 0xa {}, 0xe {}, 0x10 {}, 0x14 {}", hist[0], hist[1], hist[2], hist[3], hist[4], hist[5], hist[6], hist[7]);
     }
+    state.cpu_modes = modes;
 }
 
 fn bytemuck_u32(v: &[u32]) -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() }

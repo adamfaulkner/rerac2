@@ -346,6 +346,33 @@ pub fn draws(aref: u8, texel: AlphaRange, vertex: AlphaRange) -> Vec<GsPass> {
     out
 }
 
+/// Keep the depth-tested cutout on world materials that also have a faint colour-only pass.
+pub fn world_draws(texel: AlphaRange, vertex: AlphaRange) -> Vec<GsPass> {
+    static CUTOUTS: OnceLock<bool> = OnceLock::new();
+    let mut passes = draws(AREF_WORLD, texel, vertex);
+    if cfg!(feature = "rg40xxh") && passes.len() == 2
+        && *CUTOUTS.get_or_init(|| std::env::var("RC_WORLD_CUTOUTS").as_deref() == Ok("1")) {
+        passes.truncate(1);
+    }
+    passes
+}
+
+pub fn specialize_world_sampling(descriptor: &mut RenderPipelineDescriptor) {
+    static FAST: OnceLock<bool> = OnceLock::new();
+    if cfg!(feature = "rg40xxh") && *FAST.get_or_init(|| std::env::var("RC_FAST_WORLD_MIPS").as_deref() == Ok("1")) {
+        descriptor.vertex.shader_defs.push("RERAC_FAST_WORLD_MIPS".into());
+        if let Some(fragment) = descriptor.fragment.as_mut() {
+            fragment.shader_defs.push("RERAC_FAST_WORLD_MIPS".into());
+        }
+    }
+    static COLOUR: OnceLock<bool> = OnceLock::new();
+    if cfg!(feature = "rg40xxh") && *COLOUR.get_or_init(|| std::env::var("RC_FAST_WORLD_COLOUR").as_deref() == Ok("1")) {
+        if let Some(fragment) = descriptor.fragment.as_mut() {
+            fragment.shader_defs.push("RERAC_FAST_WORLD_COLOUR".into());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

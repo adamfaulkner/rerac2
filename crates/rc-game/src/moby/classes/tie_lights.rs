@@ -18,14 +18,16 @@ use crate::moby::{Ctx, MobyWorld};
 
 /// `0x3f45e0`.
 pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+    // Keep the pulsing prop colours. Endako's separate decorative halos are optional.
+    let halos = !cfg!(feature = "rg40xxh") || ctx.game.level != 3 || !crate::fx::fast_effects();
     match w.mobys[id].state {
         0 => {
             init(w, id);
             // Into glow mode it registers its draw (`0x2e7920(0x3f4998)`) at once.
-            if w.mobys.get(id).is_some_and(|m| m.state == 2) { w.register_draw(id); }
+            if halos && w.mobys.get(id).is_some_and(|m| m.state == 2) { w.register_draw(id); }
         }
         1 if active(w, id, ctx.level, ctx.host.camera_pos()) => pulse(w, id),
-        2 if active(w, id, ctx.level, ctx.host.camera_pos()) => w.register_draw(id),
+        2 if halos && active(w, id, ctx.level, ctx.host.camera_pos()) => w.register_draw(id),
         _ => {}
     }
 }
@@ -85,8 +87,9 @@ fn pulse(w: &mut MobyWorld, id: usize) {
     m.set_pv_i(0x10, new as i32);
     if new == old { return; }
     let rgb = [new as u8 & 0xfc, (new >> 8) as u8 & 0xfc, (new >> 16) as u8 & 0xfc];
-    let ties: Vec<usize> = group(w, id).map(|g| g.iter().map(|&t| t as usize).collect()).unwrap_or_default();
-    w.tie_colours.extend(ties.into_iter().map(|t| (t, rgb)));
+    if let Some(ties) = w.tie_groups.get(m.pv_i(0) as usize) {
+        w.tie_colours.extend(ties.iter().map(|&tie| (tie as usize, rgb)));
+    }
 }
 
 /// `0x3f4998` (state 2, the camera in its cuboid): per tie of the group whose sphere, grown by the size `[0x13]`, is

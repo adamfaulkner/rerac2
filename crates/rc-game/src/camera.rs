@@ -1413,11 +1413,11 @@ impl FollowCamera {
         let mid = lerp(self.pivot, self.pos, 0.5);
         let r = (self.dist - self.red + 1.5) * 0.5;
         let mut off = Vec::new();
-        for id in crate::collision::mobys::coll_sphere_mobys(sc, mid, r, QueryFlags(1), inp.hero_moby) {
+        let candidates = crate::collision::mobys::coll_sphere_mobys_matching(sc, mid, r, QueryFlags(1),
+            inp.hero_moby, |m, blob| m.o_class == 0xb6b || blob.faces.is_empty());
+        for id in candidates {
             let Some(m) = sc.mobys.moby(id) else { continue };
             if !m.collision { continue; }
-            let mesh = sc.classes.get(&m.o_class).is_some_and(|c| !c.faces.is_empty());
-            if mesh && m.o_class != 0xb6b { continue; }
             if matches!(m.o_class, 0x8ba | 0xd07 | 0x10d0 | 0x477 | 0xb) {
                 let c = sub(m.position.map(f32::from_bits), self.pivot);
                 let flat = norm(sub(c, scale(self.up2, dot(self.up2, c))), 1.0);

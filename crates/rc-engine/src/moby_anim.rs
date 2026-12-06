@@ -188,7 +188,7 @@ impl PendingChange {
 pub fn identity_palette(n: u32) -> Vec<u8> { matrix_bytes(&IDENTITY).repeat(n.max(1) as usize) }
 
 /// One matrix as the shader reads it: 16 little-endian f32, row by row of `Rows`.
-fn matrix_bytes(r: &Rows) -> [u8; MATRIX_BYTES] {
+pub(crate) fn matrix_bytes(r: &Rows) -> [u8; MATRIX_BYTES] {
     let mut out = [0u8; MATRIX_BYTES];
     for (dst, v) in out.as_chunks_mut::<4>().0.iter_mut().zip(r.iter().flatten()) { *dst = v.to_le_bytes(); }
     out

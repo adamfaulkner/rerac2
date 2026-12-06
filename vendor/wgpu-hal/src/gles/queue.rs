@@ -9,6 +9,193 @@ use super::{conv::is_layered_target, lock, Command as C, PrivateCapabilities};
 
 const DEBUG_ID: u32 = 0;
 
+/// Equal pass attachments can stay on the draw FBO for the current submit.
+/// Keeping the key local to the submit avoids retaining dead texture names.
+#[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
+mod framebuffer_reuse {
+    use super::{C, super::TextureInner};
+    use glow::HasContext;
+    use std::{ops::Range, sync::LazyLock, vec::Vec};
+
+    #[derive(PartialEq)]
+    enum Image { Texture(glow::Texture, u32), Renderbuffer(glow::Renderbuffer) }
+
+    #[derive(PartialEq)]
+    struct Attachment {
+        point: u32,
+        image: Image,
+        levels: Range<u32>,
+        layers: Range<u32>,
+        format: wgt::TextureFormat,
+        aspects: crate::FormatAspects,
+        depth_slice: Option<u32>,
+        samples: u32,
+    }
+
+    #[derive(Default)]
+    pub(super) struct Attachments {
+        bound: Vec<Attachment>,
+        next: Vec<Attachment>,
+    }
+
+    pub(super) fn enabled(gl: &glow::Context) -> bool {
+        static ENABLED: LazyLock<bool> = LazyLock::new(|| std::env::var("WGPU_GLES_FRAMEBUFFER_REUSE").as_deref() == Ok("1"));
+        gl.version().is_embedded && *ENABLED
+    }
+
+    pub(super) fn skip_empty(gl: &glow::Context, commands: &[C]) -> bool {
+        static ENABLED: LazyLock<bool> = LazyLock::new(|| std::env::var("WGPU_GLES_SKIP_EMPTY").as_deref() == Ok("1"));
+        gl.version().is_embedded && *ENABLED && commands.iter().all(|cmd|
+            matches!(cmd, C::InsertDebugMarker(_) | C::PushDebugGroup(_) | C::PopDebugGroup))
+    }
+
+    impl Attachments {
+        pub(super) fn select(&mut self, commands: &[C]) -> bool {
+            self.next.clear();
+            for command in commands {
+                let C::BindAttachment { attachment, view, depth_slice, sample_count } = command else { break };
+                let image = match view.inner {
+                    TextureInner::Texture { raw, target } => Image::Texture(raw, target),
+                    TextureInner::Renderbuffer { raw } => Image::Renderbuffer(raw),
+                    _ => { self.bound.clear(); return false; }
+                };
+                self.next.push(Attachment { point: *attachment, image, levels: view.mip_levels.clone(),
+                    layers: view.array_layers.clone(), format: view.format, aspects: view.aspects,
+                    depth_slice: *depth_slice, samples: *sample_count });
+            }
+            let unchanged = !self.next.is_empty() && self.bound == self.next;
+            core::mem::swap(&mut self.bound, &mut self.next);
+            unchanged
+        }
+    }
+}
+
+#[cfg(gles_with_std)]
+mod cpu_timings {
+    use super::C;
+    use std::{sync::LazyLock, time::{Duration, Instant}};
+
+    const NAMES: [&str; 28] = ["draw", "buffer_upload_clear", "texture_upload", "texture_copy_resolve", "bind_buffer", "bind_texture_sampler", "program", "vertex_index", "framebuffer_clear", "other_state", "context_lock", "fence_flush", "context_release", "buffer_host_uniform", "buffer_host_index", "buffer_host_other", "buffer_gpu_copy", "buffer_clear", "buffer_readback", "framebuffer_reset", "framebuffer_attach", "framebuffer_clear_ops", "framebuffer_cache_cleanup", "empty_command_buffer", "command_buffer_reset", "framebuffer_invalidate", "framebuffer_draw_buffers", "transfer_command_buffer"];
+    static ENABLED: LazyLock<bool> = LazyLock::new(|| std::env::var_os("WGPU_GLES_TIMINGS").is_some()
+        && std::env::var("WGPU_GLES_COMMAND_TIMINGS").as_deref() != Ok("0"));
+    static TOTAL: LazyLock<parking_lot::Mutex<Total>> = LazyLock::new(|| parking_lot::Mutex::new(Total {
+        since: Instant::now(), calls: [0; NAMES.len()], time: [Duration::ZERO; NAMES.len()], bytes: [0; NAMES.len()], submits: 0, buffers: 0, instances: 0, indices: 0,
+    }));
+
+    struct Total {
+        since: Instant,
+        calls: [u64; NAMES.len()],
+        time: [Duration; NAMES.len()],
+        bytes: [u64; NAMES.len()],
+        submits: u64,
+        buffers: u64,
+        instances: u64,
+        indices: u64,
+    }
+
+    pub(super) struct Sample {
+        calls: [u64; NAMES.len()],
+        time: [Duration; NAMES.len()],
+        bytes: [u64; NAMES.len()],
+        buffers: u64,
+        instances: u64,
+        indices: u64,
+    }
+
+    impl Sample {
+        pub(super) fn new(buffers: usize) -> Option<Self> {
+            (*ENABLED).then_some(Self { calls: [0; NAMES.len()], time: [Duration::ZERO; NAMES.len()], bytes: [0; NAMES.len()], buffers: buffers as u64, instances: 0, indices: 0 })
+        }
+
+        pub(super) fn record(&mut self, kind: usize, elapsed: Duration) {
+            self.calls[kind] += 1;
+            self.time[kind] += elapsed;
+        }
+
+        pub(super) fn command(&mut self, command: &C, elapsed: Duration) {
+            let kind = match command {
+                C::Draw { vertex_count, instance_count, .. } => {
+                    self.instances += u64::from(*instance_count);
+                    self.indices += u64::from(*vertex_count) * u64::from(*instance_count);
+                    0
+                }
+                C::DrawIndexed { index_count, instance_count, .. } => {
+                    self.instances += u64::from(*instance_count);
+                    self.indices += u64::from(*index_count) * u64::from(*instance_count);
+                    0
+                }
+                C::DrawIndirect { .. } | C::DrawIndexedIndirect { .. } => 0,
+                C::CopyBufferToBuffer { .. } | C::ClearBuffer { .. } => 1,
+                C::CopyBufferToTexture { .. } => 2,
+                C::CopyTextureToTexture { .. } | C::CopyTextureToBuffer { .. } | C::ResolveAttachment { .. } => 3,
+                C::BindBuffer { .. } => 4,
+                C::BindTexture { .. } | C::BindSampler(..) => 5,
+                C::SetProgram(..) => 6,
+                C::SetVertexAttribute { .. } | C::UnsetVertexAttribute(..) | C::SetVertexBuffer { .. } | C::SetIndexBuffer(..) => 7,
+                C::ResetFramebuffer { .. } | C::BindAttachment { .. } | C::InvalidateAttachments(..) | C::SetDrawColorBuffers(..)
+                | C::ClearColorF { .. } | C::ClearColorU(..) | C::ClearColorI(..) | C::ClearDepth(..) | C::ClearStencil(..) | C::ClearDepthAndStencil(..) => 8,
+                _ => 9,
+            };
+            self.record(kind, elapsed);
+            match command {
+                C::ResetFramebuffer { .. } => self.record(19, elapsed),
+                C::BindAttachment { .. } => self.record(20, elapsed),
+                C::ClearColorF { .. } | C::ClearColorU(..) | C::ClearColorI(..) | C::ClearDepth(..)
+                | C::ClearStencil(..) | C::ClearDepthAndStencil(..) => self.record(21, elapsed),
+                C::InvalidateAttachments(..) => self.record(25, elapsed),
+                C::SetDrawColorBuffers(..) => self.record(26, elapsed),
+                _ => (),
+            }
+            let detail = match command {
+                C::ClearBuffer { range, .. } => Some((17, range.end - range.start)),
+                C::CopyBufferToBuffer { src, dst, dst_target, copy, .. } => {
+                    let detail = match (src.raw.is_some(), dst.raw.is_some()) {
+                        (false, true) if *dst_target == glow::UNIFORM_BUFFER => 13,
+                        (false, true) if *dst_target == glow::ELEMENT_ARRAY_BUFFER => 14,
+                        (false, true) => 15,
+                        (true, true) => 16,
+                        _ => 18,
+                    };
+                    Some((detail, copy.size.get()))
+                }
+                _ => None,
+            };
+            if let Some((detail, bytes)) = detail {
+                self.record(detail, elapsed);
+                self.bytes[detail] += bytes;
+                self.bytes[1] += bytes;
+            }
+        }
+
+        pub(super) fn finish(self) {
+            let mut total = TOTAL.lock();
+            total.submits += 1;
+            total.buffers += self.buffers;
+            total.instances += self.instances;
+            total.indices += self.indices;
+            for i in 0..NAMES.len() {
+                total.calls[i] += self.calls[i];
+                total.time[i] += self.time[i];
+                total.bytes[i] += self.bytes[i];
+            }
+            let seconds = total.since.elapsed().as_secs_f64();
+            if seconds < 5.0 { return; }
+            let parts: std::vec::Vec<_> = NAMES.iter().enumerate().map(|(i, name)|
+                std::format!("{name}={}calls/{:.3}ms/{}B", total.calls[i], total.time[i].as_secs_f64() * 1000.0, total.bytes[i])).collect();
+            log::info!(target: "wgpu_hal::gles::egl", "GLES command CPU timing: {:.3}s, {} submits, {} buffers, {} draws, {} instances, {} vertex/index elements; {}",
+                seconds, total.submits, total.buffers, total.calls[0], total.instances, total.indices, parts.join(", "));
+            total.since = Instant::now();
+            total.calls.fill(0);
+            total.time.fill(Duration::ZERO);
+            total.bytes.fill(0);
+            total.submits = 0;
+            total.buffers = 0;
+            total.instances = 0;
+            total.indices = 0;
+        }
+    }
+}
+
 fn extract_marker<'a>(data: &'a [u8], range: &core::ops::Range<u32>) -> &'a str {
     core::str::from_utf8(&data[range.start as usize..range.end as usize]).unwrap()
 }
@@ -85,9 +272,10 @@ impl super::Queue {
         }
     }
 
-    unsafe fn reset_state(&self, gl: &glow::Context) {
+    unsafe fn reset_state(&self, gl: &glow::Context, keep_draw_framebuffer: bool) {
         unsafe { gl.use_program(None) };
-        unsafe { gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
+        let target = if keep_draw_framebuffer { glow::READ_FRAMEBUFFER } else { glow::FRAMEBUFFER };
+        unsafe { gl.bind_framebuffer(target, None) };
         unsafe { gl.disable(glow::DEPTH_TEST) };
         unsafe { gl.disable(glow::STENCIL_TEST) };
         unsafe { gl.disable(glow::SCISSOR_TEST) };
@@ -195,6 +383,7 @@ impl super::Queue {
         command: &C,
         #[cfg_attr(target_arch = "wasm32", allow(unused))] data_bytes: &[u8],
         queries: &[glow::Query],
+        reuse_attachments: bool,
     ) {
         match *command {
             C::Draw {
@@ -1098,26 +1287,27 @@ impl super::Queue {
                     unsafe { gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None) };
                 } else {
                     unsafe { gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(self.draw_fbo)) };
-                    unsafe {
-                        gl.framebuffer_texture_2d(
-                            glow::DRAW_FRAMEBUFFER,
-                            glow::DEPTH_STENCIL_ATTACHMENT,
-                            glow::TEXTURE_2D,
-                            None,
-                            0,
-                        )
-                    };
-                    for i in 0..self.shared.limits.max_color_attachments {
-                        let target = glow::COLOR_ATTACHMENT0 + i;
+                    if !reuse_attachments {
                         unsafe {
                             gl.framebuffer_texture_2d(
                                 glow::DRAW_FRAMEBUFFER,
-                                target,
+                                glow::DEPTH_STENCIL_ATTACHMENT,
                                 glow::TEXTURE_2D,
                                 None,
                                 0,
                             )
                         };
+                        for i in 0..self.shared.limits.max_color_attachments {
+                            unsafe {
+                                gl.framebuffer_texture_2d(
+                                    glow::DRAW_FRAMEBUFFER,
+                                    glow::COLOR_ATTACHMENT0 + i,
+                                    glow::TEXTURE_2D,
+                                    None,
+                                    0,
+                                )
+                            };
+                        }
                     }
                 }
                 unsafe { gl.color_mask(true, true, true, true) };
@@ -1133,6 +1323,7 @@ impl super::Queue {
                 depth_slice,
                 sample_count,
             } => {
+                if reuse_attachments { return; }
                 unsafe {
                     self.set_attachment(
                         gl,
@@ -1898,14 +2089,36 @@ impl crate::Queue for super::Queue {
         _surface_textures: &[&super::Texture],
         (signal_fence, signal_value): (&mut super::Fence, crate::FenceValue),
     ) -> Result<(), crate::DeviceError> {
+        #[cfg(gles_with_std)]
+        let mut sample = cpu_timings::Sample::new(command_buffers.len());
+        #[cfg(gles_with_std)]
+        let lock_start = sample.as_ref().map(|_| std::time::Instant::now());
         let shared = Arc::clone(&self.shared);
-        let gl = &shared.context.lock();
+        let guard = shared.context.lock();
+        let gl = &guard;
+        #[cfg(gles_with_std)]
+        if let (Some(sample), Some(start)) = (&mut sample, lock_start) { sample.record(10, start.elapsed()); }
+        #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
+        let keep_draw = framebuffer_reuse::enabled(gl);
+        #[cfg(not(all(gles_with_std, not(target_arch = "wasm32"))))]
+        let keep_draw = false;
+        #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
+        let mut attachments = framebuffer_reuse::Attachments::default();
+        #[allow(unused_mut)]
+        let mut reuse_attachments = false;
         for cmd_buf in command_buffers.iter() {
             // The command encoder assumes a default state when encoding the command buffer.
-            // Always reset the state between command_buffers to reflect this assumption. Do
-            // this at the beginning of the loop in case something outside of wgpu modified
-            // this state prior to commit.
-            unsafe { self.reset_state(gl) };
+            #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
+            let skip_reset = framebuffer_reuse::skip_empty(gl, &cmd_buf.commands);
+            #[cfg(not(all(gles_with_std, not(target_arch = "wasm32"))))]
+            let skip_reset = false;
+            #[cfg(gles_with_std)]
+            let start = sample.as_ref().map(|_| std::time::Instant::now());
+            if !skip_reset { unsafe { self.reset_state(gl, keep_draw) }; }
+            #[cfg(gles_with_std)]
+            if let (Some(sample), Some(start)) = (&mut sample, start) {
+                sample.record(if skip_reset { 23 } else { 24 }, start.elapsed());
+            }
             if let Some(ref label) = cmd_buf.label {
                 if self
                     .shared
@@ -1922,8 +2135,16 @@ impl crate::Queue for super::Queue {
                 }
             }
 
-            for command in cmd_buf.commands.iter() {
-                unsafe { self.process(gl, command, &cmd_buf.data_bytes, &cmd_buf.queries) };
+            for (_index, command) in cmd_buf.commands.iter().enumerate() {
+                #[cfg(gles_with_std)]
+                let start = sample.as_ref().map(|_| std::time::Instant::now());
+                #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
+                if let C::ResetFramebuffer { is_default } = command {
+                    reuse_attachments = !is_default && keep_draw && attachments.select(&cmd_buf.commands[_index + 1..]);
+                }
+                unsafe { self.process(gl, command, &cmd_buf.data_bytes, &cmd_buf.queries, reuse_attachments) };
+                #[cfg(gles_with_std)]
+                if let (Some(sample), Some(start)) = (&mut sample, start) { sample.command(command, start.elapsed()); }
             }
 
             if cmd_buf.label.is_some()
@@ -1936,6 +2157,8 @@ impl crate::Queue for super::Queue {
             }
         }
 
+        #[cfg(gles_with_std)]
+        let start = sample.as_ref().map(|_| std::time::Instant::now());
         signal_fence.maintain(gl);
         signal_fence.signal(gl, signal_value)?;
 
@@ -1943,6 +2166,14 @@ impl crate::Queue for super::Queue {
         // be signaled, particularly in headless contexts. Headed contexts will
         // often flush every so often, but headless contexts may not.
         unsafe { gl.flush() };
+        #[cfg(gles_with_std)]
+        if let (Some(mut sample), Some(start)) = (sample, start) {
+            sample.record(11, start.elapsed());
+            let start = std::time::Instant::now();
+            drop(guard);
+            sample.record(12, start.elapsed());
+            sample.finish();
+        }
 
         Ok(())
     }

@@ -59,6 +59,7 @@ impl Shadows {
 /// (to a quarter at 6 up); none unless the moby was drawn, the list has room, the line down finds ground and the
 /// ground's surface id is not 0.
 pub fn request(w: &mut MobyWorld, ctx: &Ctx, size: f32, id: usize) {
+    if cfg!(feature = "rg40xxh") && !crate::shadow_volumes::enabled() { return; }
     let m = &w.mobys[id];
     if m.drawn == 0 || MAX <= w.shadows.list.len() { return; }
     let p = m.pos;

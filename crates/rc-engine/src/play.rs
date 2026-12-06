@@ -51,8 +51,31 @@ impl Plugin for PlayPlugin {
             .add_systems(PostUpdate, draw_canopy.before(bevy::asset::AssetEventSystems))
             .add_systems(PostUpdate, draw_shots.before(bevy::asset::AssetEventSystems))
             .add_systems(PostUpdate, occlusion_mode.before(crate::occlusion::OcclusionSet))
-            .add_systems(RunFixedMainLoop, play_camera::apply.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop))
+            .add_systems(RunFixedMainLoop, (publish_placed_frame, play_camera::apply).chain().in_set(RunFixedMainLoopSystems::AfterFixedMainLoop))
             .add_systems(crate::level_switch::LevelUnload, (unload, crate::level_switch::remove::<GameHud>, crate::level_switch::remove::<crate::mobys::CreatedDraw>, crate::level_switch::reset::<CanopyDraw>, crate::level_switch::reset::<ShotDraw>));
+        if cfg!(feature = "rg40xxh") {
+            app.add_systems(Update, hide_world_during_movie);
+        }
+    }
+}
+
+#[derive(Component)]
+struct MovieHidesWorld;
+
+fn hide_world_during_movie(
+    mut commands: Commands,
+    play: Option<Res<Play>>,
+    camera: Query<(Entity, Has<MovieHidesWorld>), With<crate::fly_cam::FlyCam>>,
+) {
+    use bevy::camera::visibility::RenderLayers;
+    let Ok((camera, hidden)) = camera.single() else { return };
+    let movie = play.is_some_and(|p| p.game.scenes.mode == rc_game::scene::MOVIE);
+    if movie == hidden { return; }
+    // The camera still composites the movie HUD. Its 3D layer is behind the opaque picture.
+    if movie {
+        commands.entity(camera).insert((MovieHidesWorld, RenderLayers::none()));
+    } else {
+        commands.entity(camera).remove::<(MovieHidesWorld, RenderLayers)>();
     }
 }
 
@@ -217,6 +240,7 @@ pub(crate) struct Play {
     chain: bool,
     /// The level's mobys (crate::mobys).
     pub(crate) mobys: Option<crate::mobys::Mobys>,
+    placed_pending: bool,
     /// The game-wide state (bolts, health limit).
     pub(crate) game: rc_game::game::GameState,
     /// The HUD's counters (rc_game::hud).
@@ -449,6 +473,12 @@ fn tick(
         return;
     };
     let p = &mut *p;
+    if p.placed_pending && (p.game.scenes.mode != rc_game::scene::PLAY || p.game.scenes.pending != rc_game::scene::NONE
+        || p.game.next_level.is_some() || p.leaving.is_some() || p.death_fade.is_some()
+        || p.game.travel.enter || p.game.travel.blocks_play() || p.game.vendor_open.is_some()
+        || p.game.vendor_virtual.is_some() || p.vendor.menu.is_some()) {
+        p.finish_placed(occl.as_deref_mut());
+    }
     if level.0.collision.is_none() { return; }
     if p.mobys.is_none() {
         let lv = &level.0;
@@ -680,7 +710,11 @@ fn tick(
         if let Some(out) = audio.as_deref_mut() { out.system().movie_stop(); }
     }
     let input = match &script.0 {
-        Some(s) => s.at(p.ticks),
+        Some(s) => {
+            let input = s.at(p.ticks);
+            if input != rc_game::pad::PadInput::neutral() { crate::benchmark::note_script_input(p.ticks); }
+            input
+        }
         None if *source == CameraSource::Play => frame.0,
         None => rc_game::pad::PadInput::neutral(),
     };
@@ -780,11 +814,13 @@ fn tick(
         };
         if let (Some(r), Some(l)) = (rows, level.0.mobys.lighting.as_mut()) {
             l.bank.set_dir_light(rc_game::vendor::LIGHT_SET, rc_game::vendor::light_set(r));
+            if let Some(o) = occl.as_mut() { o.invalidate_driven_lights(); }
         }
         let lv = &level.0;
         let f = {
             let Some(mobys) = p.mobys.as_mut() else { return };
-            let widescreen = card.as_deref().is_some_and(|c| c.save.u8(rc_game::save::Scope::Global, rc_game::menus::opt::WIDESCREEN) != 0);
+            let widescreen = !cfg!(feature = "rg40xxh") && card.as_deref().is_some_and(|c|
+                c.save.u8(rc_game::save::Scope::Global, rc_game::menus::opt::WIDESCREEN) != 0);
             let sound = audio.as_deref_mut().map(|o| crate::mobys::HostSound { system: o.system(), listener: listener(&p.camera), tick: p.ticks, loops: &mut mobys.loop_slots });
             let mut host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: None, hero_chains: &[], chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound };
             let mut parts = crate::vendor_play::Parts { world: &mut mobys.world, level: &mobys.level, game: &mut p.game, hero: &mut p.hero, hud: &mut p.hud, help: &mut p.help, pad: &p.pad, texts: &p.texts, host: &mut host };
@@ -843,7 +879,10 @@ fn tick(
     if p.hero.state != 0x1c { p.game.prompt.tick(); }
     // The Electrolyzer's puzzles write the light bank's set 14 at their start (`0x1c8600`).
     if let Some(s) = p.game.puzzle.light.take() {
-        if let Some(l) = level.0.mobys.lighting.as_mut() { l.bank.set_dir_light(rc_game::vendor::LIGHT_SET, s); }
+        if let Some(l) = level.0.mobys.lighting.as_mut() {
+            l.bank.set_dir_light(rc_game::vendor::LIGHT_SET, s);
+            if let Some(o) = occl.as_mut() { o.invalidate_driven_lights(); }
+        }
     }
     let lv = &level.0;
     let Some(coll) = lv.collision.as_ref() else { return };
@@ -861,8 +900,8 @@ fn tick(
     if let Some(o) = occl.as_deref() {
         for m in mobys.world.mobys.iter_mut() {
             let Some(ii) = m.instance else { continue };
-            let hidden = o.anim_index(ii).zip(anim.as_deref()).is_some_and(|(k, a)| a.hidden.get(k).copied().unwrap_or(false));
-            m.drawn = (o.anim_index(ii).is_some() && o.drawn(ii) && !hidden) as u8;
+            m.drawn = (o.drawn(ii) && o.anim_index(ii).is_some_and(|k|
+                !anim.as_deref().is_some_and(|a| a.hidden.get(k).copied().unwrap_or(false)))) as u8;
         }
         if let Some(h) = mobys.hero_moby.and_then(|i| mobys.world.mobys.get_mut(i)) { h.drawn = 1; }
     }
@@ -886,6 +925,7 @@ fn tick(
         let (eye, [fwd, left, up]) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
         let view = Some(rc_game::particles::BSphereView::from_camera(eye, fwd, left, up, tx, ty));
         let mut ctx = rc_game::moby::Ctx { host: &mut host, hero: &mut p.hero, game: &mut p.game, coll: Some(coll), scene: scene.as_ref(), hero_moby: mobys.hero_moby, hero_view, level: &mobys.level, parts: parts.as_deref_mut().map(|s| &mut s.sys), view };
+        let _timing = crate::benchmark::scope(crate::benchmark::Phase::ActorUpdate);
         mobys.world.tick(p.camera.pos, &mut ctx);
     }
     // The body switches the loop asked for (rc_game::hero::body): the hero's class may be the body's from here.
@@ -895,7 +935,7 @@ fn tick(
     // (a lift's floor moved this tick), not where the last tick did.
     if mobys.world.changed {
         let host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: None, hero_chains: &[], chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
-        mobys.snap = Some(crate::mobys::take_snapshot(&mobys.world, &mobys.coll, &host));
+        crate::mobys::take_snapshot(&mut mobys.snap, &mobys.world, &mobys.coll, &host);
         mobys.world.changed = false;
     }
     // `RC_MOBY_TRACE=0b0b,099c`: those classes' mobys every 15 ticks (`RC_MOBY_TRACE_EVERY`; a dev trace).
@@ -913,7 +953,6 @@ fn tick(
             }
         }
     }
-    let targets = mobys.world.targets(p.camera.pos);
     // Ratchet's hit record (his moby's `+0xa8`) with its source.
     let hit = mobys.hero_moby.and_then(|i| mobys.world.hit_message(i)).map(|rec| {
         let src = rec.tmpl.source.and_then(|s| mobys.world.mobys.get(s));
@@ -923,10 +962,6 @@ fn tick(
         let scene = crate::mobys::scene_of(&mobys.snap, &mobys.coll, &mobys.cache);
         if p.game.death_z.is_none() && lv.death_z.is_finite() { p.game.death_z = Some(lv.death_z); }
         let death_z = p.game.death_z;
-        let classes: Vec<i16> = mobys.world.mobys.iter().map(|m| m.o_class).collect();
-        let nodes = rc_game::moby::classes::swing_nodes(&mobys.world, 0x2f6);
-        let hooks = rc_game::moby::classes::swing_nodes(&mobys.world, 0x323);
-        let pulls = rc_game::moby::classes::swing_nodes(&mobys.world, 0x99d);
         // `RC_GRAVITY_AT=x,y,z` (dev builds): the gravity frames (rc_game::gravity) pinned on about that centre, down
         // toward it, every tick (over a level's own writer), to try them where a level has none.
         if cfg!(feature = "dev") {
@@ -940,9 +975,10 @@ fn tick(
         // The view the hero reads (`0x1b8d40` / `0x1b8f70`): the first-person camera's or a blend's, else the follow camera's.
         let (hero_cam_pos, hero_cam_rows) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
         let env = Env {
-            coll, pad: &p.pad, cam_yaw: hero_cam_rows[0][1].atan2(hero_cam_rows[0][0]), cam_pos: hero_cam_pos, cam_rows: hero_cam_rows, mirror: false, scene: scene.as_ref(), hero_moby: mobys.hero_moby, targets: &targets, hit, death_z,
+            coll, pad: &p.pad, cam_yaw: hero_cam_rows[0][1].atan2(hero_cam_rows[0][0]), cam_pos: hero_cam_pos, cam_rows: hero_cam_rows, mirror: false, scene: scene.as_ref(), hero_moby: mobys.hero_moby, hit, death_z,
+            actors: &mobys.world, target_camera: p.camera.pos, target_cache: std::cell::OnceCell::new(),
             // Clank away from his back (`0x18c31c`, rc_game::hero::body): no packs.
-            clank: p.game.clank && !p.hero.body.clank_away, pack: if p.hero.body.clank_away { -1 } else { p.game.pack() }, boots: p.game.boots, charge_boots: p.game.charge_boots, grind_boots: p.game.grind_boots, rails: &mobys.rails, level: p.game.level, arena_on: p.game.arena_on, cheats: p.game.cheats, classes: &classes, nodes: &nodes, hooks: &hooks, pulls: &pulls,
+            clank: p.game.clank && !p.hero.body.clank_away, pack: if p.hero.body.clank_away { -1 } else { p.game.pack() }, boots: p.game.boots, charge_boots: p.game.charge_boots, grind_boots: p.game.grind_boots, rails: &mobys.rails, level: p.game.level, arena_on: p.game.arena_on, cheats: p.game.cheats,
             liquid: Some(&mobys.world.liquid),
         };
         let before = rc_game::hero::anim::AnimCtl::view(&p.anim.ctl(class));
@@ -1038,14 +1074,16 @@ fn tick(
         // The dust at his feet (rc_game::hero::posture, `0x2ac218`).
         rc_game::hero::posture::dust_pass(&mobys.world, &mut ctx);
         // Ratchet's shadow and the casters' direction (rc_game::shadow_volumes).
-        rc_game::shadow_volumes::hero_pass(&mut mobys.world, &mut ctx);
-        // The casters MobyProc defers and their volumes, from the game camera (crate::shadow_render).
-        let [fwd, left, up] = p.camera.rows.map(Vec3::from);
-        let rows = crate::moby_lod::camera_rows(fwd, left, up);
-        let tans = crate::game_camera::projection_tans(None);
-        let (tris, casters) = crate::shadow_render::collect(&mobys.world, &host, &p.game, mobys.hero_moby, Vec3::from(p.camera.pos), &rows, tans);
-        mobys.shadow_casters = casters;
-        mobys.shadow_tris = std::sync::Arc::new(tris);
+        if crate::shadow_render::enabled() {
+            rc_game::shadow_volumes::hero_pass(&mut mobys.world, &mut ctx);
+            // The casters MobyProc defers and their volumes, from the game camera.
+            let [fwd, left, up] = p.camera.rows.map(Vec3::from);
+            let rows = crate::moby_lod::camera_rows(fwd, left, up);
+            let tans = crate::game_camera::projection_tans(None);
+            let (tris, casters) = crate::shadow_render::collect(&mobys.world, &host, &p.game, mobys.hero_moby, Vec3::from(p.camera.pos), &rows, tans);
+            mobys.shadow_casters = casters;
+            mobys.shadow_tris = std::sync::Arc::new(tris);
+        }
     }
     // The use stance's sequence for Ratchet (`0x2af5e0` / `0x2af848` call `0x2d2508` from the item pass).
     if let Some((blend, seq)) = p.hero.items.hero_anim.take() {
@@ -1090,20 +1128,20 @@ fn tick(
     }
     if mobys.world.changed {
         let host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: None, hero_chains: &[], chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
-        mobys.snap = Some(crate::mobys::take_snapshot(&mobys.world, &mobys.coll, &host));
+        crate::mobys::take_snapshot(&mut mobys.snap, &mobys.world, &mobys.coll, &host);
         mobys.world.changed = false;
     }
     if let Some(o) = occl.as_mut() {
-        for &ii in &mobys.left_out { o.set_hidden(ii, true); }
+        let _timing = crate::benchmark::scope(crate::benchmark::Phase::PlacedActorRenderState);
+        if deferred_placed() {
+            p.placed_pending = true;
+        } else {
+            publish_placed(mobys, o, None);
+        }
+        // Joint modifiers belong to the animation player and stay synchronized with each fixed tick.
         for m in &mobys.world.mobys {
             let Some(ii) = m.instance else { continue };
-            // A piece shown draws through the created mobys' slots (crate::mobys::CreatedDraw) instead. MobyProc skips
-            // mode & 0x81 (L02 `0x31d4cc`; 0x80: the other chunk's, crate::chunk_switch, or the puzzle's mode 7).
-            let hidden = m.state >= 0x80 || m.mode & 0x81 != 0 || m.piece.is_some();
             if m.update.is_some() || m.drive {
-                o.drive(ii, m.pos, m.rows, m.scale, crate::mobys::moby_lights(&lv.mobys, m.rows, m.light, m.ambient).as_ref(), hidden);
-                o.game_look(ii, m.alpha, m.mode, m.glow, m.draw_dist, m.shine);
-                if let Some(&k) = mobys.world.class_scroll.get(&m.o_class) { o.set_scroll(ii, k); }
                 // A placed moby's modifiers pose it (rc_game::moby::Moby::manips, `joint_scales`, `joint_moves`: Endako's
                 // boss's rotor and turrets, its crane's arm). Without any, its slot is left alone.
                 if !(m.manips.is_empty() && m.joint_scales.is_empty() && m.joint_moves.is_empty() && m.joint_nodes.is_empty()) {
@@ -1111,9 +1149,6 @@ fn tick(
                         if let Some(slot) = a.mods.get_mut(k) { *slot = crate::mobys::moby_mods(&mobys.chains.targets, m); }
                     }
                 }
-            } else {
-                o.set_hidden(ii, hidden);
-                o.set_shine(ii, m.shine);
             }
         }
     }
@@ -1138,6 +1173,7 @@ fn tick(
         // The first-person camera's activation (rc_game::first_person, `0x428188`); its reset of the follow camera
         // (`0x2da160`).
         if p.game.cameras.first_person_hook(&mut p.camera, &p.hero) { p.camera = FollowCamera::new(&inp); }
+        let _timing = crate::benchmark::scope(crate::benchmark::Phase::Camera);
         p.camera.update(&inp, &mut p.game.cam_tweaks);
     }
     // The rest of the camera update `0x2d9f38`: the fade back in (`0x2d9d98`), the level cameras' choice and the
@@ -1165,6 +1201,10 @@ fn tick(
     if cam.view_lock && p.hero.view_lock == 0 { p.hero.view_lock = 1; }
     // The ship's camera (class 0x19, rc_game::ship): its update flies the ship and is the view.
     if p.game.cameras.current_class() == rc_game::ship::CLASS {
+        // Flight may move actors after the usual publication point.
+        if std::mem::take(&mut p.placed_pending) {
+            if let Some(o) = occl.as_deref_mut() { publish_placed(mobys, o, None); }
+        }
         if p.ship.is_none() {
             if let Some((pos, rot, idx)) = p.game.cameras.current_record(0x20) {
                 let ms = &mobys.world.mobys;
@@ -1273,6 +1313,7 @@ fn tick(
     // The sound step (`sound_update` after the camera): the slots follow their owners (the mobys' positions; a
     // deleted one stops its sound), heard from this tick's camera; then the tick's 800 samples.
     if let Some(out) = audio.as_deref_mut() {
+        let _timing = crate::benchmark::scope(crate::benchmark::Phase::Audio);
         let input = rc_game::audio::FrameInput { listener: listener(&p.camera), hero_pos: p.hero.pos };
         let world = &mobys.world;
         let owner = |id: u32| world.mobys.get(id as usize).filter(|m| m.state < 0x80).map(|m| m.pos);
@@ -1353,6 +1394,43 @@ fn tick(
     if p.hero.damage.dead && p.death_fade.is_none() {
         p.game.count_death();
         p.death_fade = Some(0);
+    }
+}
+
+fn deferred_placed() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| cfg!(feature = "rg40xxh") && std::env::var("RC_DEFER_PLACED").as_deref() == Ok("1"))
+}
+
+fn publish_placed_frame(play: Option<ResMut<Play>>, mut occl: Option<ResMut<MobyOcclusion>>) {
+    if let Some(mut play) = play { play.finish_placed(occl.as_deref_mut()); }
+}
+
+impl Play {
+    fn finish_placed(&mut self, occl: Option<&mut MobyOcclusion>) {
+        if !std::mem::take(&mut self.placed_pending) { return; }
+        if let (Some(mobys), Some(occl)) = (&self.mobys, occl) {
+            let _timing = crate::benchmark::scope(crate::benchmark::Phase::PlacedActorRenderState);
+            publish_placed(mobys, occl, Some(self.instance));
+        }
+    }
+}
+
+/// Publish visual state after catch-up ticks. Preserve the separate hero placement sent at the end of the tick.
+fn publish_placed(mobys: &crate::mobys::Mobys, occl: &mut MobyOcclusion, keep_hero: Option<usize>) {
+    for &ii in &mobys.left_out { occl.set_hidden(ii, true); }
+    for m in &mobys.world.mobys {
+        let Some(ii) = m.instance else { continue };
+        // Detached pieces draw through CreatedDraw. The other chunk and the puzzle can hide placed actors.
+        let hidden = m.state >= 0x80 || m.mode & 0x81 != 0 || m.piece.is_some();
+        if m.update.is_some() || m.drive {
+            if Some(ii) != keep_hero { occl.drive_deferred(ii, m.pos, m.rows, m.scale, m.light, m.ambient, hidden); }
+            occl.game_look(ii, m.alpha, m.mode, m.glow, m.draw_dist, m.shine);
+            if let Some(&scroll) = mobys.world.class_scroll.get(&m.o_class) { occl.set_scroll(ii, scroll); }
+        } else {
+            if Some(ii) != keep_hero { occl.set_hidden(ii, hidden); }
+            occl.set_shine(ii, m.shine);
+        }
     }
 }
 
@@ -1441,7 +1519,7 @@ fn puzzle_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option<
         (p.hero.items.pressed, p.hero.items.held) = (0, 0);
         if mobys.world.changed {
             let host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: None, hero_chains: &[], chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
-            mobys.snap = Some(crate::mobys::take_snapshot(&mobys.world, &mobys.coll, &host));
+            crate::mobys::take_snapshot(&mut mobys.snap, &mobys.world, &mobys.coll, &host);
             mobys.world.changed = false;
         }
         // The sound step, heard from the camera as it stands.
@@ -1465,7 +1543,7 @@ fn puzzle_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option<
             let Some(ii) = m.instance else { continue };
             let hidden = m.state >= 0x80 || m.mode & 0x81 != 0 || m.piece.is_some();
             if m.update.is_some() || m.drive {
-                o.drive(ii, m.pos, m.rows, m.scale, crate::mobys::moby_lights(&lv.mobys, m.rows, m.light, m.ambient).as_ref(), hidden);
+                o.drive_deferred(ii, m.pos, m.rows, m.scale, m.light, m.ambient, hidden);
                 o.game_look(ii, m.alpha, m.mode, m.glow, m.draw_dist, m.shine);
                 if let Some(&k) = mobys.world.class_scroll.get(&m.o_class) { o.set_scroll(ii, k); }
             } else {
@@ -1516,7 +1594,7 @@ fn upgrade_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option
     if done { p.upgrade = None; }
     if mobys.world.changed {
         let host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: None, hero_chains: &[], chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
-        mobys.snap = Some(crate::mobys::take_snapshot(&mobys.world, &mobys.coll, &host));
+        crate::mobys::take_snapshot(&mut mobys.snap, &mobys.world, &mobys.coll, &host);
         mobys.world.changed = false;
     }
     if let Some(o) = occl {
@@ -1524,7 +1602,7 @@ fn upgrade_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option
             let Some(ii) = m.instance else { continue };
             let hidden = m.state >= 0x80 || m.mode & 0x81 != 0 || m.piece.is_some();
             if m.update.is_some() || m.drive {
-                o.drive(ii, m.pos, m.rows, m.scale, crate::mobys::moby_lights(&lv.mobys, m.rows, m.light, m.ambient).as_ref(), hidden);
+                o.drive_deferred(ii, m.pos, m.rows, m.scale, m.light, m.ambient, hidden);
             } else {
                 o.set_hidden(ii, hidden);
             }
@@ -2073,7 +2151,7 @@ fn start_scene(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, id: i32) {
         let count = lv.mobys.classes[ci].class.header.sequence_count as usize;
         let taken = p.scene_slots.iter().filter(|s| s.0 == ci).count();
         let slot = count + taken;
-        let anim = &mut lv.mobys.anim[ci];
+        let anim = std::sync::Arc::make_mut(&mut lv.mobys.anim[ci]);
         if anim.sequences.len() <= slot { anim.sequences.resize(slot + 1, None); }
         let before = anim.sequences[slot].replace(a.sequence.clone());
         p.scene_slots.push((ci, slot, before));
@@ -2119,7 +2197,7 @@ fn end_scene(p: &mut Play, lv: &mut crate::level_load::LoadedLevel) {
         body_scene(&mut p.body, (&mut p.class, &mut p.instance, &mut p.scale, &mut p.anim), mobys, false);
     }
     for (ci, slot, before) in p.scene_slots.drain(..).rev() {
-        if let Some(q) = lv.mobys.anim.get_mut(ci).and_then(|a| a.sequences.get_mut(slot)) { *q = before; }
+        if let Some(q) = lv.mobys.anim.get_mut(ci).and_then(|a| std::sync::Arc::make_mut(a).sequences.get_mut(slot)) { *q = before; }
     }
     let at = p.hero.pos;
     let ground = lv.collision.as_ref().and_then(|c| rc_game::collision::coll_line(c, [at[0], at[1], at[2] + 0.5], [at[0], at[1], 0.01], rc_game::collision::QueryFlags(2))).map(|o| o.point[2]);
@@ -2169,7 +2247,7 @@ fn scene_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: &
         for (k, &(m, slot)) in player.actors.iter().enumerate() {
             if m == usize::MAX { continue; }
             let Some(ci) = mobys.world.mobys.get(m).and_then(|x| ci_of(x.o_class)) else { continue };
-            if let (Some(q), Some(a)) = (lv.mobys.anim[ci].sequences.get_mut(slot as usize), chunk.actors.get(k)) { *q = Some(a.sequence.clone()); }
+            if let (Some(q), Some(a)) = (std::sync::Arc::make_mut(&mut lv.mobys.anim[ci]).sequences.get_mut(slot as usize), chunk.actors.get(k)) { *q = Some(a.sequence.clone()); }
         }
     }
     // The actors' rows: the identity, or the ship's yaw in a ship scene (`0x364260`: `+0xf8` = the ship's).
@@ -2224,7 +2302,7 @@ fn scene_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: &
             // mode & 0x81 (L02 `0x31d4cc`; 0x80: the other chunk's, crate::chunk_switch, or the puzzle's mode 7).
             let hidden = m.state >= 0x80 || m.mode & 0x81 != 0 || m.piece.is_some();
             if m.update.is_some() || m.drive {
-                o.drive(ii, m.pos, m.rows, m.scale, crate::mobys::moby_lights(&lv.mobys, m.rows, m.light, m.ambient).as_ref(), hidden);
+                o.drive_deferred(ii, m.pos, m.rows, m.scale, m.light, m.ambient, hidden);
                 o.game_look(ii, m.alpha, m.mode, m.glow, m.draw_dist, m.shine);
                 if let Some(&k) = mobys.world.class_scroll.get(&m.o_class) { o.set_scroll(ii, k); }
             } else {
@@ -2254,7 +2332,7 @@ fn scene_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: &
     }
     if mobys.world.changed {
         let host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: None, hero_chains: &[], chains: Some(&mobys.chains), camera: p.camera.pos, camera_rows: p.camera.rows, sound: None };
-        mobys.snap = Some(crate::mobys::take_snapshot(&mobys.world, &mobys.coll, &host));
+        crate::mobys::take_snapshot(&mut mobys.snap, &mobys.world, &mobys.coll, &host);
         mobys.world.changed = false;
     }
     let ship = p.game.scenes.player.as_ref().and_then(|pl| pl.actors.iter().map(|a| a.0).find(|&a| mobys.world.mobys.get(a).is_some_and(|m| m.o_class == 0xd54)));
@@ -2315,6 +2393,7 @@ fn scene_view(c: &rc_game::scene_camera::SceneCamera) -> CameraView {
 #[derive(Resource)]
 struct GameHud {
     layer: crate::hud_render::Layer,
+    previous: Option<crate::hud_render::Hud2d>,
     data: crate::front_end::Data,
     /// `(icon, frame)` → layer texture and texel size.
     icons: std::collections::HashMap<(u16, u16), (usize, [f32; 2])>,
@@ -2425,6 +2504,7 @@ fn draw_hud(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<crate::hud_render::HudMaterial>>,
     mut composites: ResMut<Assets<crate::hud_render::HudComposite>>,
+    mut layer_cameras: Query<(&mut Camera, Option<&mut crate::hud_render::retained::Retained>), With<crate::hud_render::LayerTarget>>,
     flycams: Query<Entity, With<crate::fly_cam::FlyCam>>,
     level: Res<crate::Level>,
     card: Option<Res<crate::card::Card>>,
@@ -2524,7 +2604,7 @@ fn draw_hud(
         let Some(cam) = flycams.iter().next() else { return };
         let scaling = crate::hud_render::scaling(crate::graphics::Hud::High);
         let layer = crate::hud_render::Layer::spawn(&mut commands, &mut images, &mut meshes, &mut materials, &mut composites, &textures, scaling, cam);
-        commands.insert_resource(GameHud { layer, data, icons, fx, sprite_textures, tables, pictures, flight_slots, planet_slots, planet_shown: None, planet_parts });
+        commands.insert_resource(GameHud { layer, previous: None, data, icons, fx, sprite_textures, tables, pictures, flight_slots, planet_slots, planet_shown: None, planet_parts });
         return;
     };
     let p: &mut Play = p;
@@ -2533,7 +2613,9 @@ fn draw_hud(
     if let Some(h) = p.game.arena_wipe {
         rc_game::moby::classes::arena::draw_wipe(h, hud.fx.get(&rc_game::moby::classes::arena::WIPE_FX).map(|&(i, _)| i), &mut quads);
     }
-    if let Some(pic) = p.movie_picture.take() { hud.layer.write(&mut images, crate::front_end::MOVIE, &pic); }
+    if let Some(pic) = p.movie_picture.take() {
+        hud.layer.write_movie(&mut commands, &mut images, crate::front_end::MOVIE, pic);
+    }
     if let (Some(m), Some(c), false) = (p.pause.as_ref(), card.as_deref(), movie_over_pause(p)) {
         // The page loop's picture (`0x2ccc18`): the stopped game darkened, then the pages.
         rc_game::gui::fill(&mut quads, [0, 0, 0, 0x38]);
@@ -2835,8 +2917,25 @@ fn draw_hud(
         d.screen_prim(tex, q.pos, q.uv, u32::from_le_bytes(q.rgba), false);
         if nearest { if let Some(p) = d.prims.last_mut() { p.nearest = true; } }
     }
-    // The mesh lives only in the render world: replaced, not edited (as crate::hud_render does).
+    if hud.previous.as_ref() == Some(&d) { return; }
+    if crate::hud_render::fast_hud() {
+        let visible = !d.prims.is_empty();
+        let [camera, _, composite] = hud.layer.entities;
+        if let Ok((mut camera, retained)) = layer_cameras.get_mut(camera) {
+            if let Some(mut retained) = retained { retained.requested = visible; }
+            if camera.is_active != visible {
+                camera.is_active = visible;
+                commands.entity(composite).insert(if visible { Visibility::Inherited } else { Visibility::Hidden });
+            }
+        }
+        if !visible {
+            hud.previous = Some(d);
+            return;
+        }
+    }
+    // The mesh lives only in the render world.
     let _ = meshes.insert(&hud.layer.mesh, hud.layer.build(&d));
+    hud.previous = Some(d);
 }
 
 /// The created mobys' draw (crate::mobys::CreatedDraw), made on the first frame with mobys.
@@ -2877,6 +2976,7 @@ fn move_instances(
     shrubs: Option<ResMut<crate::shrub_render::ShrubSway>>,
     mut buffers: ResMut<Assets<crate::vertex_data::ShaderBuffer>>,
     mut hidden: Local<std::collections::HashSet<usize>>,
+    mut coloured: Local<Vec<bool>>,
 ) {
     let Some(mut p) = play else { return };
     let Some(mobys) = p.mobys.as_mut() else { return };
@@ -2894,7 +2994,16 @@ fn move_instances(
                 for e in es.to_vec() { commands.entity(e).insert(t); }
             }
         }
-        for (ii, rgb) in std::mem::take(&mut world.tie_colours) { ties.set_colour(ii, rgb); }
+        if !world.tie_colours.is_empty() {
+            coloured.resize(world.ties.len(), false);
+            coloured.fill(false);
+            // Each prop needs the last colour published before rendering this frame.
+            for (ii, rgb) in world.tie_colours.drain(..).rev() {
+                if let Some(seen) = coloured.get_mut(ii) {
+                    if !std::mem::replace(seen, true) { ties.set_colour(ii, rgb, &mut buffers); }
+                }
+            }
+        }
         if world.hidden_ties != *hidden {
             for &ii in hidden.difference(&world.hidden_ties) { ties.set_hidden(ii, false); }
             for &ii in &world.hidden_ties { ties.set_hidden(ii, true); }
@@ -3148,7 +3257,7 @@ fn start(lv: &crate::level_load::LoadedLevel) -> Option<Play> {
     println!("play: Ratchet at ({:.1}, {:.1}, {:.1}), yaw {:.2}: game tick on", inst.position[0], inst.position[1], inst.position[2], inst.rotation[2]);
     Some(Play {
         anim: RatchetAnim { curves: &rc_game::hero::CURVES, ..RatchetAnim::new(&m.anim[class]) },
-        hero, class, instance, scale, pad: PadState::default(), camera, ship: None, chain: false, mobys: None, game: Default::default(), hud: rc_game::hud::Hud::new(rc_game::game::GameState::default().max_health), ticks: 0, loaded: false,
+        hero, class, instance, scale, pad: PadState::default(), camera, ship: None, chain: false, mobys: None, placed_pending: false, game: Default::default(), hud: rc_game::hud::Hud::new(rc_game::game::GameState::default().max_health), ticks: 0, loaded: false,
         fx_quads: Vec::new(), fx_quads_first: Vec::new(), frame_quads: Vec::new(), exhaust: Default::default(), scene_wad: None, shared_scenes: None, scene_slots: Vec::new(), movie: None, movie_picture: None, leaving: None, scene_listener: None, movie_started: false, hero_loops: [-1; 9], pause: None, pause_opened: false, death_fade: None, qs: Default::default(), qs_paused: false, vendor: Default::default(), upgrade: None, upgrade_fills: Vec::new(), space_scene: None, flight: None, flight_cam: None, flight_quads: Vec::new(), body: None,
         help: Default::default(), boxes: Default::default(), glyphs: None, texts: rc_formats::strings::parse_strings(&lv.gameplay, rc_formats::strings::lang::ENGLISH).map_err(|e| eprintln!("play: no help texts ({e:#})")).unwrap_or_default(),
         trace: std::env::var("RC_PLAY_TRACE").is_ok_and(|v| v.trim() == "1"),

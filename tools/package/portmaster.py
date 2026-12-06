@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -17,6 +18,7 @@ PORT = REPO / 'packaging/portmaster'
 BRIDGE_FILES = (
     'seatd.aarch64', 'runtime/client.py', 'runtime/foreground.py', 'runtime/namespaces.py',
     'runtime/squashfs.py', 'runtime/weston.py', 'runtime/compat/libcrusty-cleanup.so',
+    'runtime/framebuffer.py', 'runtime/compat/libfb-pan.so',
     'licenses/rerac-ISC.txt', 'licenses/seatd-MIT.txt',
 )
 
@@ -46,7 +48,7 @@ def checked_copy(source, target, digest):
     shutil.copy2(source, target)
 
 
-def stage(candidate, bridge, root):
+def stage(candidate, bridge, root, program_cache=None):
     port = root / 'rerac2'
     checksums = {}
     for line in (candidate / 'SHA256SUMS').read_text().splitlines():
@@ -67,6 +69,7 @@ def stage(candidate, bridge, root):
         checked_copy(bridge / name, target, bridge_info['files'][name]['sha256'])
     check_arm(port / 'runtime/seatd.aarch64', program=True)
     check_arm(port / 'runtime/compat/libcrusty-cleanup.so', program=False)
+    check_arm(port / 'runtime/compat/libfb-pan.so', program=False)
     # Keep the helper's shared-image guard on PortMaster's exact Westonpack path.
     squashfs = port / 'runtime/squashfs.py'
     code = squashfs.read_text()
@@ -78,7 +81,23 @@ def stage(candidate, bridge, root):
     shutil.copy2(PORT / 'ReRAC2.sh', root)
     for name in ('README.md', 'port.json', 'gameinfo.xml'):
         shutil.copy2(PORT / name, port)
-    shutil.copy2(PORT / 'run-port.py', port / 'runtime')
+    for name in ('run-port.py', 'benchmark.py'):
+        shutil.copy2(PORT / name, port / 'runtime')
+    if program_cache is not None:
+        entries = sorted(program_cache.glob('*.glbin'))
+        total = 0
+        with zipfile.ZipFile(port / 'program-cache.zip', 'w', compression=zipfile.ZIP_DEFLATED) as cache:
+            for entry in entries:
+                if entry.is_symlink() or not entry.is_file() or not re.fullmatch(r'[0-9a-f]{16}\.glbin', entry.name):
+                    raise ValueError(f'Unexpected shader cache path {entry}')
+                size = entry.stat().st_size
+                with entry.open('rb') as data:
+                    if not 24 <= size <= 4 * 1024 * 1024 or data.read(8) != b'RRCGLB01':
+                        raise ValueError(f'Invalid shader cache entry {entry}')
+                total += size
+                if total > 24 * 1024 * 1024:
+                    raise ValueError('Shader cache exceeds the 24 MiB handheld budget')
+                cache.write(entry, entry.name)
     shutil.copy2(REPO / 'LICENSE', port / 'licenses/rerac2-ISC.txt')
     for name in ('vendor/naga', 'vendor/wgpu-hal'):
         for license_file in (REPO / name).glob('LICENSE*'):
@@ -86,6 +105,7 @@ def stage(candidate, bridge, root):
     (port / 'build.json').write_text(json.dumps({
         'game': 'rac2', 'arch': 'aarch64', 'commit': (candidate / 'commit.txt').read_text().strip(),
         'engine_sha256': checksums['rerac2'], 'bridge_manifest_sha256': sha256(bridge / 'build-info.json'),
+        'source_diff_sha256': sha256(candidate / 'source.diff') if (candidate / 'source.diff').is_file() else None,
     }, indent=2) + '\n')
 
 
@@ -104,12 +124,15 @@ def stage_device_check(probe, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--device-check', action='store_true', help='package the standalone ReRAC2 ARM GLES probe')
+    parser.add_argument('--program-cache', type=Path, help='native Mali shader programs for RAM-backed startup reuse')
     parser.add_argument('arm_candidate', type=Path, help='ARM game candidate directory, or executable for --device-check')
     parser.add_argument('bridge_candidate', nargs='?', type=Path, help='frozen ReRAC bridge for the game build')
     parser.add_argument('output_directory', type=Path)
     args = parser.parse_args()
     if args.device_check and args.bridge_candidate is not None:
         parser.error('--device-check takes the probe and output directory')
+    if args.device_check and args.program_cache is not None:
+        parser.error('--program-cache requires the game package')
     if not args.device_check and args.bridge_candidate is None:
         parser.error('a game build needs a bridge candidate')
     try:
@@ -121,7 +144,7 @@ def main():
             if args.device_check:
                 stage_device_check(args.arm_candidate, root)
             else:
-                stage(args.arm_candidate, args.bridge_candidate, root)
+                stage(args.arm_candidate, args.bridge_candidate, root, args.program_cache)
             temporary_zip = Path(temp) / archive.name
             with zipfile.ZipFile(temporary_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as package:
                 for path in sorted(root.rglob('*')):

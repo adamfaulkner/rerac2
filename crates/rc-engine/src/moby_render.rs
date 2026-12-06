@@ -80,6 +80,7 @@ use rc_formats::texture::{Texture, TextureTable};
 use rc_formats::tfrag_light::ps2;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const SHADER_PATH: &str = "shaders/moby.wgsl";
@@ -110,7 +111,7 @@ const TEX_GLASS: i32 = -3;
 pub struct LevelMobys {
     pub classes: Vec<LevelMobyClass>,
     /// Per class: sequences, skeleton, rest pose (crate::moby_anim).
-    pub anim: Vec<MobyAnimClass>,
+    pub anim: Vec<Arc<MobyAnimClass>>,
     pub instances: Vec<MobyInstance>,
     /// Per instance: placement, or None when the class has no geometry in this level.
     pub placed: Vec<Option<Placed>>,
@@ -164,7 +165,7 @@ fn decode_env_maps(core: &LevelCore, gs_ram: &[u8]) -> [Option<Texture>; 2] {
 pub fn load_mobys_with_gs(root: &Path, core: &LevelCore, core_data: &[u8], gameplay_file: &[u8], gs_ram: &[u8], mesh: Option<&rc_formats::collision::Collision>) -> Result<LevelMobys> {
     let t0 = Instant::now();
     let classes = moby::parse_level_mobys(core, core_data).context("parsing moby classes")?;
-    let anim = moby_anim::load_anim_classes(core, core_data, &classes);
+    let anim = moby_anim::load_anim_classes(core, core_data, &classes).into_iter().map(Arc::new).collect();
     let _ = mesh;
     // Not done: the loader's ground snap of the rooted records (G-CLS-004).
     let instances = rc_formats::disc::gameplay::moby_instances(gameplay_file).map(|v| v.into_iter().map(|m| m.base).collect::<Vec<_>>()).context("parsing moby instances")?;
@@ -239,7 +240,9 @@ pub struct MobyMaterial {
 
 crate::vertex_data::vertex_data_material!(MobyMaterial, MobyMaterialBase, GsPass, |m: &MobyMaterial| GsPass::from(m),
     {
-        #[texture(0)] #[sampler(1)] texture: Handle<Image>,
+        #[cfg_attr(not(feature = "rg40xxh"), texture(0))]
+        #[cfg_attr(feature = "rg40xxh", texture(0, dimension = "2d_array"))]
+        #[sampler(1)] texture: Handle<Image>,
     },
     {
         2 => fog: (bevy::render::render_resource::ShaderStages::VERTEX_FRAGMENT, true),
@@ -282,7 +285,7 @@ pub fn caster_pass(p: GsPass) -> GsPass {
 fn part_pass(part: &Part, p: GsPass) -> GsPass {
     match p {
         GsPass::ColorOnlyLowAlpha { aref } if part.glow => GsPass::EffectLowAlpha { aref },
-        p if part.caster => caster_pass(p),
+        p if part.caster && crate::shadow_render::enabled() => caster_pass(p),
         p => p,
     }
 }
@@ -346,6 +349,13 @@ impl Material for MobyMaterial {
         crate::render_compat::specialize(descriptor);
         descriptor.primitive.cull_mode = None;
         key.bind_group_data.specialize(descriptor);
+        if cfg!(feature = "rg40xxh") {
+            descriptor.vertex.shader_defs.push("RERAC_MOBY_TEXTURE_ARRAY".into());
+            if let Some(fragment) = &mut descriptor.fragment {
+                fragment.shader_defs.push("RERAC_MOBY_TEXTURE_ARRAY".into());
+            }
+        }
+        if fast_actors() { descriptor.vertex.shader_defs.push("RERAC_FAST_ACTORS".into()); }
         descriptor.vertex.buffers = vec![layout.0.get_layout(&[
             Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
             Mesh::ATTRIBUTE_UV_0.at_shader_location(1),
@@ -498,6 +508,16 @@ impl MobyBlend {
     }
 }
 
+fn fast_actors() -> bool {
+    static FAST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FAST.get_or_init(|| cfg!(feature = "rg40xxh") && std::env::var("RC_FAST_ACTORS").as_deref() == Ok("1"))
+}
+
+fn coarse_distance_fades() -> bool {
+    static COARSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *COARSE.get_or_init(|| cfg!(feature = "rg40xxh") && std::env::var("RC_COARSE_ACTOR_FADES").as_deref() == Ok("1"))
+}
+
 /// The buffers every material of one record set shares (moby.wgsl bindings 2..7).
 #[derive(Clone)]
 struct MatProto {
@@ -512,7 +532,7 @@ struct MatProto {
 struct MatCache {
     proto: MatProto,
     images: HashMap<usize, (Handle<Image>, AlphaRange)>,
-    mats: HashMap<(usize, GsPass, Option<u32>), Handle<MobyMaterial>>,
+    mats: HashMap<(AssetId<Image>, GsPass, Option<u32>), Handle<MobyMaterial>>,
     /// Draw the tags (slots) in their order ([`ExtraMobys::set_ordered`]).
     ordered: bool,
     /// Distinct (mesh, material) pairs spawned (the stats line's instanced draws).
@@ -542,13 +562,22 @@ impl MatCache {
     ) -> Vec<Entity> {
         let mut out = Vec::new();
         for part in parts {
-            let (image, texel) = self.images.entry(part.texture).or_insert_with(|| moby_image(level, part.texture, images)).clone();
-            for base in blend.passes(texel, part.mult_alpha) {
+            let (image, texel) = if let Some(array) = &part.array {
+                (array.clone(), AlphaRange::OPAQUE)
+            } else {
+                self.images.entry(part.texture).or_insert_with(|| moby_image(level, part.texture, images)).clone()
+            };
+            let mut passes = blend.passes(texel, part.mult_alpha);
+            if fast_actors() && matches!(blend, MobyBlend::Plain | MobyBlend::Fading) && !self.ordered && !part.glow
+                && passes.iter().any(|pass| matches!(pass, GsPass::OpaqueTested { .. })) {
+                passes.retain(|pass| !matches!(pass, GsPass::ColorOnlyLowAlpha { .. }));
+            }
+            for base in passes {
                 if self.ordered {
                     // In moby order: every draw on the display-blend effect pass (crate::display_blend), in the moby's
                     // band, so the colour-only halves blend on display bytes and a later moby still covers them.
                     let pass = ordered_pass(base);
-                    let mat = self.material_in(part.texture, pass, Some(tag), &image, materials);
+                    let mat = self.material_in(pass, Some(tag), &image, materials);
                     self.batches.insert((part.mesh.id(), mat.id()));
                     let mut e = commands.spawn((
                         Mesh3d(part.mesh.clone()),
@@ -566,10 +595,10 @@ impl MatCache {
                 let pass = part_pass(part, base);
                 // The same draw not deferred: only a caster's Z-writing passes differ (caster_pass).
                 let early = if part.caster && caster_pass(base) != base { base } else { pass };
-                let twin = (early != pass).then(|| CasterTwin { early: self.material(part.texture, early, &image, materials), late: self.material(part.texture, pass, &image, materials) });
+                let twin = (early != pass).then(|| CasterTwin { early: self.material(early, &image, materials), late: self.material(pass, &image, materials) });
                 let mat = match &twin {
                     Some(t) => if late { t.late.clone() } else { t.early.clone() },
-                    None => self.material(part.texture, pass, &image, materials),
+                    None => self.material(pass, &image, materials),
                 };
                 self.batches.insert((part.mesh.id(), mat.id()));
                 let mut e = commands.spawn((
@@ -591,15 +620,15 @@ impl MatCache {
     }
 
     /// The material of (texture, GS pass), made once.
-    fn material(&mut self, texture: usize, pass: GsPass, image: &Handle<Image>, materials: &mut Assets<MobyMaterial>) -> Handle<MobyMaterial> {
-        self.material_in(texture, pass, None, image, materials)
+    fn material(&mut self, pass: GsPass, image: &Handle<Image>, materials: &mut Assets<MobyMaterial>) -> Handle<MobyMaterial> {
+        self.material_in(pass, None, image, materials)
     }
 
     /// [`Self::material`] for draw order `order` ([`MobyMaterial::order`]).
-    fn material_in(&mut self, texture: usize, pass: GsPass, order: Option<u32>, image: &Handle<Image>, materials: &mut Assets<MobyMaterial>) -> Handle<MobyMaterial> {
+    fn material_in(&mut self, pass: GsPass, order: Option<u32>, image: &Handle<Image>, materials: &mut Assets<MobyMaterial>) -> Handle<MobyMaterial> {
         let proto = &self.proto;
         self.mats
-            .entry((texture, pass, order))
+            .entry((image.id(), pass, order))
             .or_insert_with(|| {
                 materials.add(MobyMaterial {
                     texture: image.clone(),
@@ -761,6 +790,7 @@ struct Stats {
 #[derive(Clone)]
 struct Part {
     texture: usize,
+    array: Option<Handle<Image>>,
     /// The mesh holds glow-packet triangles: its colour-only half blends on display bytes (`GsPass::EffectLowAlpha`).
     glow: bool,
     mesh: Handle<Mesh>,
@@ -803,6 +833,52 @@ fn glow_from(class: &LevelMobyClass, low: bool) -> usize {
 /// (moby.wgsl: the identity). The vertex id is the (packet, vertex) index in `lod` (the CPU colour table only
 /// covers the high LOD, and `RC_MOBY_CPU_LIGHT=1` keeps every instance on it).
 fn build_parts(class: &LevelMobyClass, lod: &[MobySubmesh], identity: bool, glow_from: usize, meshes: &mut Assets<Mesh>) -> (Vec<Part>, u8) {
+    build_parts_with_arrays(class, lod, identity, glow_from, meshes, &HashMap::new())
+}
+
+type ClassArrays = HashMap<usize, (Handle<Image>, u32)>;
+
+fn class_texture_arrays(class: &LevelMobyClass, level: &LoadedLevel, images: &mut Assets<Image>) -> ClassArrays {
+    let mut by_size: BTreeMap<(u32, u32), Vec<_>> = BTreeMap::new();
+    let used: BTreeSet<_> = class.class.high_lod.iter().chain(&class.class.low_lod)
+        .flat_map(|sub| &sub.triangles).filter_map(|triangle| part_texture(class, triangle.texture)).collect();
+    for index in used {
+        let Some(entry) = level.textures.iter().find(|entry| entry.table == TextureTable::Moby && entry.index == index) else { continue };
+        let tex = &entry.texture;
+        if tex.rgba.iter().skip(3).step_by(4).all(|&alpha| alpha == 255) {
+            by_size.entry((tex.width, tex.height)).or_default().push((index, tex));
+        }
+    }
+    let mut arrays = ClassArrays::new();
+    for ((width, height), group) in by_size {
+        for textures in group.chunks(240).filter(|textures| textures.len() > 1) {
+            let layers = crate::render_compat::array_texture_layers(textures.len() as u32);
+            let mut data = Vec::with_capacity((width * height * 4 * layers) as usize);
+            for (_, texture) in textures {
+                data.extend_from_slice(&texture.rgba);
+            }
+            data.resize((width * height * 4 * layers) as usize, 0xff);
+            for alpha in data.iter_mut().skip(3).step_by(4) { *alpha = 0x80; }
+            let mut image = Image::new_uninit(Extent3d { width, height, depth_or_array_layers: layers },
+                TextureDimension::D2, TextureFormat::Rgba8Unorm, RenderAssetUsages::RENDER_WORLD);
+            image.data = Some(data);
+            image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                address_mode_u: ImageAddressMode::Repeat, address_mode_v: ImageAddressMode::Repeat,
+                mag_filter: ImageFilterMode::Linear, min_filter: ImageFilterMode::Linear, ..default()
+            });
+            crate::world_atlas::array_view(&mut image);
+            let image = images.add(image);
+            for (layer, &(index, _)) in textures.iter().enumerate() {
+                arrays.insert(index, (image.clone(), layer as u32));
+            }
+        }
+    }
+    arrays
+}
+
+fn build_parts_with_arrays(class: &LevelMobyClass, lod: &[MobySubmesh], identity: bool, glow_from: usize,
+    meshes: &mut Assets<Mesh>, arrays: &ClassArrays) -> (Vec<Part>, u8)
+{
     #[derive(Default)]
     struct B { pos: Vec<[f32; 3]>, uv: Vec<[f32; 2]>, skin: Vec<[u32; 4]>, vid: Vec<u32>, idx: Vec<u32>, remap: HashMap<(usize, u32), u32>, alpha: Option<AlphaRange>, tris: usize }
     let mults = moby_light::vertex_multipliers(lod);
@@ -837,23 +913,44 @@ fn build_parts(class: &LevelMobyClass, lod: &[MobySubmesh], identity: bool, glow
                         sk.weights[0] as u32 | (sk.weights[1] as u32) << 10 | (sk.weights[2] as u32) << 20,
                         u32::from_le_bytes(m),
                     ]);
-                    b.vid.push(vid_base[si] + vi);
+                    let id = vid_base[si] + vi;
+                    if cfg!(feature = "rg40xxh") { assert!(id < 1 << 23); }
+                    let layer = arrays.get(&tex).map_or(0, |(_, layer)| *layer);
+                    b.vid.push(id | layer << 23);
                     (b.pos.len() - 1) as u32
                 });
                 b.idx.push(v);
             }
         }
     }
-    let parts = by_tex
+    let mut groups: Vec<(usize, bool, Option<Handle<Image>>, B)> = Vec::new();
+    for ((texture, glow), b) in by_tex {
+        let image = arrays.get(&texture).map(|(image, _)| image.clone());
+        if !glow && image.is_some() && b.alpha == Some(AlphaRange::OPAQUE) {
+            if let Some((_, false, _, prior)) = groups.last_mut().filter(|(_, _, array, prior)|
+                *array == image && prior.alpha == b.alpha) {
+                let base = prior.pos.len() as u32;
+                prior.pos.extend(b.pos);
+                prior.uv.extend(b.uv);
+                prior.skin.extend(b.skin);
+                prior.vid.extend(b.vid);
+                prior.idx.extend(b.idx.into_iter().map(|i| i + base));
+                prior.tris += b.tris;
+                continue;
+            }
+        }
+        groups.push((texture, glow, image, b));
+    }
+    let parts = groups
         .into_iter()
-        .map(|((texture, glow), b)| {
+        .map(|(texture, glow, array, b)| {
             let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, b.pos)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, b.uv)
                 .with_inserted_attribute(ATTRIBUTE_MOBY_SKIN, VertexAttributeValues::Uint32x4(b.skin))
                 .with_inserted_attribute(ATTRIBUTE_MOBY_VID, VertexAttributeValues::Uint32(b.vid))
                 .with_inserted_indices(Indices::U32(b.idx));
-            Part { texture, glow, mesh: meshes.add(mesh), mult_alpha: b.alpha.unwrap_or(AlphaRange::OPAQUE), triangles: b.tris, caster: class.class.header.shadow != 0 }
+            Part { texture, array, glow, mesh: meshes.add(mesh), mult_alpha: b.alpha.unwrap_or(AlphaRange::OPAQUE), triangles: b.tris, caster: class.class.header.shadow != 0 }
         })
         .collect();
     (parts, max_joint)
@@ -930,7 +1027,9 @@ fn moby_image(level: &LoadedLevel, tex: usize, images: &mut Assets<Image>) -> (H
             }
         }
     };
-    (images.add(gs_image(w, h, &mut rgba, mode)), AlphaRange::of(rgba.iter().skip(3).step_by(4).copied()))
+    let mut image = gs_image(w, h, &mut rgba, mode);
+    if cfg!(feature = "rg40xxh") { crate::world_atlas::array_view(&mut image); }
+    (images.add(image), AlphaRange::of(rgba.iter().skip(3).step_by(4).copied()))
 }
 
 /// `texture::scale_alpha` maps a < 0x80 to 2a and a >= 0x80 to 0xff; undo it (exact for a <= 0x80) and make
@@ -983,16 +1082,22 @@ fn spawn_mobys(
     let m = &level.mobys;
     let mut st = Stats::default();
     let lod_on = moby_lod::lod_enabled() && !m.cpu_light;
+    let lazy_groups = coarse_distance_fades();
+    let metal_on = moby_lod::metal_enabled();
 
     // Class meshes, only for classes something instances, in class order (asset ids follow it).
     let used: BTreeSet<usize> = m.placed.iter().flatten().map(|p| p.class).collect();
     st.classes_used = used.len();
     let mut parts: HashMap<usize, ClassDraws> = HashMap::new();
+    let use_arrays = cfg!(feature = "rg40xxh") && std::env::var("RC_MOBY_ATLAS").as_deref() == Ok("1");
     for &ci in &used {
         let c = &m.classes[ci];
-        let high = build_parts(c, &c.class.high_lod, false, glow_from(c, false), meshes);
-        let low = if lod_on && !c.class.low_lod.is_empty() { build_parts(c, &c.class.low_lod, c.class.header.low_lod_joint_count == 0, glow_from(c, true), meshes).0 } else { Vec::new() };
-        let metal = build_metal_parts(c, meshes);
+        let arrays = if use_arrays { class_texture_arrays(c, level, images) } else { HashMap::new() };
+        let high = build_parts_with_arrays(c, &c.class.high_lod, false, glow_from(c, false), meshes, &arrays);
+        let low = if lod_on && !c.class.low_lod.is_empty() {
+            build_parts_with_arrays(c, &c.class.low_lod, c.class.header.low_lod_joint_count == 0, glow_from(c, true), meshes, &arrays).0
+        } else { Vec::new() };
+        let metal = if metal_on { build_metal_parts(c, meshes) } else { (Vec::new(), 0) };
         st.meshes += high.0.len() + low.len() + metal.0.len();
         parts.insert(ci, (high, low, metal));
     }
@@ -1040,13 +1145,13 @@ fn spawn_mobys(
         if ac.sequence(0).is_none() && ac.joint_count > 0 { st.no_seq0 += 1; }
         if state.speed == 0.0 { st.static_ += 1; } else { st.animated += 1; }
         anim_index[ii] = Some(anims.len());
-        anims.push(AnimInstance { class: p.class, base: palette_len, slots, state, visible: true });
+        anims.push(AnimInstance { class: p.class, base: palette_len, slots, state, visible: !lazy_groups });
         palette_len += slots;
     }
     st.palette = palette_len;
     // MAIN_WORLD too: the scheduler-driven instances' records are rewritten per tick (MobyOcclusion::drive).
-    let inst_buffer = buffers.add(ShaderBuffer::new(&rec, RenderAssetUsages::default()));
-    let palette = buffers.add(ShaderBuffer::new(&moby_anim::identity_palette(palette_len), RenderAssetUsages::default()));
+    let inst_buffer = buffers.add(ShaderBuffer::dynamic(&rec));
+    let palette = buffers.add(ShaderBuffer::palette(&moby_anim::identity_palette(palette_len)));
     let table_bytes: Vec<u8> = match &m.lighting {
         Some(l) => l.table.0.iter().flatten().flat_map(|w| w.to_le_bytes()).collect(),
         None => vec![0; 256 * 8],
@@ -1055,7 +1160,7 @@ fn spawn_mobys(
     let cpu_colors = buffers.add(ShaderBuffer::new(&cpu_bytes, RenderAssetUsages::RENDER_WORLD));
     // MAIN_WORLD too: rewritten per frame at the same size (update_moby_occlusion).
     let lod_bytes = moby_lod::default_lod_records(m.instances.len());
-    let lods = buffers.add(ShaderBuffer::new(&lod_bytes, RenderAssetUsages::default()));
+    let lods = buffers.add(ShaderBuffer::dynamic(&lod_bytes));
     if m.cpu_light && moby_anim::anim_enabled() { println!("mobys: RC_MOBY_CPU_LIGHT=1 draws the bind pose (the CPU colours are for the identity palette)"); }
     commands.insert_resource(MobyAnim::new(animate, anims, palette.clone(), palette_len));
 
@@ -1104,14 +1209,14 @@ fn spawn_mobys(
             translation: transform.translation,
             ..default()
         };
-        // The eager groups: high and low LOD, each plain and fading (the other MobyBlend groups are spawned when an
-        // instance first needs them, update_moby_occlusion).
+        // Spawn the usual groups here. Rare or scripted blends appear on demand in update_moby_occlusion.
         for (low, list) in [(false, high), (true, low)] {
             if low && !lod_on { break; }
             if low { st.low_triangles += list.iter().map(|p| p.triangles).sum::<usize>(); } else {
                 st.triangles += list.iter().map(|p| p.triangles).sum::<usize>();
                 st.grey += list.iter().filter(|p| p.texture == GREY).map(|p| p.triangles).sum::<usize>();
             }
+            if lazy_groups { continue; }
             for blend in [MobyBlend::Plain, MobyBlend::Fading] {
                 if blend == MobyBlend::Fading && !lod_on { continue; }
                 let vis = if !low && blend == MobyBlend::Plain { Visibility::Inherited } else { Visibility::Hidden };
@@ -1171,7 +1276,11 @@ fn spawn_mobys(
         }
         draws.push(d);
     }
-    let shown = draws.iter().map(|d| d.input.map(|_| Shown { group: GroupKey { low: false, blend: MobyBlend::Plain }, metal: false, late: true })).collect();
+    let shown = if lazy_groups {
+        vec![None; draws.len()]
+    } else {
+        draws.iter().map(|d| d.input.map(|_| Shown { group: GroupKey { low: false, blend: MobyBlend::Plain }, metal: false, late: true })).collect()
+    };
     let n_inst = m.instances.len();
     st.batches = cache.batches.len() + metal_batches;
     st.images = cache.images.len() + metal_imgs.len();
@@ -1179,6 +1288,8 @@ fn spawn_mobys(
         records: rec,
         instances: inst_buffer.clone(),
         driven_hidden: vec![false; n_inst],
+        pending_driven: vec![None; n_inst],
+        driven_light_keys: vec![None; n_inst],
         records_dirty: false,
         look: m.placed.iter().map(|p| p.map_or(MobyLook { alpha: 0x80, mode: 0, glow: 0, shine_distance: 0, draw_dist: None, late: None }, |p| MobyLook::of_class(&m.classes[p.class]))).collect(),
         moved: vec![false; n_inst],
@@ -1193,7 +1304,7 @@ fn spawn_mobys(
         last_lod: lod_bytes,
         lod_on,
         tint: moby_lod::tint_enabled(),
-        metal_on: moby_lod::metal_enabled(),
+        metal_on,
         last_hist: None,
         last_print: f32::MIN,
         pending_hide: Vec::new(),
@@ -1276,6 +1387,8 @@ pub struct MobyOcclusion {
     instances: Handle<ShaderBuffer>,
     /// Per instance: hidden by the moby loop (deleted, or mode & 1): MobyProc skips it.
     driven_hidden: Vec<bool>,
+    pending_driven: Vec<Option<PendingDrivenRecord>>,
+    driven_light_keys: Vec<Option<DrivenLightKey>>,
     /// Per instance: what MobyProc reads from the moby's runtime struct besides its placement, set by
     /// [`MobyOcclusion::look`].
     look: Vec<MobyLook>,
@@ -1303,6 +1416,42 @@ pub struct MobyOcclusion {
     /// Entities of a class an instance stopped showing ([`MobyOcclusion::set_class`]), hidden by the next
     /// `update_moby_occlusion`.
     pending_hide: Vec<Entity>,
+}
+
+type DrivenLightKey = ([u32; 9], [u8; 3], u32);
+
+#[derive(Clone, Copy)]
+struct PendingDrivenRecord {
+    position: [f32; 3],
+    rows: [[f32; 3]; 3],
+    scale: f32,
+    ambient: [u8; 3],
+    light: u32,
+}
+
+fn materialize_driven_record(dst: &mut [u8], key: &mut Option<DrivenLightKey>, pending: PendingDrivenRecord, level: &LevelMobys) -> bool {
+    let model = extra_model(pending.rows, pending.scale, pending.position);
+    let rows = std::array::from_fn(|i| pending.rows[i / 3][i % 3].to_bits());
+    let next = (rows, pending.ambient, pending.light);
+    let lights = if *key == Some(next) { None }
+        else { crate::mobys::moby_lights(level, pending.rows, pending.light, pending.ambient) };
+    if let Some(lights) = lights {
+        *key = Some(next);
+        let mut record = Vec::with_capacity(RECORD_SIZE);
+        write_record(&mut record, &model, &GpuLights::new(&lights), [0; 4]);
+        if dst[..192] == record[..192] { return false; }
+        dst[..192].copy_from_slice(&record[..192]);
+        return true;
+    }
+    let mut changed = false;
+    for (bytes, value) in dst[..64].chunks_exact_mut(4).zip(model.to_cols_array()) {
+        let value = value.to_le_bytes();
+        if bytes != value {
+            bytes.copy_from_slice(&value);
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// The main camera with its projection (the view tangent MobyProc's frustum cull takes).
@@ -1377,6 +1526,7 @@ pub fn update_moby_occlusion(
                     (None, None, None)
                 }
                 Ok(p) => {
+                    let p = if coarse_distance_fades() { moby_lod::coarse_distance_fade(p, inp.alpha, mode) } else { p };
                     let group = GroupKey { low: p.low_lod, blend: MobyBlend::pick(mode, p.fading, p.alpha) };
                     let hidden = k.zip(anim.as_ref()).is_some_and(|(k, a)| a.hidden[k]);
                     let metal = s.metal_on && p.shine > 0 && !d.metal.is_empty() && !hidden;
@@ -1401,8 +1551,16 @@ pub fn update_moby_occlusion(
             _ => (0x80, 0, 0, [[0.0; 3]; 3]),
         };
         moby_lod::write_lod_record(rec, alpha, flags, shine, moby_lod::glow_word(mode, look.glow), &e);
+        if want.is_some() {
+            if let Some(pending) = s.pending_driven[ii].take() {
+                let at = ii * RECORD_SIZE;
+                if let Some(dst) = s.records.get_mut(at..at + RECORD_SIZE) {
+                    s.records_dirty |= materialize_driven_record(dst, &mut s.driven_light_keys[ii], pending, &level.0.mobys);
+                }
+            }
+        }
         // The point lights in range of the sphere centre become the third light (none: cleared).
-        if !point_lights.0.is_empty() || s.lit_by_point[ii] {
+        if !fast_actors() && (!point_lights.0.is_empty() || s.lit_by_point[ii]) {
             let merged = sphere.and_then(|(sp, _, _)| point_light_merge(&point_lights.0, [sp[0] / crate::game_camera::UNITS, sp[1] / crate::game_camera::UNITS, sp[2] / crate::game_camera::UNITS], &inp.rows));
             s.lit_by_point[ii] = merged.is_some();
             let at = ii * RECORD_SIZE;
@@ -1544,7 +1702,7 @@ mod tests {
     /// plain part are unchanged; a caster's Z-writing draws still move late.
     #[test]
     fn glow_parts_blend_their_soft_edge_on_display_bytes() {
-        let part = |glow, caster| Part { texture: 0, glow, mesh: Handle::default(), mult_alpha: AlphaRange::OPAQUE, triangles: 1, caster };
+        let part = |glow, caster| Part { texture: 0, array: None, glow, mesh: Handle::default(), mult_alpha: AlphaRange::OPAQUE, triangles: 1, caster };
         let (lo, hi) = (GsPass::ColorOnlyLowAlpha { aref: 0x60 }, GsPass::OpaqueTested { aref: 0x60 });
         assert_eq!(part_pass(&part(true, false), lo), GsPass::EffectLowAlpha { aref: 0x60 });
         assert_eq!(part_pass(&part(true, false), hi), hi);
@@ -1667,8 +1825,8 @@ impl ExtraMobys {
         };
         let slots = records.len() / RECORD_SIZE;
         let proto = MatProto {
-            instances: buffers.add(ShaderBuffer::new(&records, RenderAssetUsages::default())),
-            palette: buffers.add(ShaderBuffer::new(&palette, RenderAssetUsages::default())),
+            instances: buffers.add(ShaderBuffer::dynamic(&records)),
+            palette: buffers.add(ShaderBuffer::palette(&palette)),
             normal_table: buffers.add(ShaderBuffer::new(&table_bytes, RenderAssetUsages::RENDER_WORLD)),
             cpu_colors: buffers.add(ShaderBuffer::new(&[0u8; 16], RenderAssetUsages::RENDER_WORLD)),
             lods: buffers.add(ShaderBuffer::new(&moby_lod::default_lod_records(slots), RenderAssetUsages::default())),
@@ -1994,23 +2152,24 @@ impl MobyOcclusion {
         if let Some(l) = self.look.get_mut(ii) { l.shine_distance = shine; }
     }
 
+    pub fn invalidate_driven_lights(&mut self) { self.driven_light_keys.fill(None); }
+
+    /// Update the visible group's placement and defer the GPU record until the render cull selects it.
+    pub fn drive_deferred(&mut self, ii: usize, position: [f32; 3], rows: [[f32; 3]; 3], scale: f32,
+                          light: u32, ambient: [u8; 3], hidden: bool) {
+        if self.update_placement(ii, position, rows, scale, hidden) {
+            self.pending_driven[ii] = Some(PendingDrivenRecord { position, rows, scale, ambient, light });
+        }
+    }
+
     /// The placement the moby loop gave static instance `ii` this tick: position (+0x10), rotation rows
     /// (+0xc0.., row i = image of model axis i), scale (+0x2c), the light block for those rows (None: keep
     /// the loaded one) and hidden (deleted or mode & 1). Rewrites its `MobyInst` record (uploaded by
     /// `update_moby_occlusion` when anything changed) and MobyProc's inputs.
     pub fn drive(&mut self, ii: usize, position: [f32; 3], rows: [[f32; 3]; 3], scale: f32, lights: Option<&MobyLights>, hidden: bool) {
-        let Some(d) = self.draws.get_mut(ii) else { return };
-        if let Some(inp) = d.input.as_mut() {
-            inp.position = position;
-            inp.rows = rows;
-            inp.scale = scale;
-        }
-        let at = game_to_bevy(position);
-        if at != d.translation {
-            d.translation = at;
-            self.moved[ii] = true;
-        }
-        self.driven_hidden[ii] = hidden;
+        if !self.update_placement(ii, position, rows, scale, hidden) { return; }
+        self.pending_driven[ii] = None;
+        self.driven_light_keys[ii] = None;
         let mut rec = Vec::with_capacity(RECORD_SIZE);
         let model = extra_model(rows, scale, position);
         write_record(&mut rec, &model, &lights.map(GpuLights::new).unwrap_or_default(), [0; 4]);
@@ -2021,5 +2180,21 @@ impl MobyOcclusion {
             dst.copy_from_slice(&rec[..n]);
             self.records_dirty = true;
         }
+    }
+
+    fn update_placement(&mut self, ii: usize, position: [f32; 3], rows: [[f32; 3]; 3], scale: f32, hidden: bool) -> bool {
+        let Some(draw) = self.draws.get_mut(ii) else { return false; };
+        self.driven_hidden[ii] = hidden;
+        if let Some(input) = draw.input.as_mut() {
+            input.position = position;
+            input.rows = rows;
+            input.scale = scale;
+        }
+        let translation = game_to_bevy(position);
+        if translation != draw.translation {
+            draw.translation = translation;
+            self.moved[ii] = true;
+        }
+        true
     }
 }

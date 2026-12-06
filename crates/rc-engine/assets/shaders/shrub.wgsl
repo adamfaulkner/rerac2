@@ -29,7 +29,7 @@
 // The list and the bank ride in the `sway` buffer (after the shears), the class normals in the instance record,
 // so the material layout is the same as without point lights (shrub_render.rs `write_record`).
 
-#import rerac::vertex_data::{data_mat4f, data_u32, data_vec2f, data_vec2u, data_vec4f, data_words}
+#import rerac::vertex_data::{data_record_mat4f, data_u32, data_vec2f, data_vec2u, data_record_vec4f, data_words}
 #import bevy_pbr::{
     mesh_functions,
     view_transformations::{position_world_to_clip, position_world_to_view},
@@ -97,7 +97,7 @@ fn sway_count() -> u32 {
 
 fn instance_model(i: u32) -> mat4x4<f32> {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
-    return data_mat4f(insts, i * 96u);
+    return data_record_mat4f(insts, i * 96u);
 #else
     return insts[i].model;
 #endif
@@ -105,7 +105,7 @@ fn instance_model(i: u32) -> mat4x4<f32> {
 
 fn instance_centre(i: u32) -> vec4<f32> {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
-    return data_vec4f(insts, i * 96u + 16u);
+    return data_record_vec4f(insts, i * 96u + 16u);
 #else
     return insts[i].centre;
 #endif
@@ -113,7 +113,7 @@ fn instance_centre(i: u32) -> vec4<f32> {
 
 fn instance_origin(i: u32) -> vec4<f32> {
 #ifdef RERAC_VERTEX_DATA_TEXTURES
-    return data_vec4f(insts, i * 96u + 20u);
+    return data_record_vec4f(insts, i * 96u + 20u);
 #else
     return insts[i].origin;
 #endif
@@ -140,7 +140,11 @@ fn instance_normal(i: u32, entry: u32) -> vec2<u32> {
 // 2 Sharp = the GPU's own level from the UV footprint `duv` (dx, dy), anisotropic. The sampler's mip filter is linear:
 // an integer level reads that level alone, as the GS does.
 fn sample_world(uv: vec2<f32>, l: f32, mxl: f32, duv: vec4<f32>) -> vec4<f32> {
+#ifdef RERAC_FIXED_TEXTURE_FILTER
+    let mode = 0.0;
+#else
     let mode = fog.tex_mode.x;
+#endif
     if mode > 1.5 {
         return textureSampleGrad(tex, tex_sampler, uv, duv.xy, duv.zw);
     }
@@ -207,6 +211,10 @@ fn vertex(v: ShrubVertex) -> ShrubVertexOutput {
         f = f * detail;
         if (f >= d - 24.0) { f = -1.0; }
     }
+#ifdef RERAC_FAST_SHRUBS
+    if (f >= 0.0 && z >= f) { return culled(); }
+    let alpha = 128.0;
+#else
     var alpha: f32;
     if (f < 0.0) {
         alpha = floor(min(trunc((d - z) * 4096.0), 32768.0) / 256.0);
@@ -217,23 +225,30 @@ fn vertex(v: ShrubVertex) -> ShrubVertexOutput {
     }
     let variant = params.misc.x;
     if ((variant == 1.0 && alpha < 128.0) || (variant == 2.0 && alpha >= 128.0)) { return culled(); }
+#endif
 
     var out: ShrubVertexOutput;
+#ifdef RERAC_FAST_SHRUBS
+    let world = (instance_model(tag) * vec4<f32>(v.position, 1.0)).xyz;
+#else
     let sw = sway_at(tag);
     var off = (instance_model(tag) * vec4<f32>(v.position, 0.0)).xyz;
     off = vec3<f32>(off.x + sw.x * off.y, off.y, off.z - sw.y * off.y);
     let world = off + instance_model(tag)[3].xyz;
+#endif
     out.position = position_world_to_clip(world);
     out.uv = v.uv;
     out.depth = -position_world_to_view(world).z * 1024.0;
     out.k = f32(bitcast<i32>(v.info) >> 20u) / 16.0;
     let entry = (v.info & 0xfffu) % 24u;
     var rgba = instance_color(tag, entry);
+#ifndef RERAC_FAST_SHRUBS
     let list = bitcast<u32>(sway_at(shrub_count() + tag).x) & 0xffffu;
     if (list != NO_LIGHTS) {
         let il = instance_light(list, bank(), instance_centre(tag).xyz);
         if (il.hit) { rgba = instance_lit_packed(rgba, il, class_normal(instance_normal(tag, entry)), instance_model(tag), 243.0); }
     }
+#endif
     let c = unpack4x8unorm(rgba) * (255.0 / 128.0);
     out.color = vec4<f32>(c.rgb, alpha / 128.0);
     let origin_depth = -position_world_to_view(instance_origin(tag).xyz).z;

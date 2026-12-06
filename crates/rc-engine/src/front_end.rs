@@ -66,13 +66,14 @@ impl Data {
         let read = |rel: &str| crate::disc_source::read(root, rel);
         let hdr = read("RC2.HDR")?;
         let t = Toc::parse(&hdr).context("RC2.HDR")?;
-        let misc = read("G/MISC.WAD")?;
         let part = t.misc_part(MISC_FRONT_END)?;
-        let raw = misc.get(part.bytes()).context("MISC.WAD: the front end's part is past the file")?;
-        let blob = Blob::parse(rc_formats::wad::decompress(raw).context("the front end's WAD")?)?;
-        let hud = read("G/HUD.WAD")?;
+        let raw = crate::disc_source::read_range(root, "G/MISC.WAD", part.bytes())?;
+        anyhow::ensure!(raw.len() == part.bytes().len(), "MISC.WAD: the front end's part is past the file");
+        let blob = Blob::parse(rc_formats::wad::decompress(&raw).context("the front end's WAD")?)?;
         let block = t.gui_block()?;
-        let sprites = gui_sprite::parse(hud.get(block.bytes()).context("HUD.WAD: the GUI block is past the file")?)?;
+        let gui = crate::disc_source::read_range(root, "G/HUD.WAD", block.bytes())?;
+        anyhow::ensure!(gui.len() == block.bytes().len(), "HUD.WAD: the GUI block is past the file");
+        let sprites = gui_sprite::parse(&gui)?;
         let elf = read("SCUS_972.68")?;
         let boot = BootElf::parse(&elf)?;
         let [glyphs, glyphs_2, glyphs_3] = boot.revision.glyph_tables();
@@ -176,50 +177,52 @@ fn decode(bytes: Vec<u8>, tx: SyncSender<Msg>) {
 
 impl Playing {
     fn start(data: &Data, id: u32) -> Playing {
-        let (tx, rx) = sync_channel(4);
         let m = toc::movie_row(id).and_then(|r| data.movies.get(r).copied().flatten());
-        match m.map(|m| movie_bytes(&data.root, &data.movie_files, m)) {
-            Some(Ok(bytes)) => { std::thread::spawn(move || decode(bytes, tx)); }
-            Some(Err(e)) => { let _ = tx.send(Msg::Failed(e.to_string())); }
-            None => { let _ = tx.send(Msg::Failed(format!("no movie {id:#x}"))); }
-        }
-        Playing { id, rx: Mutex::new(rx), fps: None, frame: 0, received: 0, ended: false, audio: None }
+        let (root, sizes) = (data.root.clone(), data.movie_files.clone());
+        Self::spawn(id, move || movie_bytes(&root, &sizes, m.with_context(|| format!("no movie {id:#x}"))?))
     }
 
     /// An in-level movie (`0x371bd8`): `RC2.HDR`'s movie row `row` (crate::play; the front end's rows by id
     /// are [`Playing::start`]'s).
     pub(crate) fn level(id: u32, row: usize) -> Playing {
-        let (tx, rx) = sync_channel(4);
         let root = crate::level_load::extracted_root();
-        let bytes = (|| -> Result<Vec<u8>> {
+        Self::spawn(id, move || {
             let hdr = crate::disc_source::read(&root, "RC2.HDR")?;
             let t = Toc::parse(&hdr).context("RC2.HDR")?;
             let m = t.movie(row)?.with_context(|| format!("no movie row {row}"))?;
             let sizes = MOVIE_FILES.iter().map(|f| std::fs::metadata(root.join(f)).map(|m| m.len()).with_context(|| format!("{f} in {}", root.display()))).collect::<Result<Vec<_>>>()?;
             movie_bytes(&root, &sizes, m)
-        })();
-        match bytes {
-            Ok(b) => { std::thread::spawn(move || decode(b, tx)); }
+        })
+    }
+
+    fn spawn(id: u32, read: impl FnOnce() -> Result<Vec<u8>> + Send + 'static) -> Playing {
+        let (tx, rx) = sync_channel(4);
+        std::thread::spawn(move || match read() {
+            Ok(bytes) => decode(bytes, tx),
             Err(e) => { let _ = tx.send(Msg::Failed(format!("{e:#}"))); }
-        }
+        });
         Playing { id, rx: Mutex::new(rx), fps: None, frame: 0, received: 0, ended: false, audio: None }
     }
 
-    /// One frame: the picture for it (waiting for the worker if it is behind), or None when it has not changed.
+    /// One tick of playback. Frame-exact captures wait for their requested picture.
     pub(crate) fn advance(&mut self) -> Option<Vec<u8>> {
+        use std::sync::mpsc::TryRecvError;
+        let wait = !cfg!(feature = "rg40xxh") || crate::determinism::deterministic();
         let rx = self.rx.get_mut().unwrap_or_else(|e| e.into_inner());
         let mut picture = None;
         loop {
             let want = self.fps.map(|f| (self.frame as f64 * f / 60.0) as u64 + 1);
             if self.ended || want.is_some_and(|w| self.received >= w) { break; }
-            match rx.recv() {
+            let message = if wait { rx.recv().map_err(|_| TryRecvError::Disconnected) } else { rx.try_recv() };
+            match message {
                 Ok(Msg::Opened(f, a)) => (self.fps, self.audio) = (Some(f), a),
                 Ok(Msg::Picture(p)) => { self.received += 1; picture = Some(p); }
-                Ok(Msg::End) | Err(_) => self.ended = true,
+                Ok(Msg::End) | Err(TryRecvError::Disconnected) => self.ended = true,
+                Err(TryRecvError::Empty) => break,
                 Ok(Msg::Failed(e)) => { eprintln!("front end: movie {:#x}: {e}; it ends here", self.id); self.ended = true; }
             }
         }
-        self.frame += 1;
+        if self.received > 0 { self.frame += 1; }
         picture
     }
 
@@ -227,7 +230,7 @@ impl Playing {
     /// audio).
     pub(crate) fn audio_frame(&self) -> [[i16; 2]; 800] {
         let mut chunk = [[0i16; 2]; 800];
-        if let Some(pcm) = &self.audio {
+        if let Some(pcm) = self.audio.as_ref().filter(|_| self.received > 0) {
             let at = self.frame.saturating_sub(1) as usize * 800;
             if at < pcm.len() {
                 let n = (pcm.len() - at).min(800);
@@ -247,6 +250,8 @@ pub(crate) struct FrontEndState {
     data: Data,
     front: FrontEnd,
     movie: Option<Playing>,
+    /// The logo starts reading while the title splashes are on screen.
+    boot_logo: Option<Playing>,
     /// The movie's picture for the next draw.
     picture: Option<Vec<u8>>,
     movie_ended: bool,
@@ -297,6 +302,7 @@ impl Plugin for FrontEndPlugin {
             data,
             front: FrontEnd::new(seed),
             movie: None,
+            boot_logo: None,
             picture: None,
             movie_ended: false,
             script: self.script.clone(),
@@ -321,6 +327,9 @@ fn setup(
     mut composites: ResMut<Assets<HudComposite>>,
     card: Option<ResMut<crate::card::Card>>,
 ) {
+    if cfg!(feature = "rg40xxh") && !crate::determinism::deterministic() {
+        fe.boot_logo = Some(Playing::start(&fe.data, rc_game::front_end::MOVIE_LOGO));
+    }
     spawn_layer(&mut commands, &mut fe, &mut images, &mut meshes, &mut materials, &mut composites, card);
 }
 
@@ -440,6 +449,9 @@ fn tick(
     if r.movie.as_ref().map(|m| m.id) != want {
         r.movie = want.map(|id| {
             if r.trace { println!("front end: frame {}: movie {id:#x}", r.ticks) }
+            if id == rc_game::front_end::MOVIE_LOGO {
+                if let Some(movie) = r.boot_logo.take() { return movie; }
+            }
             Playing::start(&r.data, id)
         });
     }
@@ -483,11 +495,11 @@ fn hide_world(
     }
 }
 
-fn draw(mut fe: ResMut<FrontEndState>, mut images: ResMut<Assets<Image>>, mut meshes: ResMut<Assets<Mesh>>, card: Option<Res<crate::card::Card>>) {
+fn draw(mut commands: Commands, mut fe: ResMut<FrontEndState>, mut images: ResMut<Assets<Image>>, mut meshes: ResMut<Assets<Mesh>>, card: Option<Res<crate::card::Card>>) {
     let r = &mut *fe;
     if r.done { return; }
     let Some(layer) = r.layer.as_ref() else { return };
-    if let Some(p) = r.picture.take() { layer.write(&mut images, MOVIE, &p); }
+    if let Some(p) = r.picture.take() { layer.write_movie(&mut commands, &mut images, MOVIE, p); }
     let mut d = Hud2d::default();
     let icons = &r.data.icons;
     let icon = |id: u16, f: u16| icons.get(&(id, f)).map(|&(i, s)| (gui::Tex::Slot(i), s));
@@ -523,4 +535,5 @@ fn finish(mut commands: Commands, mut fe: ResMut<FrontEndState>, mut hidden: Que
     if let Some(layer) = r.layer.take() { layer.despawn(&mut commands); }
     if let Some(cam) = r.camera.take() { commands.entity(cam).despawn(); }
     r.movie = None;
+    r.boot_logo = None;
 }

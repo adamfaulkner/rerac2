@@ -138,6 +138,10 @@ impl Detail {
     /// The factor on the game's LOD distances. Maximum: far past every draw distance (the largest is 720 units), finite
     /// so the morph ramps stay defined.
     pub fn lod_scale(self) -> f32 {
+        static REDUCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *REDUCED.get_or_init(|| cfg!(feature = "rg40xxh") && std::env::var("RC_REDUCED_DETAIL").as_deref() == Ok("1")) {
+            return 0.35;
+        }
         match self {
             Detail::Original => 1.0,
             Detail::Far => 2.0,

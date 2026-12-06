@@ -19,6 +19,7 @@
 //!   softening passes), crate::graphics
 //! - `RC_SETTINGS_FILE=<path>` the port-settings file (`0` or empty: none), crate::render_settings
 //! - `RC_AUDIO=0` no sound, crate::audio_out
+//! - `RC_BENCH_SECONDS` timed gameplay with successful EGL presents on Linux
 //! - `RC_DEBUG_HUD=1` the inspect overlay (F3 shows / hides it, F4 its page, F8 a repro line; `show`, `mobys` or
 //!   `sound` shown from the start on that page), crate::debug_hud; `RC_GIVE_ITEMS=a,b,…` the items had at the start,
 //!   the last in the hand, crate::play
@@ -28,8 +29,11 @@ mod crash_log;
 mod debug_hud;
 mod asset_write;
 mod audio_out;
+mod benchmark;
 mod determinism;
 mod display;
+#[cfg(feature = "rg40xxh")]
+mod direct_present;
 mod display_blend;
 mod disc_source;
 mod fly_cam;
@@ -55,6 +59,9 @@ mod play_camera;
 mod render_settings;
 mod render_compat;
 mod vertex_data;
+mod world_indices;
+mod world_atlas;
+mod hidden_world;
 mod gs_post;
 mod front_end;
 mod card;
@@ -114,7 +121,10 @@ fn main() -> anyhow::Result<()> {
     anyhow::ensure!(!headless || std::env::var("RC_CAPTURE_WINDOW").as_deref() != Ok("1"),
         "RC_CAPTURE_WINDOW requires a window");
     let mut window_resolution = bevy::window::WindowResolution::new(1024, 768);
-    if let Ok(value) = std::env::var("RC_WINDOW_SIZE") {
+    if cfg!(feature = "rg40xxh") {
+        let size = display::HANDHELD_SIZE;
+        window_resolution = bevy::window::WindowResolution::new(size.x, size.y).with_scale_factor_override(1.0);
+    } else if let Ok(value) = std::env::var("RC_WINDOW_SIZE") {
         let size = value.split_once('x').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)));
         let Some((width, height)) = size.filter(|&(w, h)| w > 0 && h > 0) else {
             anyhow::bail!("RC_WINDOW_SIZE must be WIDTHxHEIGHT with positive dimensions, got {value:?}");
@@ -192,6 +202,7 @@ fn main() -> anyhow::Result<()> {
     .add_plugins((MaterialPlugin::<TfragMaterial>::default(), game_camera::GameCameraPlugin { fog: level.fog }))
     .add_plugins(occlusion::OcclusionPlugin)
     .add_plugins(tfrag_lod::TfragLodPlugin)
+    .add_plugins(world_indices::WorldIndicesPlugin)
     .add_plugins(moby_render::MobyRenderPlugin)
     .add_plugins(pre_shadow::PreShadowPlugin)
     .add_plugins(shadow_render::ShadowPlugin)
@@ -230,6 +241,7 @@ fn main() -> anyhow::Result<()> {
     }
     if front_end::requested() { app.add_plugins(front_end::FrontEndPlugin::new(&root)?); }
     app.add_plugins(play::PlayPlugin);
+    benchmark::configure(&mut app, headless)?;
     // RC_RENDER_DIAG=1: Bevy's per-pass render timings (CPU only on Metal) and the views rendered, logged every 5 s.
     if std::env::var("RC_RENDER_DIAG").is_ok_and(|v| v.trim() == "1") {
         app.add_plugins((
@@ -246,7 +258,22 @@ fn main() -> anyhow::Result<()> {
         app.insert_resource(ScreenshotRequest { path: path.into(), delay: Duration::from_secs_f32(secs), min_frames: 30 })
             .add_systems(Update, take_screenshot);
     }
-    app.run();
+    if cfg!(feature = "rg40xxh") && std::env::var("RC_MAIN_SINGLE_THREAD").as_deref() == Ok("1") {
+        use bevy::app::{FixedMainScheduleOrder, MainScheduleOrder};
+        use bevy::ecs::schedule::{Schedules, SingleThreadedExecutor};
+        let world = app.world_mut();
+        let mut labels = world.resource::<MainScheduleOrder>().labels.clone();
+        labels.extend(world.resource::<FixedMainScheduleOrder>().labels.iter().copied());
+        let mut schedules = world.resource_mut::<Schedules>();
+        for label in labels {
+            if let Some(schedule) = schedules.get_mut(label) {
+                schedule.set_executor(SingleThreadedExecutor::new());
+            }
+        }
+        println!("RG40XX H: main and fixed game systems run on the game thread");
+    }
+    let status = app.run();
+    anyhow::ensure!(matches!(status, AppExit::Success), "ReRAC2 exited with {status:?}");
     Ok(())
 }
 

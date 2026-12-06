@@ -93,6 +93,8 @@ mod adapter;
 mod command;
 mod conv;
 mod device;
+#[cfg(native)]
+mod program_binary;
 mod fence;
 mod queue;
 
@@ -102,6 +104,8 @@ pub use fence::Fence;
 pub use self::egl::{AdapterContext, AdapterContextLock};
 #[cfg(not(any(windows, webgl)))]
 pub use self::egl::{Instance, Surface};
+#[cfg(target_os = "linux")]
+pub use self::egl::set_present_observer;
 
 #[cfg(webgl)]
 pub use self::web::AdapterContext;
@@ -250,6 +254,8 @@ bitflags::bitflags! {
         const MESA_I915_SRGB_SHADER_CLEAR = 1 << 0;
         /// Buffer map must emulated because it is not supported natively
         const EMULATE_BUFFER_MAP = 1 << 1;
+        /// Use ordinary CPU memory for pure upload staging.
+        const CPU_WRITE_STAGING = 1 << 2;
     }
 }
 

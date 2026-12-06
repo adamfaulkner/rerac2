@@ -113,7 +113,7 @@ fn attach_gadget(root: &Path, core: &level::LevelCore, mobys: &mut crate::moby_r
         slots[k] = k as u8;
         textures.push(texture::LevelTexture { table: texture::TextureTable::Moby, index, source: texture::TextureSource::Entry(bytemuck_zeroed()), texture: t });
     }
-    mobys.anim.push(rc_formats::moby_anim::MobyAnimClass::new(&class, seqs));
+    mobys.anim.push(std::sync::Arc::new(rc_formats::moby_anim::MobyAnimClass::new(&class, seqs)));
     mobys.classes.push(rc_formats::moby::LevelMobyClass { o_class, entry: level::ClassEntry { offset_in_asset_wad: 0, o_class, unknown_8: 0, unknown_c: 0, textures: slots }, class, texture_base: base });
     Ok(())
 }
@@ -145,14 +145,14 @@ fn attach_ship_hull(root: &Path, mobys: &mut crate::moby_render::LevelMobys, hul
     let seqs = rc_formats::moby_anim::parse_sequences(&blob, &class).context("ship hull: sequences")?;
     match mobys.classes.iter().position(|c| c.o_class == HULL_CLASS) {
         Some(i) => {
-            mobys.anim[i] = rc_formats::moby_anim::MobyAnimClass::new(&class, seqs);
+            mobys.anim[i] = std::sync::Arc::new(rc_formats::moby_anim::MobyAnimClass::new(&class, seqs));
             mobys.classes[i].class = class;
         }
         None => {
             // A level whose core has no 0x0d54 (Oozla): the load appends it all the same (`0x304c14`), so the parked
             // ship (rc_game::travel) and the ship scenes' actors have a class; its texture slots are all 0xff and its
             // entry takes the paint (`+8 ≠ 0`).
-            mobys.anim.push(rc_formats::moby_anim::MobyAnimClass::new(&class, seqs));
+            mobys.anim.push(std::sync::Arc::new(rc_formats::moby_anim::MobyAnimClass::new(&class, seqs)));
             mobys.classes.push(rc_formats::moby::LevelMobyClass { o_class: HULL_CLASS, entry: level::ClassEntry { offset_in_asset_wad: 0, o_class: HULL_CLASS, unknown_8: 1, unknown_c: 0, textures: [0xff; 16] }, class, texture_base: 0 });
         }
     }
@@ -298,6 +298,8 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
     // The shells turn by the game's own rotations (rc_game::sky).
     let sky = crate::sky_render::load(&core, &core_data, index).context("loading the sky")?;
     let mut textures = textures;
+    // Terrain, ties and shrubs already own their mip chains, including any copied fallback bases.
+    textures.retain(|t| t.table == texture::TextureTable::Moby);
     let mut mobys = crate::moby_render::load_mobys_with_gs(root, &core, &core_data, &gameplay, gs_ram, collision.as_ref()).context("loading mobys")?;
     if let Err(e) = attach_ratchet(root, &core, &mut mobys, &mut textures, 0) { eprintln!("level: Ratchet's armour not attached ({e:#}); he has no mesh"); }
     if let Err(e) = attach_armour_row(root, &core, &mut mobys, &mut textures, 0x47, rc_formats::disc::armor::WRENCH_ROW) { eprintln!("level: the wrench's mesh not attached ({e:#})"); }

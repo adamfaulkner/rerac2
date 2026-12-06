@@ -24,7 +24,6 @@
 //! to Bevy (the vertex shader alone drops them, as before).
 
 use crate::game_camera::{self, LevelFog, NEAR, UNITS};
-use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use crate::vertex_data::ShaderBuffer;
 use rc_formats::occlusion::OcclBits;
@@ -119,6 +118,8 @@ pub struct TieLodInput {
     pub dist: f32,
     /// Class `near/mid/far_dist`.
     pub dists: [f32; 3],
+    /// A retail mesh LOD chosen for the constrained handheld renderer.
+    pub fixed_lod: Option<u32>,
     /// Wind sway: `(mode, origin)` with `mode = (flags_24 & 6) >> 1` and the origin in game coordinates, for
     /// instances of a class `TieProc` sways (`flags_24 & 9 == 0`, mode ≠ 0).
     pub sway: Option<(u16, [f32; 3])>,
@@ -139,6 +140,7 @@ pub struct TieLodState {
     entities: Vec<Vec<Entity>>,
     /// Per instance: whether its entities are currently shown (`Visibility::Inherited`).
     shown: Vec<bool>,
+    lods: Vec<u32>,
     /// `RC_TIE_CPU_CULL` (default on).
     cpu_cull: bool,
     /// Wind sway on (`RC_SWAY`, the shrub switch; default on).
@@ -153,11 +155,10 @@ pub struct TieLodState {
     /// the instances the game moves (Going Commando's carriers: `MobyWorld::moved_ties`); rewritten when dirty.
     records: Option<(Handle<ShaderBuffer>, Vec<u8>)>,
     records_dirty: bool,
-    /// The instances' lit colours (crate::tie_render's colour buffer) and their bytes, and per instance the word of its
+    /// The instances' lit colours (crate::tie_render's colour buffer) and per instance the word of its
     /// self-lit colour with the class's alpha (`None`: its class has none), for the level's light objects.
-    colours: Option<(Handle<ShaderBuffer>, Vec<u8>)>,
+    colours: Option<Handle<ShaderBuffer>>,
     self_lit: Vec<Option<(usize, u8)>>,
-    colours_dirty: bool,
 }
 
 /// One static instance record of crate::tie_render (`TieInst`: model, centre + distance, misc).
@@ -173,16 +174,18 @@ impl TieLodState {
         let mut data = u32_bytes(&init);
         data.extend_from_slice(&tail);
         // MAIN_WORLD too: rewritten every frame at the same size (see tfrag_lod).
-        let buffer = buffers.add(ShaderBuffer::new(&data, RenderAssetUsages::default()));
+        let buffer = buffers.add(ShaderBuffer::dynamic(&data));
         let force_lod0 = std::env::var("RC_TIE_LOD").is_ok_and(|v| v.trim() == "0");
         let cpu_cull = !std::env::var("RC_TIE_CPU_CULL").is_ok_and(|v| v.trim() == "0");
         let n = inputs.len();
         TieLodState {
-            buffer, inputs, occl, fog, force_lod0, last_hist: [usize::MAX; 6], entities: vec![Vec::new(); n], shown: vec![true; n], cpu_cull, sway: sway_enabled(), tail,
+            buffer, inputs, occl, fog, force_lod0, last_hist: [usize::MAX; 6], entities: vec![Vec::new(); n], shown: vec![true; n], lods: vec![LOD_CULLED; n], cpu_cull, sway: sway_enabled(), tail,
             hidden: vec![false; n], records: None, records_dirty: false,
-            colours: None, self_lit: Vec::new(), colours_dirty: false,
+            colours: None, self_lit: Vec::new(),
         }
     }
+
+    pub fn cpu_lods(&self) -> &[u32] { &self.lods }
 
     /// crate::world_lights: the ties' nibble lists and the bank bytes, into the buffer after the instance words.
     pub fn set_point_lights(&mut self, lists: &[u16], bank: &[u8], buffers: &mut Assets<ShaderBuffer>) {
@@ -209,8 +212,8 @@ impl TieLodState {
     }
 
     /// The lit colours (crate::tie_render) and each instance's self-lit word, for [`TieLodState::set_colour`].
-    pub fn set_colours(&mut self, buffer: Handle<ShaderBuffer>, bytes: Vec<u8>, self_lit: Vec<Option<(usize, u8)>>) {
-        self.colours = Some((buffer, bytes));
+    pub fn set_colours(&mut self, buffer: Handle<ShaderBuffer>, self_lit: Vec<Option<(usize, u8)>>) {
+        self.colours = Some(buffer);
         self.self_lit = self_lit;
     }
 
@@ -218,12 +221,16 @@ impl TieLodState {
     /// of the class's self-lit lists) becomes `rgb` with its two low bits dropped (the game keeps `rgb >> 2` in the
     /// low bits of the record's sphere words and the light pass shifts it back), the class's alpha kept. An instance
     /// whose class has no self-lit colour does not change.
-    pub fn set_colour(&mut self, ii: usize, rgb: [u8; 3]) {
+    pub fn set_colour(&self, ii: usize, rgb: [u8; 3], buffers: &mut Assets<ShaderBuffer>) {
         let Some(Some((word, alpha))) = self.self_lit.get(ii).copied() else { return };
-        let Some((_, bytes)) = self.colours.as_mut() else { return };
-        let Some(c) = bytes.get_mut(4 * word..4 * word + 4) else { return };
-        c.copy_from_slice(&[rgb[0] & !3, rgb[1] & !3, rgb[2] & !3, alpha]);
-        self.colours_dirty = true;
+        let Some(buffer) = &self.colours else { return };
+        let range = 4 * word..4 * word + 4;
+        let want = [rgb[0] & !3, rgb[1] & !3, rgb[2] & !3, alpha];
+        let Some(old) = buffers.get(buffer).and_then(|b| b.data.as_ref()?.get(range.clone())) else { return };
+        if old == want { return; }
+        if let Some(mut buffer) = buffers.get_mut(buffer) {
+            if let Some(bytes) = buffer.data.as_mut() { bytes[range].copy_from_slice(&want); }
+        }
     }
 
     /// Instance `ii` moved to the game matrix `m` (columns: the rows and the position, `[3][3]` = 1): its record's
@@ -270,7 +277,8 @@ fn record(inp: &TieLodInput, eye: Vec3, rows: [Vec3; 3], fog: &LevelFog, force_l
     let dist = inp.dist;
     let Some(depth) = tie_cull(p, r, dist, tans) else { return ([LOD_CULLED, 0, 0, 0], 0) };
     let dists = if scale == 1.0 { inp.dists } else { inp.dists.map(|d| d * scale) };
-    let pick = if force_lod0 { TieLodPick::fixed(0) } else { tie_lod(depth, dists) };
+    let pick = if let Some(lod) = inp.fixed_lod { TieLodPick::fixed(lod) }
+        else if force_lod0 { TieLodPick::fixed(0) } else { tie_lod(depth, dists) };
     let bin = match (pick.lod, pick.w != 0.0) { (0, false) => 1, (0, true) => 2, (1, _) => 3, _ => 4 };
     ([pick.lod | fog_value(depth, fog) << 8, pick.k.to_bits(), pick.w.to_bits(), pick.z.to_bits()], bin)
 }
@@ -286,7 +294,7 @@ pub fn update_tie_lods(
     state: Option<ResMut<TieLodState>>,
     occl: Option<ResMut<crate::occlusion::OcclusionFrame>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
-    cams: Query<(&Transform, Option<&Projection>), With<Camera3d>>,
+    cams: Query<(&Transform, Option<&Projection>), With<crate::fly_cam::FlyCam>>,
     (time, fixed, gfx): (Res<Time>, Res<Time<Fixed>>, Res<crate::graphics::GraphicsSettings>),
     mut last_print: Local<f32>,
     mut vis: Query<&mut Visibility>,
@@ -328,11 +336,12 @@ pub fn update_tie_lods(
         words.extend_from_slice(&sway);
     }
     // Show / hide the instances whose drawn state changed (x & 0xff is the LOD, LOD_CULLED = not drawn).
-    if state.cpu_cull {
+    {
         let st = &mut *state;
         for (ii, rec) in words.as_chunks::<8>().0.iter().enumerate() {
-            let drawn = rec[0] & 0xff != LOD_CULLED;
-            if drawn == st.shown[ii] || st.entities[ii].is_empty() { continue; }
+            st.lods[ii] = rec[0] & 0xff;
+            let drawn = st.lods[ii] != LOD_CULLED;
+            if !st.cpu_cull || drawn == st.shown[ii] || st.entities[ii].is_empty() { continue; }
             st.shown[ii] = drawn;
             let want = if drawn { Visibility::Inherited } else { Visibility::Hidden };
             for &e in &st.entities[ii] {
@@ -348,9 +357,6 @@ pub fn update_tie_lods(
     crate::asset_write::set_buffer(&mut buffers, &state.buffer, &d);
     if std::mem::take(&mut state.records_dirty) {
         if let Some((b, bytes)) = &state.records { crate::asset_write::set_buffer(&mut buffers, b, bytes); }
-    }
-    if std::mem::take(&mut state.colours_dirty) {
-        if let Some((b, bytes)) = &state.colours { crate::asset_write::set_buffer(&mut buffers, b, bytes); }
     }
     if hist != state.last_hist && time.elapsed_secs() - *last_print >= 1.0 {
         *last_print = time.elapsed_secs();

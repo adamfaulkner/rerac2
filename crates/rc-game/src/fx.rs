@@ -105,6 +105,12 @@ pub mod beams;
 pub mod fountain;
 pub mod trails;
 
+/// Render decorative effects with the fixed handheld profile.
+pub fn fast_effects() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("RC_FAST_EFFECTS").as_deref() == Ok("1"))
+}
+
 /// One quad (`0x2eb998`): FX texture, additive (0x48) or normal (0x44), corners in GS strip order, ST, RGBA.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FxQuad {

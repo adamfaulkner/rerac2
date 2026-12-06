@@ -486,8 +486,12 @@ pub enum PauseRow {
 }
 
 impl PauseRow {
-    pub const ALL: [PauseRow; 8] =
-        [PauseRow::Weapons, PauseRow::Gadgets, PauseRow::QuickSelect, PauseRow::Items, PauseRow::Help, PauseRow::Options, PauseRow::Port, PauseRow::Special];
+    pub const ALL: &'static [PauseRow] = &[
+        PauseRow::Weapons, PauseRow::Gadgets, PauseRow::QuickSelect, PauseRow::Items, PauseRow::Help, PauseRow::Options,
+        #[cfg(not(feature = "rg40xxh"))]
+        PauseRow::Port,
+        PauseRow::Special,
+    ];
     fn text(self) -> u32 {
         match self {
             PauseRow::Weapons => 0x2be7,
@@ -639,9 +643,13 @@ pub fn option_rows(menu: &[MenuRow]) -> Vec<OptionRow> {
     let mut rows: Vec<OptionRow> = menu
         .iter()
         .enumerate()
-        .filter_map(|(i, r)| Some(OptionRow::Game { text: r.text, scale: r.scale, toggle: Toggle::of_page(r.target)?, icon: *options::ICONS.get(i)? }))
+        .filter_map(|(i, r)| {
+            let toggle = Toggle::of_page(r.target)?;
+            if cfg!(feature = "rg40xxh") && toggle == Toggle::Widescreen { return None; }
+            Some(OptionRow::Game { text: r.text, scale: r.scale, toggle, icon: *options::ICONS.get(i)? })
+        })
         .collect();
-    rows.push(OptionRow::Port);
+    if !cfg!(feature = "rg40xxh") { rows.push(OptionRow::Port); }
     rows
 }
 
@@ -2627,7 +2635,7 @@ pub fn platinum_bolts(save: &SaveData) -> i32 {
 fn thousands(n: i32) -> String { if n < 1000 { n.to_string() } else { format!("{},{:03}", n / 1000, n % 1000) } }
 
 /// The pause list's rows on foot.
-pub fn pause_rows() -> &'static [PauseRow] { &PauseRow::ALL }
+pub fn pause_rows() -> &'static [PauseRow] { PauseRow::ALL }
 
 
 /// What the pages show besides their own state: the card, the save data's options, the port's settings, the Options

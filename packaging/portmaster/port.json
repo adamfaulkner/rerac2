@@ -13,7 +13,7 @@
     "rtr": false,
     "exp": true,
     "runtime": ["weston_pkg_0.2.squashfs"],
-    "reqs": ["muos", "analog_1", "analog_2"],
+    "reqs": ["muOS", "analog_1", "analog_2"],
     "arch": ["aarch64"],
     "min_glibc": "2.38"
   }

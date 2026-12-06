@@ -18,6 +18,7 @@
 //! 1440p / 2160p; the width follows the aspect) scaled to the window — and fullscreen (borderless on the current
 //! monitor). `RC_ASPECT=4:3|16:10|16:9`, `RC_RESOLUTION=window|416|720|1080|1440|2160` and
 //! `RC_FULLSCREEN=0|1` override the file at start; F11 toggles fullscreen and saves it.
+//! The RG40XX H build uses the panel's fixed 640×480 fullscreen mode.
 //!
 //! The frame's format is the window's swap-chain format (`Bgra8UnormSrgb`), so every pipeline is specialised as it
 //! was for the window; it can be copied (screenshots) and sampled (the present quad, linear filtering, opaque).
@@ -35,9 +36,11 @@ use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode, WindowRef};
 
 /// The present camera's own layer (nothing else draws in it).
 pub const PRESENT_LAYER: usize = 63;
+pub const HANDHELD_SIZE: UVec2 = UVec2::new(640, 480);
 
 /// The offscreen image every game camera renders into, and its current size (physical pixels).
 #[derive(Resource, Clone, Debug)]
+#[cfg_attr(feature = "rg40xxh", derive(bevy::render::extract_resource::ExtractResource))]
 pub struct GameFrame {
     pub image: Handle<Image>,
     pub size: UVec2,
@@ -129,6 +132,9 @@ impl DisplaySettings {
 
     /// The settings file's values, then `RC_ASPECT` / `RC_RESOLUTION` / `RC_FULLSCREEN` over them.
     pub fn startup() -> Self {
+        if cfg!(feature = "rg40xxh") {
+            return Self { aspect: Aspect::Original, resolution: Resolution::Window, fullscreen: true };
+        }
         let mut s = DisplaySettings::default();
         if let Some(a) = crate::render_settings::load_key("aspect").as_deref().and_then(Aspect::parse) { s.aspect = a; }
         if let Some(a) = std::env::var("RC_ASPECT").ok().as_deref().and_then(Aspect::parse) { s.aspect = a; }
@@ -204,18 +210,34 @@ impl Plugin for DisplayPlugin {
     /// The frame exists from `build` on, so plugins built later (crate::determinism's capture) can use it.
     fn build(&self, app: &mut App) {
         let settings = DisplaySettings::startup();
-        let size = frame_size(settings.resolution, settings.aspect, self.output_size);
+        let size = if cfg!(feature = "rg40xxh") { HANDHELD_SIZE }
+            else { frame_size(settings.resolution, settings.aspect, self.output_size) };
         let image = app.world_mut().resource_mut::<Assets<Image>>().add(frame_image(size));
-        println!("display: aspect {:?}, render resolution {:?}, fullscreen {} (Port Options; RC_ASPECT / RC_RESOLUTION / RC_FULLSCREEN)", settings.aspect, settings.resolution, settings.fullscreen);
+        if cfg!(feature = "rg40xxh") {
+            println!("display: RG40XX H fullscreen {}×{}", size.x, size.y);
+        } else {
+            println!("display: aspect {:?}, render resolution {:?}, fullscreen {} (Port Options; RC_ASPECT / RC_RESOLUTION / RC_FULLSCREEN)", settings.aspect, settings.resolution, settings.fullscreen);
+        }
         app.insert_resource(GameFrame { image, size })
             .insert_resource(settings)
             .add_observer(redirect)
-            .add_systems(First, sync_frame)
-            .add_systems(Update, (toggle_fullscreen, apply_mode, fit_present).chain())
             .add_systems(PostUpdate, (place_boxed, box_views, fly_view, refresh_resized_targets
                 .after(ResizeTargets)
                 .before(bevy::camera::CameraUpdateSystems)));
-        if self.present { app.add_systems(Startup, spawn_present); }
+        if cfg!(feature = "rg40xxh") {
+            app.add_systems(Update, fit_present);
+        } else {
+            app.add_systems(First, sync_frame)
+                .add_systems(Update, (toggle_fullscreen, apply_mode, fit_present).chain());
+        }
+        if self.present {
+            #[cfg(feature = "rg40xxh")]
+            if std::env::var("RC_DIRECT_PRESENT").as_deref() == Ok("1") {
+                app.add_plugins(crate::direct_present::DirectPresentPlugin);
+                return;
+            }
+            app.add_systems(Startup, spawn_present);
+        }
     }
 }
 

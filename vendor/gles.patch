@@ -9,6 +9,33 @@
          Bi::SampleMask => {
              if options.output {
                  "gl_SampleMask"
+--- a/vendor/wgpu-hal/src/gles/adapter.rs
++++ b/vendor/wgpu-hal/src/gles/adapter.rs
+@@ -439,7 +439,7 @@
+         );
+         downlevel_flags.set(
+             wgt::DownlevelFlags::MULTISAMPLED_SHADING,
+-            supported((3, 2), (4, 0)) || extensions.contains("OES_sample_variables"),
++            supported((3, 2), (4, 0)) || extensions.contains("GL_OES_sample_variables"),
+         );
+         let query_buffers = extensions.contains("GL_ARB_query_buffer_object")
+             || extensions.contains("GL_AMD_query_buffer_object");
+@@ -851,6 +851,15 @@
+             super::Workarounds::EMULATE_BUFFER_MAP,
+             cfg!(any(webgl, Emscripten)),
+         );
++        #[cfg(not(any(windows, webgl, Emscripten)))]
++        workarounds.set(
++            super::Workarounds::CPU_WRITE_STAGING,
++            context.is_owned() && es_ver.is_some()
++                && std::env::var("WGPU_GLES_CPU_STAGING").as_deref() == Ok("1"),
++        );
++        if workarounds.contains(super::Workarounds::CPU_WRITE_STAGING) {
++            log::info!("GLES upload staging: CPU memory for pure MAP_WRITE | COPY_SRC buffers");
++        }
+
+         let r = renderer.to_lowercase();
+         // Check for Mesa sRGB clear bug. See
 --- a/vendor/wgpu-hal/src/gles/conv.rs
 +++ b/vendor/wgpu-hal/src/gles/conv.rs
 @@ -423,7 +423,7 @@
@@ -22,7 +49,171 @@
      }
 --- a/vendor/wgpu-hal/src/gles/device.rs
 +++ b/vendor/wgpu-hal/src/gles/device.rs
-@@ -815,7 +824,7 @@
+@@ -24,6 +24,7 @@
+     immediates_items: &'a mut Vec<naga::back::glsl::ImmediateItem>,
+     multiview_mask: Option<NonZeroU32>,
+     clip_distance_count: &'a mut u32,
++    link_bindings: &'a mut Vec<String>,
+ }
+
+ impl CompilationContext<'_> {
+@@ -89,6 +90,7 @@
+         }
+
+         for (name, location) in reflection_info.varying {
++            self.link_bindings.push(format!("{naga_stage:?}:{name}:{}:{}", location.location, location.index));
+             match naga_stage {
+                 naga::ShaderStage::Vertex => {
+                     assert_eq!(location.index, 0);
+@@ -217,13 +219,13 @@
+         }
+     }
+
+-    fn create_shader(
++    fn prepare_shader(
+         gl: &glow::Context,
+         naga_stage: naga::ShaderStage,
+         stage: &crate::ProgrammableStage<super::ShaderModule>,
+         context: CompilationContext,
+         program: glow::Program,
+-    ) -> Result<glow::Shader, crate::PipelineError> {
++    ) -> Result<String, crate::PipelineError> {
+         use naga::back::glsl;
+         let pipeline_options = glsl::PipelineOptions {
+             shader_stage: naga_stage,
+@@ -309,7 +311,7 @@
+             program,
+         );
+
+-        unsafe { Self::compile_shader(gl, &output, naga_stage, stage.module.label.as_deref()) }
++        Ok(output)
+     }
+
+     unsafe fn create_pipeline<'a>(
+@@ -403,6 +405,8 @@
+         let mut has_stages = wgt::ShaderStages::empty();
+         let mut shaders_to_delete = ArrayVec::<_, { crate::MAX_CONCURRENT_SHADER_STAGES }>::new();
+         let mut clip_distance_count = 0;
++        let mut link_bindings = Vec::new();
++        let mut prepared = Vec::new();
+
+         for &(naga_stage, stage) in &shaders {
+             has_stages |= map_naga_stage(naga_stage);
+@@ -417,34 +421,47 @@
+                 immediates_items: pc_item,
+                 multiview_mask,
+                 clip_distance_count: &mut clip_distance_count,
++                link_bindings: &mut link_bindings,
+             };
+
+-            let shader = Self::create_shader(gl, naga_stage, stage, context, program)?;
+-            shaders_to_delete.push(shader);
++            let source = Self::prepare_shader(gl, naga_stage, stage, context, program)?;
++            prepared.push((naga_stage, source, stage.module.label.as_deref()));
+         }
+
+         // Create empty fragment shader if only vertex shader is present
+         if has_stages == wgt::ShaderStages::VERTEX {
+             let shader_src = format!("#version {glsl_version}\n void main(void) {{}}",);
+             log::debug!("Only vertex shader is present. Creating an empty fragment shader",);
+-            let shader = unsafe {
+-                Self::compile_shader(
+-                    gl,
+-                    &shader_src,
+-                    naga::ShaderStage::Fragment,
+-                    Some("(wgpu internal) dummy fragment shader"),
+-                )
+-            }?;
+-            shaders_to_delete.push(shader);
+-        }
+-
+-        for &shader in shaders_to_delete.iter() {
+-            unsafe { gl.attach_shader(program, shader) };
+-        }
+-        unsafe { gl.link_program(program) };
+-
+-        for shader in shaders_to_delete {
+-            unsafe { gl.delete_shader(shader) };
++            prepared.push((naga::ShaderStage::Fragment, shader_src, Some("(wgpu internal) dummy fragment shader")));
++        }
++
++        for (name, (register, slot)) in &name_binding_map {
++            link_bindings.push(format!("binding:{name}:{register:?}:{slot}"));
++        }
++        link_bindings.push(format!("samplers:{sampler_map:?}"));
++
++        // Reflection is rebuilt on hits: uniforms and GL locations belong to
++        // this new program. Only driver compilation/linking is bypassed.
++        #[cfg(native)]
++        let disk = super::program_binary::Entry::new(gl, &prepared, &mut link_bindings);
++        #[cfg(native)]
++        let restored = disk.as_ref().is_some_and(|entry| entry.restore(gl, program));
++        #[cfg(not(native))]
++        let restored = false;
++        if !restored {
++            #[cfg(native)]
++            if disk.is_some() {
++                unsafe { gl.program_binary_retrievable_hint(program, true) };
++            }
++            for (stage, source, label) in &prepared {
++                let shader = unsafe { Self::compile_shader(gl, source, *stage, *label) }?;
++                shaders_to_delete.push(shader);
++            }
++            for &shader in &shaders_to_delete {
++                unsafe { gl.attach_shader(program, shader) };
++            }
++            unsafe { gl.link_program(program) };
++            for shader in shaders_to_delete { unsafe { gl.delete_shader(shader) }; }
+         }
+
+         log::debug!("\tLinked program {program:?}");
+@@ -456,6 +473,11 @@
+         }
+         if !msg.is_empty() {
+             log::debug!("\tLink message: {msg}");
++        }
++
++        #[cfg(native)]
++        if !restored {
++            if let Some(entry) = disk { entry.store(gl, program); }
+         }
+
+         if !private_caps.contains(PrivateCapabilities::SHADER_BINDING_LAYOUT) {
+@@ -551,7 +573,10 @@
+                 .private_caps
+                 .contains(PrivateCapabilities::BUFFER_ALLOCATION);
+
+-        if emulate_map && desc.usage.intersects(wgt::BufferUses::MAP_WRITE) {
++        let cpu_write_staging = self.shared.workarounds.contains(super::Workarounds::CPU_WRITE_STAGING)
++            && desc.usage == (wgt::BufferUses::MAP_WRITE | wgt::BufferUses::COPY_SRC);
++        if cpu_write_staging || (emulate_map && desc.usage.intersects(wgt::BufferUses::MAP_WRITE)) {
++            self.counters.buffers.add(1);
+             return Ok(super::Buffer {
+                 raw: None,
+                 target,
+@@ -603,11 +628,16 @@
+                     map_flags |= glow::MAP_COHERENT_BIT;
+                 }
+             }
+-            // TODO: may also be required for other calls involving `buffer_sub_data_u8_slice` (e.g. copy buffer to buffer and clear buffer)
+-            if desc.usage.intersects(wgt::BufferUses::QUERY_RESOLVE) {
+-                map_flags |= glow::DYNAMIC_STORAGE_BIT;
+-            }
+-            unsafe { gl.buffer_storage(target, raw_size, None, map_flags) };
++            // CPU staging copies to immutable storage use glBufferSubData.
++            // The storage flag never belongs in a glMapBufferRange access mask.
++            let mut storage_flags = map_flags;
++            if desc.usage.intersects(wgt::BufferUses::QUERY_RESOLVE)
++                || (self.shared.workarounds.contains(super::Workarounds::CPU_WRITE_STAGING)
++                    && desc.usage.contains(wgt::BufferUses::COPY_DST))
++            {
++                storage_flags |= glow::DYNAMIC_STORAGE_BIT;
++            }
++            unsafe { gl.buffer_storage(target, raw_size, None, storage_flags) };
+         } else {
+             assert!(!is_coherent);
+             let usage = if is_host_visible {
+@@ -815,7 +845,7 @@
                      wgt::TextureSampleType::Float { filterable: false }
                      | wgt::TextureSampleType::Uint
                      | wgt::TextureSampleType::Sint,
@@ -31,7 +222,7 @@
                      // reset default filtering mode
                      unsafe {
                          gl.tex_parameter_i32(target, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32)
-@@ -1303,7 +1312,7 @@
+@@ -1303,7 +1333,7 @@
                      let sampler = desc.samplers[entry.resource_index as usize];
                      super::RawBinding::Sampler(sampler.raw)
                  }
@@ -40,7 +231,7 @@
                      let view = desc.textures[entry.resource_index as usize].view;
                      if view.array_layers.start != 0 {
                          log::error!("Unable to create a sampled texture binding for non-zero array layer.\n{}",
-@@ -1311,7 +1320,7 @@
+@@ -1311,7 +1341,7 @@
                      }
                      let (raw, target) = view.inner.as_native();
 
@@ -49,9 +240,93 @@
 
                      super::RawBinding::Texture {
                          raw,
+--- a/vendor/wgpu-hal/src/gles/egl.rs
++++ b/vendor/wgpu-hal/src/gles/egl.rs
+@@ -8,6 +8,16 @@
+
+ /// The amount of time to wait while trying to obtain a lock to the adapter context
+ const CONTEXT_LOCK_TIMEOUT_SECS: u64 = 6;
++
++#[cfg(target_os = "linux")]
++static PRESENT_OBSERVER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
++
++/// Observe successful surface presents on the render thread. The callback
++/// must be thread-safe and must not call back into the renderer.
++#[cfg(target_os = "linux")]
++pub fn set_present_observer(observer: fn()) -> Result<(), fn()> {
++    PRESENT_OBSERVER.set(observer)
++}
+
+ const EGL_CONTEXT_FLAGS_KHR: i32 = 0x30FC;
+ const EGL_CONTEXT_OPENGL_DEBUG_BIT_KHR: i32 = 0x0001;
+@@ -735,7 +745,24 @@
+                 )
+             }
+         } else {
+-            unsafe { khronos_egl::DynamicInstance::<khronos_egl::EGL1_4>::load_required() }
++            // Westonpack's EGL cleanup shim exports interposed symbols through
++            // the process, not through the bridge's libEGL handle.
++            #[cfg(unix)]
++            if std::env::var_os("WGPU_GLES_USE_GLOBAL_EGL").as_deref()
++                == Some(std::ffi::OsStr::new("1"))
++            {
++                unsafe {
++                    khronos_egl::DynamicInstance::<khronos_egl::EGL1_4>::load_required_from(
++                        libloading::os::unix::Library::this().into(),
++                    )
++                }
++            } else {
++                unsafe { khronos_egl::DynamicInstance::<khronos_egl::EGL1_4>::load_required() }
++            }
++            #[cfg(not(unix))]
++            unsafe {
++                khronos_egl::DynamicInstance::<khronos_egl::EGL1_4>::load_required()
++            }
+         };
+         let egl = egl_result
+             .map(Arc::new)
+@@ -1174,6 +1201,11 @@
+                 log::error!("make_current(null) failed: {e}");
+                 crate::SurfaceError::Lost
+             })?;
++
++        #[cfg(target_os = "linux")]
++        if let Some(observer) = PRESENT_OBSERVER.get() {
++            observer();
++        }
+
+         Ok(())
+     }
 --- a/vendor/wgpu-hal/src/gles/mod.rs
 +++ b/vendor/wgpu-hal/src/gles/mod.rs
-@@ -449,6 +452,11 @@
+@@ -93,6 +93,8 @@
+ mod command;
+ mod conv;
+ mod device;
++#[cfg(native)]
++mod program_binary;
+ mod fence;
+ mod queue;
+
+@@ -102,6 +104,8 @@
+ pub use self::egl::{AdapterContext, AdapterContextLock};
+ #[cfg(not(any(windows, webgl)))]
+ pub use self::egl::{Instance, Surface};
++#[cfg(target_os = "linux")]
++pub use self::egl::set_present_observer;
+
+ #[cfg(webgl)]
+ pub use self::web::AdapterContext;
+@@ -250,6 +254,8 @@
+         const MESA_I915_SRGB_SHADER_CLEAR = 1 << 0;
+         /// Buffer map must emulated because it is not supported natively
+         const EMULATE_BUFFER_MAP = 1 << 1;
++        /// Use ordinary CPU memory for pure upload staging.
++        const CPU_WRITE_STAGING = 1 << 2;
+     }
+ }
+
+@@ -449,6 +455,11 @@
 
      /// Returns the `target`, whether the image is 3d and whether the image is a cubemap.
      fn get_info_from_desc(desc: &TextureDescriptor) -> u32 {
@@ -63,7 +338,7 @@
          match desc.dimension {
              // WebGL (1 and 2) as well as some GLES versions do not have 1D textures, so we are
              // doing `TEXTURE_2D` instead
-@@ -467,9 +475,14 @@
+@@ -467,9 +478,14 @@
      }
 
      /// More information can be found in issues #1614 and #1574
@@ -81,7 +356,201 @@
              wgt::TextureViewDimension::Cube => glow::TEXTURE_CUBE_MAP,
 --- a/vendor/wgpu-hal/src/gles/queue.rs
 +++ b/vendor/wgpu-hal/src/gles/queue.rs
-@@ -36,7 +36,7 @@
+@@ -8,6 +8,193 @@
+ use super::{conv::is_layered_target, lock, Command as C, PrivateCapabilities};
+
+ const DEBUG_ID: u32 = 0;
++
++/// Equal pass attachments can stay on the draw FBO for the current submit.
++/// Keeping the key local to the submit avoids retaining dead texture names.
++#[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
++mod framebuffer_reuse {
++    use super::{C, super::TextureInner};
++    use glow::HasContext;
++    use std::{ops::Range, sync::LazyLock, vec::Vec};
++
++    #[derive(PartialEq)]
++    enum Image { Texture(glow::Texture, u32), Renderbuffer(glow::Renderbuffer) }
++
++    #[derive(PartialEq)]
++    struct Attachment {
++        point: u32,
++        image: Image,
++        levels: Range<u32>,
++        layers: Range<u32>,
++        format: wgt::TextureFormat,
++        aspects: crate::FormatAspects,
++        depth_slice: Option<u32>,
++        samples: u32,
++    }
++
++    #[derive(Default)]
++    pub(super) struct Attachments {
++        bound: Vec<Attachment>,
++        next: Vec<Attachment>,
++    }
++
++    pub(super) fn enabled(gl: &glow::Context) -> bool {
++        static ENABLED: LazyLock<bool> = LazyLock::new(|| std::env::var("WGPU_GLES_FRAMEBUFFER_REUSE").as_deref() == Ok("1"));
++        gl.version().is_embedded && *ENABLED
++    }
++
++    pub(super) fn skip_empty(gl: &glow::Context, commands: &[C]) -> bool {
++        static ENABLED: LazyLock<bool> = LazyLock::new(|| std::env::var("WGPU_GLES_SKIP_EMPTY").as_deref() == Ok("1"));
++        gl.version().is_embedded && *ENABLED && commands.iter().all(|cmd|
++            matches!(cmd, C::InsertDebugMarker(_) | C::PushDebugGroup(_) | C::PopDebugGroup))
++    }
++
++    impl Attachments {
++        pub(super) fn select(&mut self, commands: &[C]) -> bool {
++            self.next.clear();
++            for command in commands {
++                let C::BindAttachment { attachment, view, depth_slice, sample_count } = command else { break };
++                let image = match view.inner {
++                    TextureInner::Texture { raw, target } => Image::Texture(raw, target),
++                    TextureInner::Renderbuffer { raw } => Image::Renderbuffer(raw),
++                    _ => { self.bound.clear(); return false; }
++                };
++                self.next.push(Attachment { point: *attachment, image, levels: view.mip_levels.clone(),
++                    layers: view.array_layers.clone(), format: view.format, aspects: view.aspects,
++                    depth_slice: *depth_slice, samples: *sample_count });
++            }
++            let unchanged = !self.next.is_empty() && self.bound == self.next;
++            core::mem::swap(&mut self.bound, &mut self.next);
++            unchanged
++        }
++    }
++}
++
++#[cfg(gles_with_std)]
++mod cpu_timings {
++    use super::C;
++    use std::{sync::LazyLock, time::{Duration, Instant}};
++
++    const NAMES: [&str; 28] = ["draw", "buffer_upload_clear", "texture_upload", "texture_copy_resolve", "bind_buffer", "bind_texture_sampler", "program", "vertex_index", "framebuffer_clear", "other_state", "context_lock", "fence_flush", "context_release", "buffer_host_uniform", "buffer_host_index", "buffer_host_other", "buffer_gpu_copy", "buffer_clear", "buffer_readback", "framebuffer_reset", "framebuffer_attach", "framebuffer_clear_ops", "framebuffer_cache_cleanup", "empty_command_buffer", "command_buffer_reset", "framebuffer_invalidate", "framebuffer_draw_buffers", "transfer_command_buffer"];
++    static ENABLED: LazyLock<bool> = LazyLock::new(|| std::env::var_os("WGPU_GLES_TIMINGS").is_some()
++        && std::env::var("WGPU_GLES_COMMAND_TIMINGS").as_deref() != Ok("0"));
++    static TOTAL: LazyLock<parking_lot::Mutex<Total>> = LazyLock::new(|| parking_lot::Mutex::new(Total {
++        since: Instant::now(), calls: [0; NAMES.len()], time: [Duration::ZERO; NAMES.len()], bytes: [0; NAMES.len()], submits: 0, buffers: 0, instances: 0, indices: 0,
++    }));
++
++    struct Total {
++        since: Instant,
++        calls: [u64; NAMES.len()],
++        time: [Duration; NAMES.len()],
++        bytes: [u64; NAMES.len()],
++        submits: u64,
++        buffers: u64,
++        instances: u64,
++        indices: u64,
++    }
++
++    pub(super) struct Sample {
++        calls: [u64; NAMES.len()],
++        time: [Duration; NAMES.len()],
++        bytes: [u64; NAMES.len()],
++        buffers: u64,
++        instances: u64,
++        indices: u64,
++    }
++
++    impl Sample {
++        pub(super) fn new(buffers: usize) -> Option<Self> {
++            (*ENABLED).then_some(Self { calls: [0; NAMES.len()], time: [Duration::ZERO; NAMES.len()], bytes: [0; NAMES.len()], buffers: buffers as u64, instances: 0, indices: 0 })
++        }
++
++        pub(super) fn record(&mut self, kind: usize, elapsed: Duration) {
++            self.calls[kind] += 1;
++            self.time[kind] += elapsed;
++        }
++
++        pub(super) fn command(&mut self, command: &C, elapsed: Duration) {
++            let kind = match command {
++                C::Draw { vertex_count, instance_count, .. } => {
++                    self.instances += u64::from(*instance_count);
++                    self.indices += u64::from(*vertex_count) * u64::from(*instance_count);
++                    0
++                }
++                C::DrawIndexed { index_count, instance_count, .. } => {
++                    self.instances += u64::from(*instance_count);
++                    self.indices += u64::from(*index_count) * u64::from(*instance_count);
++                    0
++                }
++                C::DrawIndirect { .. } | C::DrawIndexedIndirect { .. } => 0,
++                C::CopyBufferToBuffer { .. } | C::ClearBuffer { .. } => 1,
++                C::CopyBufferToTexture { .. } => 2,
++                C::CopyTextureToTexture { .. } | C::CopyTextureToBuffer { .. } | C::ResolveAttachment { .. } => 3,
++                C::BindBuffer { .. } => 4,
++                C::BindTexture { .. } | C::BindSampler(..) => 5,
++                C::SetProgram(..) => 6,
++                C::SetVertexAttribute { .. } | C::UnsetVertexAttribute(..) | C::SetVertexBuffer { .. } | C::SetIndexBuffer(..) => 7,
++                C::ResetFramebuffer { .. } | C::BindAttachment { .. } | C::InvalidateAttachments(..) | C::SetDrawColorBuffers(..)
++                | C::ClearColorF { .. } | C::ClearColorU(..) | C::ClearColorI(..) | C::ClearDepth(..) | C::ClearStencil(..) | C::ClearDepthAndStencil(..) => 8,
++                _ => 9,
++            };
++            self.record(kind, elapsed);
++            match command {
++                C::ResetFramebuffer { .. } => self.record(19, elapsed),
++                C::BindAttachment { .. } => self.record(20, elapsed),
++                C::ClearColorF { .. } | C::ClearColorU(..) | C::ClearColorI(..) | C::ClearDepth(..)
++                | C::ClearStencil(..) | C::ClearDepthAndStencil(..) => self.record(21, elapsed),
++                C::InvalidateAttachments(..) => self.record(25, elapsed),
++                C::SetDrawColorBuffers(..) => self.record(26, elapsed),
++                _ => (),
++            }
++            let detail = match command {
++                C::ClearBuffer { range, .. } => Some((17, range.end - range.start)),
++                C::CopyBufferToBuffer { src, dst, dst_target, copy, .. } => {
++                    let detail = match (src.raw.is_some(), dst.raw.is_some()) {
++                        (false, true) if *dst_target == glow::UNIFORM_BUFFER => 13,
++                        (false, true) if *dst_target == glow::ELEMENT_ARRAY_BUFFER => 14,
++                        (false, true) => 15,
++                        (true, true) => 16,
++                        _ => 18,
++                    };
++                    Some((detail, copy.size.get()))
++                }
++                _ => None,
++            };
++            if let Some((detail, bytes)) = detail {
++                self.record(detail, elapsed);
++                self.bytes[detail] += bytes;
++                self.bytes[1] += bytes;
++            }
++        }
++
++        pub(super) fn finish(self) {
++            let mut total = TOTAL.lock();
++            total.submits += 1;
++            total.buffers += self.buffers;
++            total.instances += self.instances;
++            total.indices += self.indices;
++            for i in 0..NAMES.len() {
++                total.calls[i] += self.calls[i];
++                total.time[i] += self.time[i];
++                total.bytes[i] += self.bytes[i];
++            }
++            let seconds = total.since.elapsed().as_secs_f64();
++            if seconds < 5.0 { return; }
++            let parts: std::vec::Vec<_> = NAMES.iter().enumerate().map(|(i, name)|
++                std::format!("{name}={}calls/{:.3}ms/{}B", total.calls[i], total.time[i].as_secs_f64() * 1000.0, total.bytes[i])).collect();
++            log::info!(target: "wgpu_hal::gles::egl", "GLES command CPU timing: {:.3}s, {} submits, {} buffers, {} draws, {} instances, {} vertex/index elements; {}",
++                seconds, total.submits, total.buffers, total.calls[0], total.instances, total.indices, parts.join(", "));
++            total.since = Instant::now();
++            total.calls.fill(0);
++            total.time.fill(Duration::ZERO);
++            total.bytes.fill(0);
++            total.submits = 0;
++            total.buffers = 0;
++            total.instances = 0;
++            total.indices = 0;
++        }
++    }
++}
+
+ fn extract_marker<'a>(data: &'a [u8], range: &core::ops::Range<u32>) -> &'a str {
+     core::str::from_utf8(&data[range.start as usize..range.end as usize]).unwrap()
+@@ -36,7 +223,7 @@
      ];
 
      match target {
@@ -90,7 +559,20 @@
          glow::TEXTURE_CUBE_MAP => CUBEMAP_FACES[array_layer as usize],
          _ => unreachable!(),
      }
-@@ -157,7 +157,7 @@
+@@ -85,9 +272,10 @@
+         }
+     }
+
+-    unsafe fn reset_state(&self, gl: &glow::Context) {
++    unsafe fn reset_state(&self, gl: &glow::Context, keep_draw_framebuffer: bool) {
+         unsafe { gl.use_program(None) };
+-        unsafe { gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
++        let target = if keep_draw_framebuffer { glow::READ_FRAMEBUFFER } else { glow::FRAMEBUFFER };
++        unsafe { gl.bind_framebuffer(target, None) };
+         unsafe { gl.disable(glow::DEPTH_TEST) };
+         unsafe { gl.disable(glow::STENCIL_TEST) };
+         unsafe { gl.disable(glow::SCISSOR_TEST) };
+@@ -157,7 +345,7 @@
                  } else {
                      unsafe {
                          assert_eq!(view.mip_levels.len(), 1);
@@ -99,7 +581,63 @@
                              gl.framebuffer_texture_2d_multisample(
                                  fbo_target,
                                  attachment,
-@@ -1569,34 +1569,37 @@
+@@ -195,6 +383,7 @@
+         command: &C,
+         #[cfg_attr(target_arch = "wasm32", allow(unused))] data_bytes: &[u8],
+         queries: &[glow::Query],
++        reuse_attachments: bool,
+     ) {
+         match *command {
+             C::Draw {
+@@ -1098,26 +1287,27 @@
+                     unsafe { gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None) };
+                 } else {
+                     unsafe { gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(self.draw_fbo)) };
+-                    unsafe {
+-                        gl.framebuffer_texture_2d(
+-                            glow::DRAW_FRAMEBUFFER,
+-                            glow::DEPTH_STENCIL_ATTACHMENT,
+-                            glow::TEXTURE_2D,
+-                            None,
+-                            0,
+-                        )
+-                    };
+-                    for i in 0..self.shared.limits.max_color_attachments {
+-                        let target = glow::COLOR_ATTACHMENT0 + i;
++                    if !reuse_attachments {
+                         unsafe {
+                             gl.framebuffer_texture_2d(
+                                 glow::DRAW_FRAMEBUFFER,
+-                                target,
++                                glow::DEPTH_STENCIL_ATTACHMENT,
+                                 glow::TEXTURE_2D,
+                                 None,
+                                 0,
+                             )
+                         };
++                        for i in 0..self.shared.limits.max_color_attachments {
++                            unsafe {
++                                gl.framebuffer_texture_2d(
++                                    glow::DRAW_FRAMEBUFFER,
++                                    glow::COLOR_ATTACHMENT0 + i,
++                                    glow::TEXTURE_2D,
++                                    None,
++                                    0,
++                                )
++                            };
++                        }
+                     }
+                 }
+                 unsafe { gl.color_mask(true, true, true, true) };
+@@ -1133,6 +1323,7 @@
+                 depth_slice,
+                 sample_count,
+             } => {
++                if reuse_attachments { return; }
+                 unsafe {
+                     self.set_attachment(
+                         gl,
+@@ -1569,34 +1760,37 @@
                  unsafe { gl.active_texture(glow::TEXTURE0 + slot) };
                  unsafe { gl.bind_texture(target, Some(texture)) };
 
@@ -163,44 +701,198 @@
                      }
                  }
              }
---- a/vendor/wgpu-hal/src/gles/adapter.rs
-+++ b/vendor/wgpu-hal/src/gles/adapter.rs
-@@ -439,7 +439,7 @@
-         );
-         downlevel_flags.set(
-             wgt::DownlevelFlags::MULTISAMPLED_SHADING,
--            supported((3, 2), (4, 0)) || extensions.contains("OES_sample_variables"),
-+            supported((3, 2), (4, 0)) || extensions.contains("GL_OES_sample_variables"),
-         );
-         let query_buffers = extensions.contains("GL_ARB_query_buffer_object")
-             || extensions.contains("GL_AMD_query_buffer_object");
-diff --git a/vendor/wgpu-hal/src/gles/egl.rs b/vendor/wgpu-hal/src/gles/egl.rs
-index 9bcac23b..cb37de8d 100644
---- a/vendor/wgpu-hal/src/gles/egl.rs
-+++ b/vendor/wgpu-hal/src/gles/egl.rs
-@@ -735,7 +735,24 @@ impl crate::Instance for Instance {
-                 )
+@@ -1895,14 +2089,36 @@
+         _surface_textures: &[&super::Texture],
+         (signal_fence, signal_value): (&mut super::Fence, crate::FenceValue),
+     ) -> Result<(), crate::DeviceError> {
++        #[cfg(gles_with_std)]
++        let mut sample = cpu_timings::Sample::new(command_buffers.len());
++        #[cfg(gles_with_std)]
++        let lock_start = sample.as_ref().map(|_| std::time::Instant::now());
+         let shared = Arc::clone(&self.shared);
+-        let gl = &shared.context.lock();
++        let guard = shared.context.lock();
++        let gl = &guard;
++        #[cfg(gles_with_std)]
++        if let (Some(sample), Some(start)) = (&mut sample, lock_start) { sample.record(10, start.elapsed()); }
++        #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
++        let keep_draw = framebuffer_reuse::enabled(gl);
++        #[cfg(not(all(gles_with_std, not(target_arch = "wasm32"))))]
++        let keep_draw = false;
++        #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
++        let mut attachments = framebuffer_reuse::Attachments::default();
++        #[allow(unused_mut)]
++        let mut reuse_attachments = false;
+         for cmd_buf in command_buffers.iter() {
+             // The command encoder assumes a default state when encoding the command buffer.
+-            // Always reset the state between command_buffers to reflect this assumption. Do
+-            // this at the beginning of the loop in case something outside of wgpu modified
+-            // this state prior to commit.
+-            unsafe { self.reset_state(gl) };
++            #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
++            let skip_reset = framebuffer_reuse::skip_empty(gl, &cmd_buf.commands);
++            #[cfg(not(all(gles_with_std, not(target_arch = "wasm32"))))]
++            let skip_reset = false;
++            #[cfg(gles_with_std)]
++            let start = sample.as_ref().map(|_| std::time::Instant::now());
++            if !skip_reset { unsafe { self.reset_state(gl, keep_draw) }; }
++            #[cfg(gles_with_std)]
++            if let (Some(sample), Some(start)) = (&mut sample, start) {
++                sample.record(if skip_reset { 23 } else { 24 }, start.elapsed());
++            }
+             if let Some(ref label) = cmd_buf.label {
+                 if self
+                     .shared
+@@ -1919,8 +2135,16 @@
+                 }
              }
-         } else {
--            unsafe { khronos_egl::DynamicInstance::<khronos_egl::EGL1_4>::load_required() }
-+            // Westonpack's EGL cleanup shim exports interposed symbols through
-+            // the process, not through the bridge's libEGL handle.
-+            #[cfg(unix)]
-+            if std::env::var_os("WGPU_GLES_USE_GLOBAL_EGL").as_deref()
-+                == Some(std::ffi::OsStr::new("1"))
-+            {
-+                unsafe {
-+                    khronos_egl::DynamicInstance::<khronos_egl::EGL1_4>::load_required_from(
-+                        libloading::os::unix::Library::this().into(),
-+                    )
+
+-            for command in cmd_buf.commands.iter() {
+-                unsafe { self.process(gl, command, &cmd_buf.data_bytes, &cmd_buf.queries) };
++            for (_index, command) in cmd_buf.commands.iter().enumerate() {
++                #[cfg(gles_with_std)]
++                let start = sample.as_ref().map(|_| std::time::Instant::now());
++                #[cfg(all(gles_with_std, not(target_arch = "wasm32")))]
++                if let C::ResetFramebuffer { is_default } = command {
++                    reuse_attachments = !is_default && keep_draw && attachments.select(&cmd_buf.commands[_index + 1..]);
 +                }
-+            } else {
-+                unsafe { khronos_egl::DynamicInstance::<khronos_egl::EGL1_4>::load_required() }
-+            }
-+            #[cfg(not(unix))]
-+            unsafe {
-+                khronos_egl::DynamicInstance::<khronos_egl::EGL1_4>::load_required()
-+            }
-         };
-         let egl = egl_result
-             .map(Arc::new)
++                unsafe { self.process(gl, command, &cmd_buf.data_bytes, &cmd_buf.queries, reuse_attachments) };
++                #[cfg(gles_with_std)]
++                if let (Some(sample), Some(start)) = (&mut sample, start) { sample.command(command, start.elapsed()); }
+             }
+
+             if cmd_buf.label.is_some()
+@@ -1933,6 +2157,8 @@
+             }
+         }
+
++        #[cfg(gles_with_std)]
++        let start = sample.as_ref().map(|_| std::time::Instant::now());
+         signal_fence.maintain(gl);
+         signal_fence.signal(gl, signal_value)?;
+
+@@ -1940,6 +2166,14 @@
+         // be signaled, particularly in headless contexts. Headed contexts will
+         // often flush every so often, but headless contexts may not.
+         unsafe { gl.flush() };
++        #[cfg(gles_with_std)]
++        if let (Some(mut sample), Some(start)) = (sample, start) {
++            sample.record(11, start.elapsed());
++            let start = std::time::Instant::now();
++            drop(guard);
++            sample.record(12, start.elapsed());
++            sample.finish();
++        }
+
+         Ok(())
+     }
+--- /dev/null
++++ b/vendor/wgpu-hal/src/gles/program_binary.rs
+@@ -0,0 +1,107 @@
++//! Optional bounded native GL program cache. Exact source/driver identity is
++//! stored and compared as well as hashed, so a filename collision is a miss.
++use alloc::{format, string::String, vec::Vec};
++use glow::HasContext;
++use std::{fs, io::Write, path::PathBuf, sync::{Mutex, OnceLock}};
++
++const MAGIC: &[u8; 8] = b"RRCGLB01";
++const LIMIT: u64 = 24 * 1024 * 1024;
++const MAX_ENTRY: u64 = 4 * 1024 * 1024;
++struct Cache { root: PathBuf, bytes: Mutex<u64> }
++static CACHE: OnceLock<Option<Cache>> = OnceLock::new();
++fn digest(bytes: &[u8]) -> u64 {
++    bytes.iter().fold(0xcbf29ce484222325u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3))
++}
++fn field(out: &mut Vec<u8>, bytes: &[u8]) {
++    out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
++    out.extend_from_slice(bytes);
++}
++fn cache() -> Option<&'static Cache> {
++    CACHE.get_or_init(|| {
++        let root = PathBuf::from(std::env::var_os("WGPU_GLES_PROGRAM_CACHE_DIR")?);
++        if !root.is_absolute() || root.ancestors().any(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())) { return None; }
++        fs::create_dir_all(&root).ok()?;
++        let mut bytes = 0u64;
++        for entry in fs::read_dir(&root).ok()? {
++            let meta = entry.ok()?.metadata().ok()?;
++            bytes = bytes.checked_add(meta.len())?;
++        }
++        log::info!("GL binary cache: enabled at {} ({} bytes, limit {})", root.display(), bytes, LIMIT);
++        Some(Cache { root, bytes: Mutex::new(bytes) })
++    }).as_ref()
++}
++
++pub(super) struct Entry { path: PathBuf, identity: Vec<u8> }
++impl Entry {
++    pub(super) fn new(gl: &glow::Context, stages: &[(naga::ShaderStage, String, Option<&str>)], bindings: &mut [String]) -> Option<Self> {
++        let cache = cache()?;
++        if unsafe { gl.get_parameter_i32(glow::NUM_PROGRAM_BINARY_FORMATS) } <= 0 { return None; }
++        let mut identity = Vec::new();
++        field(&mut identity, MAGIC);
++        for parameter in [glow::VENDOR, glow::RENDERER, glow::VERSION, glow::SHADING_LANGUAGE_VERSION] {
++            field(&mut identity, unsafe { gl.get_parameter_string(parameter) }.as_bytes());
++        }
++        for (stage, source, _) in stages {
++            field(&mut identity, format!("{stage:?}").as_bytes());
++            field(&mut identity, source.as_bytes());
++        }
++        bindings.sort();
++        for binding in bindings { field(&mut identity, binding.as_bytes()); }
++        let path = cache.root.join(format!("{:016x}.glbin", digest(&identity)));
++        Some(Self { path, identity })
++    }
++    pub(super) fn restore(&self, gl: &glow::Context, program: glow::Program) -> bool {
++        let read = || -> Option<glow::ProgramBinary> {
++            let meta = fs::symlink_metadata(&self.path).ok()?;
++            if !meta.is_file() || meta.len() > MAX_ENTRY { return None; }
++            let data = fs::read(&self.path).ok()?;
++            if data.len() < 24 || &data[..8] != MAGIC { return None; }
++            let size = u32::from_le_bytes(data[8..12].try_into().ok()?) as usize;
++            let format = u32::from_le_bytes(data[12..16].try_into().ok()?);
++            let checksum = u64::from_le_bytes(data[16..24].try_into().ok()?);
++            let end = 24usize.checked_add(size)?;
++            if data.get(24..end)? != self.identity || (digest(data.get(end..)?) ^ u64::from(format)) != checksum || end == data.len() { return None; }
++            Some(glow::ProgramBinary { buffer: data[end..].to_vec(), format })
++        };
++        let Some(binary) = read() else { return false; };
++        unsafe { gl.program_binary(program, &binary) };
++        if unsafe { gl.get_program_link_status(program) } {
++            log::info!("GL binary cache: hit {} ({} bytes)", self.path.file_name().unwrap().to_string_lossy(), binary.buffer.len());
++            true
++        } else {
++            // A driver can reject a previously valid binary. Normal compilation
++            // below is authoritative and refreshes this entry if it succeeds.
++            let error = unsafe { gl.get_error() };
++            log::warn!("GL binary cache: rejected {} (GL error {error:#x}); compiling source", self.path.display());
++            false
++        }
++    }
++    pub(super) fn store(&self, gl: &glow::Context, program: glow::Program) {
++        let Some(binary) = (unsafe { gl.get_program_binary(program) }) else { return; };
++        if binary.buffer.is_empty() { return; }
++        let mut data = Vec::new();
++        data.extend_from_slice(MAGIC);
++        data.extend_from_slice(&(self.identity.len() as u32).to_le_bytes());
++        data.extend_from_slice(&binary.format.to_le_bytes());
++        data.extend_from_slice(&(digest(&binary.buffer) ^ u64::from(binary.format)).to_le_bytes());
++        data.extend_from_slice(&self.identity);
++        data.extend_from_slice(&binary.buffer);
++        if data.len() as u64 > MAX_ENTRY { return; }
++        let Some(cache) = cache() else { return; };
++        let Ok(mut bytes) = cache.bytes.lock() else { return; };
++        let old = fs::symlink_metadata(&self.path).map(|m| m.len()).unwrap_or(0);
++        let next = bytes.saturating_sub(old).saturating_add(data.len() as u64);
++        if next > LIMIT { log::warn!("GL binary cache: size limit reached; skipping write"); return; }
++        let tmp = self.path.with_extension(format!("tmp-{}", std::process::id()));
++        let write = || -> std::io::Result<()> {
++            let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
++            f.write_all(&data)?;
++            f.sync_all()?;
++            fs::rename(&tmp, &self.path)
++        };
++        match write() {
++            Ok(()) => { *bytes = next; log::info!("GL binary cache: stored {} ({} binary bytes, {} total bytes)", self.path.file_name().unwrap().to_string_lossy(), binary.buffer.len(), data.len()); }
++            Err(error) => { let _ = fs::remove_file(&tmp); log::warn!("GL binary cache: write skipped: {error}"); }
++        }
++    }
++}
