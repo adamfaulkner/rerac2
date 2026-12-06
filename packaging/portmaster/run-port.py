@@ -3,10 +3,12 @@
 import contextlib
 import ctypes
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import signal
 import stat
@@ -32,6 +34,7 @@ IMAGE = PORTMASTER / 'libs/weston_pkg_0.2.squashfs'
 IMAGE_SHA256 = '0bccaeebc11296bb1fe4278c9677cb82965c5a04bcd63745fa09d78228bc1a93'
 MODULE_SHA256 = 'fb5da57e28bd9bf2a5826a1a280dd16a44e614da8aed7f71b310bb819f3b0b5f'
 ENGINE = PORT / 'engine/rerac2'
+ENGINE_CACHE = PORT / 'engine-cache.zip'
 DATA = PORT / 'data'
 FRAMEBUFFER_LIBRARY = PORT / 'runtime/compat/libfb-pan.so'
 PROGRAM_SEED = PORT / 'program-cache.zip'
@@ -66,6 +69,44 @@ def seed_programs(cache):
         for entry in cache.iterdir():
             entry.unlink()
         print(f'Shader program seed ignored: {error}', file=sys.stderr)
+
+
+def stage_engine_cache(root, stack):
+    if not ENGINE_CACHE.is_file() or benchmark_candidate() is not None:
+        return
+    owned = root / 'engine-cache'
+    try:
+        with zipfile.ZipFile(ENGINE_CACHE) as cache:
+            entries = cache.infolist()
+            if len(entries) != 2 or {entry.filename for entry in entries} != {'engine.squashfs', 'manifest.json'}:
+                raise ValueError('Invalid engine cache inventory')
+            image = cache.getinfo('engine.squashfs')
+            if not 4 <= image.file_size <= 96 * 1024 * 1024 or image.compress_type != zipfile.ZIP_STORED:
+                raise ValueError('Invalid engine cache image')
+            if cache.getinfo('manifest.json').file_size > 16 * 1024:
+                raise ValueError('Invalid engine cache manifest')
+            manifest = json.loads(cache.read('manifest.json'))
+            # The header contains the linker's build ID. Read the small shader
+            # set in full so a loose update cannot launch an older image.
+            with ENGINE.open('rb') as binary:
+                header = hashlib.sha256(binary.read(64 * 1024)).hexdigest()
+            shaders = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                       for path in (ENGINE.parent / 'assets/shaders').glob('*.wgsl')}
+            if manifest != {'engine_header': header, 'engine_size': ENGINE.stat().st_size, 'shaders': shaders}:
+                raise ValueError('Engine cache does not match the installed executable and shaders')
+
+            owned.mkdir()
+            packed = owned / 'engine.squashfs'
+            with cache.open(image) as source, packed.open('xb') as target:
+                shutil.copyfileobj(source, target, length=1024 * 1024)
+            (owned / 'mounted').mkdir()
+        # Reading the archive checked the CRC. The loop lease keeps the RAM
+        # image read-only and releases its own device when the worker exits.
+        stack.enter_context(squashfs.LoopLease(packed, None, owned, verify_content=False))
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
+        if owned.is_dir():
+            shutil.rmtree(owned)
+        print(f'Engine cache ignored: {error}', file=sys.stderr)
 
 
 def play(bundle, display, root):
@@ -129,6 +170,12 @@ def worker(root, device):
         squashfs.mount_runtime(device, bundle, context, lease)
         linux = namespaces.Linux()
         candidate = benchmark_candidate()
+        cached = root / 'engine-cache'
+        cached_lease = cached / 'loop-lease.json'
+        if cached_lease.is_file():
+            engine_lease = json.loads(cached_lease.read_text())
+            candidate = cached / 'mounted'
+            squashfs.mount_runtime(engine_lease['device'], candidate, context, engine_lease)
         if candidate is not None:
             linux.mount(candidate, ENGINE.parent, flags=namespaces.BIND)
             linux.mount(None, ENGINE.parent, flags=(namespaces.BIND | namespaces.REMOUNT
@@ -148,6 +195,70 @@ def worker(root, device):
     return namespaces.run(run)
 
 
+@contextlib.contextmanager
+def prefer_native_gpu_frequency():
+    gpu = Path('/sys/class/devfreq/gpu')
+    minimum = gpu / 'min_freq'
+    preferred = 600_000_000
+    limit = 80_000
+    try:
+        before = int(minimum.read_text())
+        maximum = int((gpu / 'max_freq').read_text())
+        available = (gpu / 'available_frequencies').read_text().split()
+        zones = {zone.joinpath('type').read_text().strip(): zone / 'temp'
+                 for zone in Path('/sys/class/thermal').glob('thermal_zone*')}
+        sensors = (zones['cpu_thermal_zone'], zones['gpu_thermal_zone'])
+        enabled = (before < preferred and (not maximum or maximum >= preferred) and str(preferred) in available
+                   and max(int(path.read_text()) for path in sensors) < limit)
+    except (KeyError, OSError, ValueError):
+        enabled = False
+    if not enabled:
+        yield
+        return
+    try:
+        reader, writer = os.pipe2(os.O_CLOEXEC)
+    except OSError:
+        yield
+        return
+
+    try:
+        watchdog = os.fork()
+    except OSError:
+        os.close(reader)
+        os.close(writer)
+        yield
+        return
+    if watchdog == 0:
+        os.close(writer)
+        try:
+            os.setsid()
+            while not select.select([reader], [], [], 2)[0]:
+                if max(int(path.read_text()) for path in sensors) >= limit:
+                    print('Stock GPU frequency preference released at 80°C', flush=True)
+                    break
+        finally:
+            released = False
+            try:
+                if int(minimum.read_text()) == preferred:
+                    minimum.write_text(f'{before}\n')
+                released = int(minimum.read_text()) != preferred
+            finally:
+                os._exit(0 if released else 1)
+    os.close(reader)
+    try:
+        try:
+            minimum.write_text(f'{preferred}\n')
+            if int(minimum.read_text()) == preferred:
+                print('Stock GPU frequency preference active at 600 MHz', flush=True)
+        except OSError as error:
+            print(f'GPU frequency preference unavailable: {error}', file=sys.stderr)
+        yield
+    finally:
+        os.close(writer)
+        if os.waitstatus_to_exitcode(os.waitpid(watchdog, 0)[1]) != 0:
+            print('GPU frequency preference could not be restored', file=sys.stderr)
+
+
 def supervise(root):
     for name in ('runtime', 'tmp/.X11-unix', 'ipc'):
         (root / name).mkdir(parents=True)
@@ -159,7 +270,10 @@ def supervise(root):
 
     for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(signum, interrupted)
-    with squashfs.LoopLease(IMAGE, IMAGE_SHA256, root, shared_port_runtime=True) as loop:
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(prefer_native_gpu_frequency())
+        stage_engine_cache(root, stack)
+        loop = stack.enter_context(squashfs.LoopLease(IMAGE, IMAGE_SHA256, root, shared_port_runtime=True))
         pacing = framebuffer.four_buffers() if FRAMEBUFFER_LIBRARY.is_file() else contextlib.nullcontext(False)
         with foreground.ForegroundLease(PORTMASTER / 'mod_muOS.txt', MODULE_SHA256, ENGINE, root, ['rerac2-port']), pacing as paced:
             parent = os.getpid()
@@ -242,7 +356,7 @@ def play_lock():
 def main():
     if not PORT.is_relative_to(SD2) or not os.path.ismount(SD2):
         raise RuntimeError('ReRAC2 must be installed on a mounted SD2.')
-    owned = (DATA, PORT / 'settings.toml', PORT / 'memcard', PORT / 'log.txt', PROGRAM_SEED, FRAMEBUFFER_LIBRARY)
+    owned = (DATA, PORT / 'settings.toml', PORT / 'memcard', PORT / 'log.txt', ENGINE_CACHE, PROGRAM_SEED, FRAMEBUFFER_LIBRARY)
     if any(path.is_symlink() for path in owned):
         raise RuntimeError('ReRAC2 data, state and log paths must be regular SD2 paths.')
     with play_lock():
