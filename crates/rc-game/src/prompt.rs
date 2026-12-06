@@ -124,7 +124,13 @@ impl Prompt {
         };
         let t = &t[..];
         let w = gui::text_width(glyphs, t, 1.0);
-        gui::text(out, glyphs, 2, t, AT[0] - (w >> 1) as f32, AT[1], 1.0, COLOUR.to_le_bytes());
+        let x = AT[0] as i32 - (w >> 1);
+        let y = AT[1] as i32;
+        if w > 0 && !self.message && self.owner == crate::travel::PROMPT_OWNER && self.text == crate::travel::PROMPT_TEXT {
+            // Keep the hatch prompt readable against the ship's canopy and pad lights.
+            gui::frame(out, y - 3, y + 18, x - 4, x + w + 4, 0x68, 0);
+        }
+        gui::text(out, glyphs, 2, t, x as f32, y as f32, 1.0, COLOUR.to_le_bytes());
     }
 }
 

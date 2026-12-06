@@ -915,7 +915,7 @@ pub fn menu_draws(g: &GameState, text: &dyn Fn(u32) -> Vec<u8>, width: &dyn Fn(u
             // The rows' text is laid into the widget's box (`0x2eaf70`: x + 16 to the box's right edge 455, 16 a
             // line, the lines outside the box's top and bottom not drawn), the rows `scroll` up: a two-line row's
             // check box sits at y + 16 (drawn within 4 of the box), and the row takes `lines · 16`. The selected row
-            // moves the scroll by 4 a frame to sit within 4 of the box's top and bottom.
+            // moves the scroll by up to 4 a frame to keep it in the box.
             let top = my + 20.0;
             let mut y = top - m.mission_scroll as f32;
             for (k, (t, done)) in rows.iter().enumerate() {
@@ -924,8 +924,12 @@ pub fn menu_draws(g: &GameState, text: &dyn Fn(u32) -> Vec<u8>, width: &dyn Fn(u
                 let wrapped = wrap_words(&text(*t), MISSIONS_WRAP, &|s| width(2, s));
                 let n = wrapped.len().max(1) as f32;
                 if selected {
-                    if y < top + 4.0 { *scroll -= 4; }
-                    if MISSIONS_BOTTOM - 16.0 * n - 4.0 < y { *scroll += 4; }
+                    let height = 16.0 * n;
+                    // A ten-line mission leaves only seven pixels for both margins.
+                    let margin = ((MISSIONS_BOTTOM - top - height) / 2.0).floor().clamp(0.0, 4.0);
+                    let first = top + margin;
+                    let last = (MISSIONS_BOTTOM - height - margin).max(first);
+                    *scroll = (y - y.clamp(first, last)).clamp(-4.0, 4.0) as i32;
                 }
                 let (cx, cy) = (mx + 9.0, y + if n == 2.0 { 16.0 } else { 10.0 });
                 if top + 4.0 <= cy && cy <= MISSIONS_BOTTOM - 4.0 {
@@ -1343,6 +1347,31 @@ impl Flight {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ten_line_mission_stops_scrolling_with_all_lines_visible() {
+        let mut g = GameState::default();
+        g.travel.menu.page = Page::Planet;
+        g.travel.menu.missions = vec![vec![missions::Mission {
+            text: 1,
+            show: (0, 0),
+            done: (7, 0),
+            flags: 0,
+            texts: [1, 0, 0, 0],
+        }]];
+        let text = |id| if id == 1 { b"a b c d e f g h i j".to_vec() } else { Vec::new() };
+        let width = |_, bytes: &[u8]| bytes.len() as i32 * MISSIONS_WRAP;
+        for _ in 0..6 {
+            let (mut texts, mut scroll) = (Vec::new(), 0);
+            menu_draws(&g, &text, &width, &mut Vec::new(), &mut texts, &mut scroll);
+            assert_eq!(texts.iter().filter(|t| t.font == 2).count(), 10);
+            assert!(scroll.abs() <= 4);
+            g.travel.menu.mission_scroll += scroll;
+        }
+        let mut scroll = 0;
+        menu_draws(&g, &text, &width, &mut Vec::new(), &mut Vec::new(), &mut scroll);
+        assert_eq!(scroll, 0);
+    }
 
     #[test]
     fn the_flight_plays_two_variants_then_the_arrival() {

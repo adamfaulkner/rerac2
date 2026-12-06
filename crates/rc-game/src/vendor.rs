@@ -131,6 +131,8 @@ pub mod sound {
 /// The frame's GUI sprites (`0x37ba50`, mode 0) and their colours.
 const FRAME_SPRITES: [u32; 4] = [0x67, 0x68, 0x69, 0x6a];
 const FRAME_RGB: [u32; 4] = [0x442d00, 0x241700, 0xf0c070, 0xf0c070];
+/// Sprite 0x67 starts with the three solid quads of the weapons preview panel.
+const WEAPON_PREVIEW_PANEL_QUADS: usize = 3;
 /// The alphas the four sprites fade to (the third and fourth share one).
 const FRAME_ALPHA: [i32; 3] = [0x60, 0x60, 0x55];
 const SCREEN_CENTRE: [f32; 2] = [256.0, 208.0];
@@ -1149,7 +1151,17 @@ impl Vendor {
         for (k, (&id, &rgb)) in sprites.iter().zip(FRAME_RGB.iter()).enumerate() {
             let al = alpha(k.min(2));
             if al <= 0 { continue; }
-            if let Some(s) = a.sprites.get(&id) { gui::sprite(out, s, SCREEN_CENTRE, 0.0, [scale, scale], rgba((al as u32) << 24 | rgb)); }
+            if let Some(s) = a.sprites.get(&id) {
+                let start = out.len();
+                gui::sprite(out, s, SCREEN_CENTRE, 0.0, [scale, scale], rgba((al as u32) << 24 | rgb));
+                if id == FRAME_SPRITES[0] {
+                    // Scenery such as Barlow's weapon displays shows through the normal panel alpha.
+                    let opaque_at_full_fade = (al * 0x80 / FRAME_ALPHA[0]) as u8;
+                    for quad in out[start..].iter_mut().take(WEAPON_PREVIEW_PANEL_QUADS) {
+                        quad.rgba[3] = opaque_at_full_fade;
+                    }
+                }
+            }
         }
         if f < 1.0 { return; }
         let g = &a.glyphs_2;
