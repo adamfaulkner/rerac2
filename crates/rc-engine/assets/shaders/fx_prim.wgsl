@@ -45,6 +45,10 @@ struct FxVertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
     // RGBA bytes / 128 and GS F / 255, screen-space linear like the GS.
+#ifdef FX_PERSPECTIVE
+    @location(1) color: vec4<f32>,
+    @location(2) fog: f32,
+#else
 #ifdef RERAC_GLES
     @location(1) color: vec4<f32>,
 #else
@@ -54,6 +58,7 @@ struct FxVertexOutput {
     @location(2) fog: f32,
 #else
     @location(2) @interpolate(linear) fog: f32,
+#endif
 #endif
 #ifdef FX_FRAME
     // The offset from the pixel's screen place, in fractions of the view (perspective, as the GS's ST/Q).
@@ -76,8 +81,10 @@ fn vertex(v: FxVertex) -> FxVertexOutput {
     out.offset = vec2<f32>(v.offset.x * vp.w * (4.0 / 3.0) / vp.z, v.offset.y);
 #endif
 #ifdef RERAC_GLES
+#ifndef FX_PERSPECTIVE
     out.color *= out.position.w;
     out.fog *= out.position.w;
+#endif
 #endif
     return out;
 }
@@ -86,9 +93,11 @@ fn vertex(v: FxVertex) -> FxVertexOutput {
 fn fragment(raw: FxVertexOutput) -> @location(0) vec4<f32> {
     var in = raw;
 #ifdef RERAC_GLES
+#ifndef FX_PERSPECTIVE
     // Fragment position.w is reciprocal clip w.
     in.color *= raw.position.w;
     in.fog *= raw.position.w;
+#endif
 #endif
     let t = textureSample(tex, tex_sampler, in.uv);
     var ct = round(t * 255.0);

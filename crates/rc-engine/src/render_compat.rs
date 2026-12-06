@@ -390,6 +390,20 @@ mod tests {
     /// those complete pipelines are covered by the runtime capture procedure.
     #[test]
     fn all_affine_shader_interfaces_compile_as_glsl_es_310() {
+        fn conditional(source: &str) -> &str {
+            let (mut depth, mut end) = (0, 0);
+            for line in source.split_inclusive('\n') {
+                end += line.len();
+                let directive = line.trim_start();
+                if directive.starts_with("#if") { depth += 1; }
+                if directive.starts_with("#endif") {
+                    depth -= 1;
+                    if depth == 0 { return &source[..end]; }
+                }
+            }
+            panic!("unterminated shader conditional");
+        }
+
         let shaders = [
             ("TfragVertexOutput", include_str!("../assets/shaders/tfrag.wgsl")),
             ("MobyVertexOutput", include_str!("../assets/shaders/moby.wgsl")),
@@ -405,22 +419,26 @@ mod tests {
             let declaration = source.split_once(&format!("struct {name} {{")).unwrap().1
                 .split_once("\n}").unwrap().0;
             let (before_fragment, fragment) = source.split_once("@fragment").unwrap();
-            let encode = before_fragment.rsplit_once("#ifdef RERAC_GLES").unwrap().1
-                .split_once("#endif").unwrap().0;
-            let decode = fragment.split_once("    var in = raw;").unwrap().1
-                .split_once("#endif").unwrap().0;
+            let encode = conditional(&before_fragment[before_fragment.rfind("#ifdef RERAC_GLES").unwrap()..]);
+            let decode = conditional(fragment.split_once("    var in = raw;").unwrap().1);
             let fixture = format!(
                 "struct {name} {{{declaration}\n}}\n\
                  @vertex fn vertex() -> {name} {{\n\
                  var out: {name}; out.position = vec4<f32>(0.0, 0.0, 0.5, 2.0);\n\
-                 #ifdef RERAC_GLES\n{encode}\n#endif\nreturn out;\n}}\n\
+                 {encode}\nreturn out;\n}}\n\
                  @fragment fn fragment(raw: {name}) -> @location(0) vec4<f32> {{\n\
-                 var in = raw;{decode}\n#endif\nreturn vec4<f32>(in.color.rgb, 1.0);\n}}"
+                 var in = raw;{decode}\nreturn vec4<f32>(in.color.rgb, 1.0);\n}}"
             );
-            for gles in [false, true] {
-                let defs = if gles {
-                    [("RERAC_GLES".into(), ShaderDefValue::Bool(true))].into()
-                } else { Default::default() };
+            let smooth = match name {
+                "FxVertexOutput" => Some("FX_PERSPECTIVE"),
+                "SkyVertexOutput" => Some("SKY_PERSPECTIVE"),
+                _ => None,
+            };
+            for (gles, smooth) in [(false, None), (true, None)].into_iter()
+                .chain(smooth.map(|flag| (true, Some(flag))))
+            {
+                let defs = gles.then_some("RERAC_GLES").into_iter().chain(smooth)
+                    .map(|flag| (flag.into(), ShaderDefValue::Bool(true))).collect();
                 let module = Composer::default().make_naga_module(NagaModuleDescriptor {
                     source: &fixture, file_path: name, shader_defs: defs, ..Default::default()
                 }).unwrap_or_else(|err| panic!("{name}, GLES={gles}: {err:?}"));

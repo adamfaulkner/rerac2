@@ -116,3 +116,14 @@ Use a private 640×480 Weston output for `RC_CAPTURE_WINDOW=1` so the
 capture includes the handheld display lift. The Oozla spawn overlooks
 the factory facade. Use `RC_HERO_AT=273,383,121,-2.20` to check the
 nearby nanotech crate in the same profile.
+
+Set `RC_PLAY_FLY=1 RC_CAM=226,479,110,229.7,478.5,109` to frame
+the scientist on the route to the Dynamo. Capture frames 155 and 185
+with `RC_MOBY_TRACE=0b1a`. The swamp scientist starts sequence 2
+and cycles between 1 and 2 while Ratchet is elsewhere. Set
+`RC_HERO_AT=229.07791,476.53198,108.8,0` to exercise the trigger.
+The scientist should play sequence 3 and leave the scene.
+
+Use the close scientist view to check for a yellow or white flash where
+the swamp crosses the near clip plane. For the sky, capture a camera
+sweep with `RC_PLAY_SCRIPT='85-375:rstick 0.7 0.4'`.
