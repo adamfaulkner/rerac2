@@ -352,11 +352,20 @@ pub fn callbacks(w: &mut MobyWorld, host: &dyn crate::moby::MobyHost, game: &mut
     let mut frame = Vec::new();
     w.screen_fills.clear();
     w.screen_tints.clear();
+    // The handheld swamp forms the background for transparent pickups and the other world effects.
+    let swamp = if game.level == 1 && fast_effects() {
+        w.draws_first.iter().copied().find(|&id| w.mobys[id].o_class == crate::water::ocean::SWAMP)
+    } else {
+        None
+    };
+    if let Some(id) = swamp { one(w, host, game, hero_state, view, cam, id, true, &mut first, &mut frame); }
     // The ship's shadow (`0x361af8`, a first-list callback; crate::travel).
     crate::travel::draw_ship_shadow(game, view, &mut first);
     // Ratchet's hand-item glows (`0x2a7ac8`, a first-list callback of his).
     for g in &w.hero_glows { sprite(&mut first, g.size, g.push, 0.0, g.point, cam, 0xb, g.rgba, true); }
-    for id in w.draws_first.clone() { one(w, host, game, hero_state, view, cam, id, true, &mut first, &mut frame); }
+    for id in w.draws_first.clone().into_iter().filter(|&id| Some(id) != swamp) {
+        one(w, host, game, hero_state, view, cam, id, true, &mut first, &mut frame);
+    }
     let mut out = Vec::new();
     // The blob shadows first (`0x2e7ab0` runs before the callbacks' list, `0x2e7970`).
     crate::shadows::draw(&w.shadows, &mut out);

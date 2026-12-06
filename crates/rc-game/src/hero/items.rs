@@ -1193,7 +1193,14 @@ fn view_model(world: &mut MobyWorld, ctx: &mut Ctx) {
     if world.mobys.get(id).is_none() { return; }
     if ctx.hero.items.hand_class == WRENCH_CLASS {
         let m = &mut world.mobys[id];
-        if ctx.hero.items.flying == 0 && m.state == 0 { m.mode |= 1 } else { m.mode &= !1 }
+        if ctx.hero.items.flying == 0 && m.state == 0 {
+            m.mode |= 1;
+            if matches!(ctx.hero.state, 1 | 0x1d) {
+                crate::hud::marker(&mut ctx.game.markers, 1.0, id, 0xff91_7267, None, crate::moby::classes::wrench::LOOK_MARKER_FX);
+            }
+        } else {
+            m.mode &= !1;
+        }
         return;
     }
     let item = ctx.hero.items.item;

@@ -149,13 +149,20 @@ fn report(level: &LoadedLevel, mode: OcclusionMode, freeze: bool) {
 }
 
 /// `UpdateOcclusion` once per frame, at the camera `tfrag_lod` scales by 1024 (the game's 0x167240).
-/// The neighbours' fallback, debug camera off.
+/// Nearby cells supply a mask when the camera steps out of the grid.
 fn update_occlusion(frame: Option<ResMut<OcclusionFrame>>, level: Res<crate::Level>, cams: Query<&Transform, With<crate::fly_cam::FlyCam>>) {
     let (Some(mut f), Some(cam)) = (frame, cams.iter().next()) else { return };
     let eye = crate::game_camera::game_eye(cam);
     let grid = level.0.occlusion.grid.as_ref();
     let mode = f.mode;
-    f.mask = *f.state.update(grid, mode, OcclusionFallback::Neighbours, false, eye.to_array());
+    // Oozla's open swamp lets the camera move out of coverage. A mask from
+    // the last covered location can hide a large part of the new view.
+    let fallback = if cfg!(feature = "rg40xxh") && crate::level_load::level_index() == 1 {
+        OcclusionFallback::NeighboursOrAllVisible
+    } else {
+        OcclusionFallback::Neighbours
+    };
+    f.mask = *f.state.update(grid, mode, fallback, false, eye.to_array());
     if f.freeze_after_first && f.mode == OcclusionMode::Active { f.mode = OcclusionMode::Freeze; }
     f.camera = eye;
     f.cell = cell_coords(eye.to_array());
@@ -170,6 +177,7 @@ fn print_stats(frame: Option<Res<OcclusionFrame>>, time: Res<Time<Real>>, mut la
         (OcclusionMode::Off, ..) => "off".to_string(),
         (OcclusionMode::Freeze, ..) => "frozen".to_string(),
         (_, Some(m), _) => format!("mask {m}"),
+        (_, None, _) if f.mask.iter().all(|&b| b == 0xff) => "outside grid, all visible".to_string(),
         (_, None, PreviousMask::Union) => "outside grid, neighbour union".to_string(),
         (_, None, PreviousMask::Grid(m)) => format!("outside grid, previous mask {m}"),
         (_, None, PreviousMask::None) => "outside grid, all visible".to_string(),

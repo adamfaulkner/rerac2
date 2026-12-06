@@ -140,7 +140,7 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         sc[0] = wrap(sc[0] + SPEED[k][0] / 60.0);
         sc[1] = wrap(sc[1] + SPEED[k][1] / 60.0);
     }
-    let second = match kind { Kind::Swamp => true, Kind::Sea => m.pv_i(0x38) != 0, Kind::Sheet => m.pv_i(0x00) < 0 };
+    let second = match kind { Kind::Swamp => !crate::fx::fast_effects(), Kind::Sea => m.pv_i(0x38) != 0, Kind::Sheet => m.pv_i(0x00) < 0 };
     if second { w.register_draw(id) } else { w.register_draw_first(id) }
 }
 
@@ -165,7 +165,8 @@ pub fn draw(w: &MobyWorld, id: usize, game: &crate::game::GameState, hero_state:
     let m = &w.mobys[id];
     let Some(kind) = Kind::of(m.o_class) else { return };
     let c = |o: usize| m.pv_i(o) as u32;
-    let z = game.water_z;
+    let simple_swamp = kind == Kind::Swamp && crate::fx::fast_effects();
+    let z = if simple_swamp { game.water_base } else { game.water_z };
     let flat = |v: V3| set_len([v[0], v[1], 0.0], 1.0);
     let (f, l) = (flat(rows[0]), flat(rows[1]));
     let at = |a: f32, b: f32| -> V3 { let p = add(add(scale(f, a), scale(l, b)), cam); [p[0], p[1], z] };
@@ -193,7 +194,8 @@ pub fn draw(w: &MobyWorld, id: usize, game: &crate::game::GameState, hero_state:
     let tile = tile(kind, m, hero_state);
     if tile <= 0.0 { return; }
     let colour = |p: V3| lerp_rgba((len(sub(p, cam)) / (tile * 2.0)).min(1.0), c(0x0c), c(0x10));
-    for (layer, sc) in game.water_scroll.iter().enumerate() {
+    let layers = if simple_swamp { 1 } else { game.water_scroll.len() };
+    for (layer, sc) in game.water_scroll.iter().take(layers).enumerate() {
         let lift = match kind {
             Kind::Swamp => 0.0,
             Kind::Sea => (layer + 1) as f32 * 0.05,
@@ -209,7 +211,7 @@ pub fn draw(w: &MobyWorld, id: usize, game: &crate::game::GameState, hero_state:
                 let corners = [p(0.0, 0.0), p(0.0, tile), p(tile, 0.0), p(tile, tile)];
                 out.push(FxQuad {
                     fx,
-                    additive: true,
+                    additive: !simple_swamp,
                     corners,
                     st: [st(x, y), st(x, y + tile), st(x + tile, y), st(x + tile, y + tile)],
                     rgba: corners.map(colour),
