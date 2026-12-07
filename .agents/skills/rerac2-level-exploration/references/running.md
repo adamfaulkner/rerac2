@@ -18,9 +18,10 @@ RERAC2_QA_HANDHELD=1 .devcontainer/with-validation-display.sh \
 python3 -B tools/handheld/qa.py report work/qa/local
 ```
 
-The default budget is 5,400 game ticks for each case. Use `--levels 0-1,5,22,25`
-and `--ticks 1280` for a short pilot. Run the two disc revisions into different
-output directories. The exact-tick survey batches four simulation ticks per
+The default ceiling is 5,400 game ticks per case. Scripted replays use their
+own shorter ceilings based on their last input and milestone. Use
+`--levels 0-1,5,22,25` and `--ticks 1280` for a short pilot. Run disc revisions
+into different output directories. The exact-tick survey batches four simulation ticks per
 rendered frame. Use `--ticks-per-frame 1` to isolate the timing of a visual
 finding. The handheld runs on the real game clock.
 
@@ -68,8 +69,10 @@ ambush case checks two different visible struggle poses, then the scientist's
 reaction and dive. The swamp rescue checks treading water, the approach and
 the dive. The Dynamo case verifies the pickup from a separate checkpoint with
 an inventory event. The wrench replay holds R1 throughout three presses of
-Square and checks every launch, return and catch. The Aranos branch requires
-active gameplay after the arrival on Oozla. Positions are game-space coordinates. Use
+Square and checks every launch, return and catch. The Grelbin replays verify
+grounding and double-jumps after the south teleporter and on the cave stairs.
+The Aranos branch requires active gameplay after the arrival on Oozla.
+Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
 
 For any level where the opening scenes consume the budget, keep the scene

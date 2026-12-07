@@ -146,9 +146,9 @@ frames and usable gameplay images.
 The final follow-up in `work/handheld/qa-all-checkpoints-variants-v200/`
 completed 94 checkpoint starts with 634 captures and zero automated
 failures. Of the five visual flags, one shows Ratchet swimming in deep
-water and four show the Grelbin camera following fatal falls after
-Ratchet left a ledge. Adjacent frames show the checkpoint area again
-after recovery. Three checkpoint probes spent most of their 900 ticks
+water and four show the Grelbin camera following fatal falls. The
+follow-up below reproduces the Grelbin falls on supported terrain.
+Three checkpoint probes spent most of their 900 ticks
 in scenes, and Grelbin checkpoint 104 stalled at a metal divider.
 These starts provide partial route coverage.
 
@@ -156,3 +156,35 @@ The updated image at `work/handheld/qa-arm-chunk-aware/engine.squashfs` passed
 the firmware ABI and Cortex-A53 runtime checks. The queue in
 `work/handheld/qa-handheld-chunk-aware-queue.log` waits for idle MuOS, then
 runs the entry and checkpoint suites with the native clock.
+
+## Regression replays
+
+The repeated-wrench case holds R1 throughout three Square presses and
+requires each throw to launch, reverse and return to Ratchet's hand. The
+archived interrupted catch missed the second press. The current replay
+completes all three throws on both tested disc revisions and on the
+elapsed game clock. See `work/handheld/qa-wrench-repeat-v200/`,
+`work/handheld/qa-wrench-repeat-v101/` and
+`work/handheld/qa-wrench-repeat-elapsed/`.
+
+The Grelbin fall captures led to a second collision finding. The lower
+cave has floor under each recorded fall, but the 48-unit probe extended
+below the collision grid. The capsule could touch ground and still leave
+Ratchet in the fall state. The same failure occurs after the ordinary
+south teleporter. The hero's ground probes now clip to the grid along the
+actual ray, including the second probe through a liquid. The fixed
+teleporter replay grounds Ratchet on both tested disc revisions, and the
+checkpoint 102 replay lands on the lit stairs. The two automated cases
+pass on both disc revisions and fail on the earlier binary at the missing
+grounding or jump milestone. Three of the teleporter captures show its
+authored black fade. See `work/handheld/qa-grelbin-route/`,
+`work/handheld/qa-teleporter-fixed-v200/` and
+`work/handheld/qa-stairs-fixed-v200/`.
+
+The temporal render check found the known partial world draws in dense
+fixed-camera sequences for Barlow, Joba, Yeedil and level 26. None of
+the matched corrected sequences crossed the alert threshold. The
+report records skipped sampling windows explicitly. A fresh baseline
+replay reproduced the Yeedil omission, while the timing of the Barlow
+omission varied across repeats. See
+`work/handheld/qa-temporal-render/findings.md`.
