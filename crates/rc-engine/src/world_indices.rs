@@ -194,9 +194,9 @@ struct VisibleIndices(HashMap<AssetId<Mesh>, IndexStream>);
 fn compact(
     terrain: Option<Res<crate::tfrag_lod::TfragLodState>>,
     ties: Option<Res<crate::tie_lod::TieLodState>>,
-    mut sources: Query<&mut WorldIndices>,
+    mut sources: Query<(&mut WorldIndices, &mut Visibility)>,
     mut visible: ResMut<VisibleIndices>,
-    mut draws: Query<(&Mesh3d, &mut Visibility), Or<(With<MeshMaterial3d<crate::tfrag_render::TfragMaterial>>, With<WorldIndices>)>>,
+    mut draws: Query<(&Mesh3d, &mut Visibility), (With<MeshMaterial3d<crate::tfrag_render::TfragMaterial>>, Without<WorldIndices>)>,
     mut state: Local<CompactionState>,
 ) {
     let _timing = crate::benchmark::scope(crate::benchmark::Phase::Indices);
@@ -206,13 +206,16 @@ fn compact(
         (lod != crate::tie_lod::LOD_CULLED).then_some(lod)
     });
     state.live.clear();
-    for mut source in &mut sources {
+    for (mut source, mut visibility) in &mut sources {
         state.live.insert(source.mesh);
         let selection = match source.source {
             GeometrySource::Terrain(_) => &state.terrain,
             GeometrySource::Tie(_) => &state.ties,
         };
         source.update(selection);
+        // A dormant prop batch retains WorldIndices while Mesh3d is suspended.
+        // Update its visibility here so the dormant-mesh system can restore it.
+        visibility.set_if_neq(if source.published.count == 0 { Visibility::Hidden } else { Visibility::Inherited });
         if visible.0.get(&source.mesh).is_none_or(|old| !Arc::ptr_eq(&old.bytes, &source.published.bytes)) {
             visible.0.insert(source.mesh, source.published.clone());
         }
