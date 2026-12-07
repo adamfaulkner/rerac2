@@ -48,6 +48,8 @@ pub struct Mobys {
     pub hero_moby: Option<usize>,
     /// The collision snapshot of the last rebuild (when a moby moved) and the grid it was taken with.
     pub snap: Option<Snapshot>,
+    /// Static Museum exhibit geometry for follow-camera clearance only.
+    pub follow_obstacles: Vec<rc_game::camera::FollowObstacle>,
     /// Created mobys by moby index.
     pub created: HashMap<usize, Created>,
     /// Created mobys posed from another's joints (Ratchet's worn items: [`Mobys::skin_worn`]): their palettes.
@@ -750,8 +752,9 @@ impl Mobys {
         let coll = Arc::new(blobs.collision.into_iter().map(|(c, b)| (c as i16, b)).collect());
         let mut snap = None;
         take_snapshot(&mut snap, &world, &coll, host);
+        let follow_obstacles = if game.level == 21 { museum_follow_obstacles(&world, &m.classes) } else { Vec::new() };
         let rails = g2::grind_paths(&lv.gameplay).map_err(|e| eprintln!("mobys: grind paths: {e}")).unwrap_or_default();
-        Mobys { world, shadow_casters: Default::default(), shadow_tris: Default::default(), coll, cache: Arc::new(Mutex::new(PoseCache::default())), hero_moby, snap, created: HashMap::new(), skinned: HashMap::new(), canopy: None, canopy_frame: None, loop_slots: HashMap::new(), hero_chains, hero_targets, hero_seconds, hold, chains, rails, level: {
+        Mobys { world, shadow_casters: Default::default(), shadow_tris: Default::default(), coll, cache: Arc::new(Mutex::new(PoseCache::default())), hero_moby, snap, follow_obstacles, created: HashMap::new(), skinned: HashMap::new(), canopy: None, canopy_frame: None, loop_slots: HashMap::new(), hero_chains, hero_targets, hero_seconds, hold, chains, rails, level: {
             let mut l = rc_game::level::LevelData::load(&lv.gameplay);
             l.height_map = lv.height_map.clone();
             l.items = lv.menu_tables.items.clone();
@@ -763,6 +766,42 @@ impl Mobys {
         }, footstep_base: footstep_base(&lv.gameplay), left_out }
     }
 
+}
+
+/// The oversized static weapon exhibit lacks collision. The follow camera can test its visible model after a bound
+/// check, including the gaps around it that a bounding sphere alone would hide.
+fn museum_follow_obstacles(world: &MobyWorld, classes: &[rc_formats::moby::LevelMobyClass]) -> Vec<rc_game::camera::FollowObstacle> {
+    use rc_game::hero::physics::{add, scale, through};
+    const EXHIBIT: i16 = 0x12d1;
+    let Some(display) = classes.iter().find(|c| c.o_class == i32::from(EXHIBIT) && c.class.header.collision == 0) else {
+        return Vec::new();
+    };
+    let mut obstacles = Vec::new();
+    for m in world.mobys.iter().filter(|m| m.o_class == EXHIBIT && m.state < 0x80 && m.mode & 0x81 == 0 && m.instance.is_some()) {
+        let mut min = [f32::INFINITY; 3];
+        let mut max = [f32::NEG_INFINITY; 3];
+        let mut triangles = Vec::new();
+        for mesh in &display.class.high_lod {
+            let positions: Vec<_> = mesh.vertices.iter().map(|v| {
+                let local = scale(v.packed_position().map(f32::from), m.scale / 1024.0);
+                add(m.pos, through(&m.rows, local))
+            }).collect();
+            for face in &mesh.triangles {
+                let triangle = [face.a, face.b, face.c].map(|i| positions[i as usize]);
+                for pos in triangle {
+                    for (axis, x) in pos.into_iter().enumerate() {
+                        min[axis] = min[axis].min(x);
+                        max[axis] = max[axis].max(x);
+                    }
+                }
+                triangles.push(triangle);
+            }
+        }
+        if min.iter().zip(max).all(|(&lo, hi)| lo.is_finite() && hi.is_finite() && lo < hi) {
+            obstacles.push(rc_game::camera::FollowObstacle { bounds: [min, max], triangles });
+        }
+    }
+    obstacles
 }
 
 /// Maktar's arena challenges, read from the level's overlay (rc_game::moby::classes::arena::read_challenges) when its
