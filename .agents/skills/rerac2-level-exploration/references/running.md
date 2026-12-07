@@ -131,7 +131,8 @@ Gameplay views record Ratchet's local up, the camera height and distance, and
 whether a fade or wipe covers the screen. Use `minimum` and `maximum` to
 bound values on a matching milestone. The Boldan replay checks positive
 height above the rotating wall. The Museum replay checks that the camera
-pulls in when it would otherwise sit behind the exhibit.
+pulls in when it would otherwise sit behind the exhibit. Its near and side
+poses check triangle clearance with Ratchet already inside the model's bounds.
 Use `report --check` for automated runs. A failed assertion or a case from
 the recorded plan without a result makes the command fail. The report keeps
 visual leads and incomplete exploratory routes available for review.
