@@ -56,6 +56,7 @@ use crate::hero::physics::{add, add_rot, atan2, dist, dist2, set_len, sub, V3};
 use crate::moby::attach::{angles_of, rows_of, turn, Carrier, Kind, Member};
 use crate::moby::hits::HitTemplate;
 use crate::moby::{ai, mode, Ctx, MobyWorld};
+use rc_formats::disc::boot::BootRevision;
 use super::props::{set_seq, wrapped};
 
 /// The spawner, its frame, the floor plate.
@@ -370,17 +371,22 @@ pub struct Challenge {
     pub waves: Vec<Wave>,
 }
 
-/// `$gp+0x2160`: the challenges' table, 14 pointers to their records (Maktar's overlay; L02 `0x1b1150`).
-pub const CHALLENGE_TABLE: u32 = 0x1aef_f0 + 0x2160;
+/// The challenges' table, 14 pointers to their records in Maktar's overlay.
+pub fn challenge_table(revision: BootRevision) -> u32 {
+    match revision {
+        BootRevision::Us101 => 0x1b1190,
+        BootRevision::Us200 => 0x1b1150,
+    }
+}
 pub const CHALLENGE_COUNT: usize = 14;
 
-/// The challenges as the level's overlay holds them ([`CHALLENGE_TABLE`]; `read(address, length)` its bytes): the
+/// The challenges as the level's overlay holds them ([`challenge_table`]; `read(address, length)` its bytes): the
 /// data the master plays, read at load (crate::level::LevelData::arena) rather than kept in the port, so a level's
 /// own table (or a mod's) is the one played. None when the table or a record is not there.
-pub fn read_challenges(read: &dyn Fn(u32, usize) -> Option<Vec<u8>>) -> Option<Vec<Challenge>> {
+pub fn read_challenges(read: &dyn Fn(u32, usize) -> Option<Vec<u8>>, revision: BootRevision) -> Option<Vec<Challenge>> {
     let word = |b: &[u8], o: usize| i32::from_le_bytes(b[o..o + 4].try_into().unwrap());
     let half = |b: &[u8], o: usize| i16::from_le_bytes(b[o..o + 2].try_into().unwrap());
-    let table = read(CHALLENGE_TABLE, 4 * CHALLENGE_COUNT)?;
+    let table = read(challenge_table(revision), 4 * CHALLENGE_COUNT)?;
     (0..CHALLENGE_COUNT).map(|n| {
         let rec = read(word(&table, 4 * n) as u32, 0x18)?;
         let count = usize::try_from(word(&rec, 0)).ok().filter(|&c| c <= 0x40)?;

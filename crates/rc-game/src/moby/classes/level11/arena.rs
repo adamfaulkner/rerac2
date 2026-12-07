@@ -46,6 +46,7 @@
 
 use crate::hero::physics::{add_rot, approach, atan2, dist, dist2, set_len, sub, V3};
 use crate::moby::{ai, Ctx, MobyWorld};
+use rc_formats::disc::boot::BootRevision;
 use super::super::arena as maktar;
 
 /// The arena's master, its spawners and its crowd.
@@ -168,15 +169,20 @@ pub struct Challenge {
     pub waves: Vec<Wave>,
 }
 
-/// `$gp+0x24e8`: the challenges' table, 13 pointers.
-pub const CHALLENGE_TABLE: u32 = 0x1aef_f0 + 0x24e8;
+/// The challenges' table, 13 pointers in Joba's overlay.
+pub fn challenge_table(revision: BootRevision) -> u32 {
+    match revision {
+        BootRevision::Us101 => 0x1b14f8,
+        BootRevision::Us200 => 0x1b14d8,
+    }
+}
 pub const CHALLENGE_COUNT: usize = 13;
 
 /// The challenges as the level's overlay holds them (crate::level::LevelData::joba; `read(address, length)`).
-pub fn read_challenges(read: &dyn Fn(u32, usize) -> Option<Vec<u8>>) -> Option<Vec<Challenge>> {
+pub fn read_challenges(read: &dyn Fn(u32, usize) -> Option<Vec<u8>>, revision: BootRevision) -> Option<Vec<Challenge>> {
     let word = |b: &[u8], o: usize| i32::from_le_bytes(b[o..o + 4].try_into().unwrap());
     let half = |b: &[u8], o: usize| i16::from_le_bytes(b[o..o + 2].try_into().unwrap());
-    let table = read(CHALLENGE_TABLE, 4 * CHALLENGE_COUNT)?;
+    let table = read(challenge_table(revision), 4 * CHALLENGE_COUNT)?;
     (0..CHALLENGE_COUNT).map(|n| {
         let rec = read(word(&table, 4 * n) as u32, 0x18)?;
         let count = usize::try_from(word(&rec, 0)).ok().filter(|&c| c <= 0x40)?;
