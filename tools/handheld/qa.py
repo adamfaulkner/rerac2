@@ -67,7 +67,8 @@ PROFILE_ON = (
     'ENDAKO_PROP_DISTANCE DORMANT_MESHES SPARSE_RECORDS'
 ).split()
 PROFILE_OFF = 'MSAA SHADOWS MOBY_METAL MOBY_GLOW SWAY'.split()
-LOG_FAILURE = re.compile(r'panicked at|Validation Error|GL_INVALID_|[Dd]evice (?:[Ll]ost|is lost)|out of memory')
+LOG_FAILURE = re.compile(r'panicked at|Validation Error|GL_INVALID_|[Dd]evice (?:[Ll]ost|is lost)|out of memory'
+                         r'|chunk switch: .* (?:has no chunk|not read)')
 ACTOR_TRACE = re.compile(
     r'^moby trace tick (?P<tick>\d+): #(?P<index>\d+) class (?P<moby_class>0x[0-9a-f]+) '
     r'state (?P<state>\d+) sub \d+ .*? drawn (?P<drawn>\d+) .*? seq (?P<seq>\d+)/(?P<target_seq>\d+) '
@@ -243,7 +244,10 @@ def local(args):
                    RC_WINDOW_SIZE='640x480')
     libdir = subprocess.check_output(['rustc', '--print', 'target-libdir'], text=True).strip()
     profile['LD_LIBRARY_PATH'] = str(args.engine.parent / 'deps') + ':' + libdir
-    env = {k: v for k, v in os.environ.items() if not k.startswith(('RC_', 'RERAC2_', 'WGPU_'))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('RC_', 'RERAC2_', 'WGPU_'))} | profile
+    probe = subprocess.run([args.engine, '--version-json'], env=env, text=True, capture_output=True, timeout=30)
+    if probe.returncode:
+        raise SystemExit(f'QA engine did not start (exit {probe.returncode}). {probe.stderr.strip()}')
     for name, level, extra, required in plan_cases(args):
         folder = begin_case(args.output, name, level, extra, required, args.ticks, 'local')
         if folder is None:
@@ -253,7 +257,7 @@ def local(args):
         argv = [str(args.engine), '--data-dir', str(args.data)]
         with log.open('w') as out:
             try:
-                status = subprocess.run(argv, env=env | profile | overrides | {'RC_QA_FRAMES': str(folder / 'frames')},
+                status = subprocess.run(argv, env=env | overrides | {'RC_QA_FRAMES': str(folder / 'frames')},
                                         stdout=out, stderr=subprocess.STDOUT, timeout=args.timeout).returncode
             except subprocess.TimeoutExpired:
                 status = 124
