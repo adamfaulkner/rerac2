@@ -41,12 +41,15 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
     let interval = std::env::var("RC_QA_CAPTURE_EVERY").ok().map(|s| s.parse::<u64>())
         .transpose()?.unwrap_or(SAMPLE_TICKS);
     anyhow::ensure!(interval > 0, "QA capture interval must be positive");
+    let first_sample = std::env::var("RC_QA_CAPTURE_FROM").ok().map(|s| s.parse::<u64>())
+        .transpose()?.unwrap_or(36);
+    anyhow::ensure!(first_sample > 0, "QA first capture tick must be positive");
     let route = std::env::var("RC_QA_ROUTE").ok().map(|s| Route::parse(&s)).transpose()?;
     app.insert_resource(Survey {
         ticks: 0, budget: ticks, level: -1, active: 0, recoveries: 0, stalls: 0,
         visited: HashMap::new(), hazards: HashMap::new(), probe_from: None, heading: 0.0, jump_at: None,
         recovery_frame: None, pending: Vec::new(), capture_dir,
-        images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: 36, interval, done_at: None,
+        images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: first_sample, interval, done_at: None,
         waypoints, waypoint: 0, last_progress: None, checkpoint: None, stuck_probe: false,
         owned_items: Vec::new(),
         return_from_vendor: false, route,
