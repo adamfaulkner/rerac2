@@ -71,3 +71,8 @@ sweep starts from the idle MuOS menu using the recipe in the exploration skill.
   GLES profile with dedicated index buffers. The Boldan capture matches the
   shared-buffer control pixel for pixel. See
   `work/handheld/qa-index-buffers/results.json`.
+- The first visible scenery was complete in the Barlow, Joba, Snivelak,
+  Grelbin, Yeedil and level 26 startup replays. The renderer now finishes the
+  initial draws before revealing the scene and starting gameplay. The title
+  accepted Start and Aranos-to-Oozla resumed play after landing. See
+  `work/handheld/qa-first-frames/`.

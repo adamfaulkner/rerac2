@@ -40,7 +40,7 @@ pub const HANDHELD_SIZE: UVec2 = UVec2::new(640, 480);
 
 /// The offscreen image every game camera renders into, and its current size (physical pixels).
 #[derive(Resource, Clone, Debug)]
-#[cfg_attr(feature = "rg40xxh", derive(bevy::render::extract_resource::ExtractResource))]
+#[derive(bevy::render::extract_resource::ExtractResource)]
 pub struct GameFrame {
     pub image: Handle<Image>,
     pub size: UVec2,
@@ -220,6 +220,7 @@ impl Plugin for DisplayPlugin {
         }
         app.insert_resource(GameFrame { image, size })
             .insert_resource(settings)
+            .add_plugins(crate::presentation::PresentationPlugin)
             .add_observer(redirect)
             .add_systems(PostUpdate, (place_boxed, box_views, fly_view, refresh_resized_targets
                 .after(ResizeTargets)

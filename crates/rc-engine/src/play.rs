@@ -39,6 +39,7 @@ impl Plugin for PlayPlugin {
         println!("{}", input_map::CONTROLS);
         app.insert_resource(if fly { CameraSource::Fly } else { CameraSource::Play })
             .insert_resource(PadScript(script))
+            .init_resource::<crate::presentation::PreparedWorld>()
             .init_resource::<PadFrame>()
             .init_resource::<CanopyDraw>()
             .init_resource::<ShotDraw>()
@@ -52,7 +53,7 @@ impl Plugin for PlayPlugin {
             .add_systems(PostUpdate, draw_shots.before(bevy::asset::AssetEventSystems))
             .add_systems(PostUpdate, occlusion_mode.before(crate::occlusion::OcclusionSet))
             .add_systems(RunFixedMainLoop, (publish_placed_frame, play_camera::apply).chain().in_set(RunFixedMainLoopSystems::AfterFixedMainLoop))
-            .add_systems(crate::level_switch::LevelUnload, (unload, crate::level_switch::remove::<GameHud>, crate::level_switch::remove::<crate::mobys::CreatedDraw>, crate::level_switch::reset::<CanopyDraw>, crate::level_switch::reset::<ShotDraw>));
+            .add_systems(crate::level_switch::LevelUnload, (unload, crate::level_switch::remove::<GameHud>, crate::level_switch::remove::<crate::mobys::CreatedDraw>, crate::level_switch::reset::<CanopyDraw>, crate::level_switch::reset::<ShotDraw>, crate::level_switch::reset::<crate::presentation::PreparedWorld>));
         if cfg!(feature = "rg40xxh") {
             app.add_systems(Update, hide_world_during_movie);
         }
@@ -444,7 +445,7 @@ fn tick(
     mut commands: Commands,
     mut level: ResMut<crate::Level>,
     play: Option<ResMut<Play>>,
-    front: Option<Res<crate::front_end::FrontEndState>>,
+    mut presentation: crate::presentation::PlayPresentation,
     frame: Res<PadFrame>,
     script: Res<PadScript>,
     source: Res<CameraSource>,
@@ -461,7 +462,7 @@ fn tick(
     // The game drives the particles (crate::particles of rc_game on the shared pool; R&C1's own tick stays off).
 
     // The front end's layer is up: the game waits (as R&C1's tick does under its front end).
-    if front.is_some_and(|f| !f.done()) { return; }
+    if presentation.front_end_active() { return; }
     // The Sound page's volumes (rc_game::menus::opt, the card's save data; `RC_AUDIO_MUSIC` / `RC_AUDIO_SFX` win).
     if let (Some(out), Some(c)) = (audio.as_deref_mut(), card.as_deref()) {
         out.sync_options(&c.save);
@@ -490,6 +491,8 @@ fn tick(
             commands.remove_resource::<Carry>();
             commands.insert_resource(PlayView { view: camera_view(&p.camera, p.camera.pos, p.camera.rows), tan_half_fov: play_camera::GAME_TAN_HALF_FOV, far: p.game.view_far * 1024.0 });
             commands.insert_resource(p);
+        } else {
+            presentation.prepare_world();
         }
         return;
     };
@@ -500,7 +503,10 @@ fn tick(
         || p.game.vendor_virtual.is_some() || p.vendor.menu.is_some()) {
         p.finish_placed(occl.as_deref_mut(), anim.as_deref_mut());
     }
-    if level.0.collision.is_none() { return; }
+    if level.0.collision.is_none() {
+        presentation.prepare_world();
+        return;
+    }
     // The HUD can draw between ticks or after several. Keep only the latest tick's markers.
     p.game.markers.clear();
     if p.mobys.is_none() {
@@ -590,8 +596,17 @@ fn tick(
             records.iter().map(|r| (r.class as i16, r.pos, r.rot, usize::try_from(r.pvar_index).ok().and_then(|i| pvars.get(i)).cloned().unwrap_or_default())).collect(),
         );
         // `entry`'s landing on arrival (rc_game::travel): after a trip by the ship, the landing scene at the start.
-        if fresh { travel_arrival(p, lv); }
+        if fresh {
+            travel_arrival(p, lv);
+            if p.game.travel.phase == rc_game::travel::Phase::Landing {
+                // Load the landing's actors and initial blackout before the destination can be presented.
+                mode_changes(p, &mut level.0);
+            }
+        }
+        p.placed_pending = true;
+        presentation.prepare_world();
     }
+    if !presentation.gameplay_ready() { return; }
     // `0x2fa968`: the NPC busy word cleared each frame (its holders set it again every tick they want the HUD off:
     // rc_game::moby::talk::busy).
     p.game.npc_busy = false;
@@ -630,6 +645,7 @@ fn tick(
             commands.insert_resource(ReturnToFrontEnd);
             commands.remove_resource::<Play>();
             commands.remove_resource::<Carry>();
+            commands.insert_resource(crate::presentation::PreparedWorld::default());
             return;
         } else if p.leaving.is_none() {
             println!("play: leaving level {} for level {to}", p.game.level);

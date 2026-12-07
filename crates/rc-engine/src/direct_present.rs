@@ -5,7 +5,6 @@ use bevy::core_pipeline::FullscreenShader;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 use bevy::render::camera::{CameraRenderGraph, ExtractedCamera};
-use bevy::render::extract_resource::ExtractResourcePlugin;
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::binding_types::texture_2d;
 use bevy::render::render_resource::{
@@ -28,7 +27,6 @@ pub struct DirectPresentPlugin;
 
 impl Plugin for DirectPresentPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(ExtractResourcePlugin::<GameFrame>::default());
         app.add_systems(Startup, spawn);
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render.init_resource::<PresentSource>()
