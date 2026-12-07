@@ -183,7 +183,7 @@ impl Survey {
         if flight { return flight_pad(self.active); }
         // A ledge hang waits for a fresh Cross press. Keep the stick neutral so a
         // backwards jump cannot pull Ratchet off the ledge.
-        if matches!(hero.state, 0x17..=0x1b) {
+        if matches!(hero.state, 0x17..=0x1b) && !self.route.as_ref().is_some_and(Route::using_pad_script) {
             self.probe_from = None;
             self.jump_at = None;
             if matches!(hero.state, 0x18..=0x1a) && play.pad.held & button::CROSS == 0 {

@@ -291,3 +291,23 @@ ABI checks and Cortex-A53 loader tests. Its service waits for reachable,
 idle MuOS and then runs all 35 entry and route cases before surveying
 unvisited checkpoint areas. No device case had started at the last
 check. See `work/handheld/qa-handheld-guided-queue.log`.
+
+## Lift and gadget progression
+
+- The Maktar west dock lift stayed at its upper berth when the ordinary
+  entry replay reached the lower dock. Its original update dispatch calls
+  the same lift behavior used on Endako. Restoring that dispatch passed all
+  16 grounded steps on both disc revisions and clocks. The old build
+  reached 14 steps and stopped at the lift base. See
+  `work/handheld/qa-maktar-route/lift-focused-*`.
+- The Endako roof replay activates checkpoint 222, earns the Swingshot
+  from the scene, attaches to the anchor, and lands on the far roof.
+  The underlying replay reached all of these events on both disc versions
+  with both clocks. See `work/handheld/qa-ground-stable-triage/`.
+- Joba's first arena reward set the Gravity Boots inventory byte, while a
+  duplicate movement flag stayed false and overwrote the byte on save.
+  Movement now reads the inventory byte and loading can restore the prize
+  from the recorded first win. The save regression uses both extracted
+  templates. Boldan's focused replay checks the uniform owned-item path
+  against the rotating walkway; a paired run without boots falls off.
+  See `work/handheld/qa-ground-stable-triage/`.

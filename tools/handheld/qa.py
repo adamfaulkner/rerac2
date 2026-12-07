@@ -110,12 +110,38 @@ BRANCHES = {
                                 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '520',
                                 'RC_MOBY_TRACE': '47', 'RC_MOBY_TRACE_EVERY': '3',
                                 'RC_PLAY_SCRIPT': '70-420:press R1,76:press SQUARE,210:press SQUARE,315:press SQUARE'}, {1}),
+    'maktar-dock-lift': (2, {
+        'RC_QA_TICKS': '1550', 'RC_QA_CAPTURE_EVERY': '36',
+        'RC_QA_ROUTE': """
+            walk 500 325 116.65; walk 500 330 114.50; walk 500 337 111.15;
+            walk 500 346 109.90; walk 496 359 109.91; walk 486 361 110.0;
+            walk 478 366 110.0; walk 471 373 110.0; walk 465 379 110.0;
+            walk 457 389 110.0; walk 452.4 397 110.0; walk 452.4 407 110.0;
+            walk 452.4 414 110.0; walk 452.4 415.5 110.0;
+            walk 452.4 415.5 120.0; walk 452.4 419.5 120.0
+        """,
+    }, {2}),
+    'endako-swingshot': (3, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '413.0203,242.74306,160.31555,-2.0408523',
+        'RC_QA_TICKS': '570', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_PLAY_SCRIPT': (
+            '35-115:stick 0 -1,300-355:stick -0.8 -0.6,356-395:stick -0.3 -0.95,396-560:press CIRCLE'
+        ),
+        'RC_QA_ROUTE': 'walk 397.60 219.14 161',
+    }, {3}),
     'todano-ship-ramp': (12, {
         'RC_SCENES': '0', 'RC_HERO_AT': '338.68,118.21,136.05,-0.52',
         'RC_QA_TICKS': '140', 'RC_QA_CAPTURE_EVERY': '12',
         'RC_PLAY_SCRIPT': '0-7:stick 0 -1,8-34:stick 0 0',
         'RC_QA_ROUTE': 'walk 339.98 118.05 136.46',
     }, {12}),
+    'boldan-magnetic-wall': (13, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '322.5,304.9,178.2,0',
+        'RC_GIVE_ITEMS': '19,10', 'RC_QA_TICKS': '276',
+        'RC_QA_ROUTE': 'pad 0-240:stick 0 -1,270:stick 0 0',
+        'RC_QA_WAYPOINTS': '325.25,304.07,165', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_MOBY_TRACE': '0d65', 'RC_MOBY_TRACE_EVERY': '3',
+    }, {13}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
                                  'RC_QA_WAYPOINTS': '263.5,197.6,13',
@@ -166,9 +192,29 @@ MILESTONES = {
         for throw in range(1, 4)
         for phase, state in (('launches', 10), ('returns', 11), ('reaches the hand', 0))
     ],
+    'maktar-dock-lift': [
+        dict(label='checkpoint active on the approach', match=dict(event='checkpoint', level=2)),
+        dict(label='grounded at the lift base', match=dict(event='route_step', level=2, index=13)),
+        dict(label='lift carries Ratchet to the upper floor', match=dict(event='route_step', level=2, index=14)),
+        dict(label='grounded on the upper dock', match=dict(event='route_step', level=2, index=15)),
+    ],
+    'endako-swingshot': [
+        dict(label='roof checkpoint activated', match=dict(event='progress', level=3, checkpoint=222)),
+        dict(label='Swingshot awarded by the scene', match=dict(event='item', level=3, item=13)),
+        dict(label='Swingshot aims at the anchor', match=dict(event='view', level=3, mode=0, state=0x23)),
+        dict(label='Swingshot pulls Ratchet across', match=dict(event='view', level=3, mode=0, state=0x24)),
+        dict(label='grounded on the far roof', match=dict(event='route_step', level=3, index=0)),
+    ],
     'todano-ship-ramp': [
         dict(label='ship-ramp ledge climb', match=dict(event='ledge_climb', level=12)),
         dict(label='grounded on the ship ramp', match=dict(event='route_step', level=12, index=0)),
+    ],
+    'boldan-magnetic-wall': [
+        dict(label='Ratchet triggers the walkway rotation',
+             match=dict(event='actor', level=13, index=571, moby_class='0x0d65', state=2)),
+        dict(label='walkway finishes rotating',
+             match=dict(event='actor', level=13, index=571, moby_class='0x0d65', state=7)),
+        dict(label='Ratchet traverses the upright section', match=dict(event='waypoint', level=13, index=0)),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),

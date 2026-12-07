@@ -1,11 +1,13 @@
 //! Grounded route steps driven through the same pad and physics as ordinary play.
 
+use crate::input_map::Script;
 use rc_game::{hero::{physics::V3, Hero}, pad::{button, PadInput}};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 enum Step {
     Walk(V3),
     Jump { goal: V3, radius: f32 },
+    Pad(Script),
 }
 
 #[derive(Debug)]
@@ -13,6 +15,7 @@ pub(super) struct Route {
     steps: Vec<Step>,
     reached: usize,
     jump: Option<Jump>,
+    pad_tick: u64,
     failed: bool,
 }
 
@@ -25,9 +28,14 @@ struct Jump {
 impl Route {
     pub(super) fn parse(route: &str) -> anyhow::Result<Self> {
         let steps = route.split(';').map(|step| {
+            if let Some(("pad", script)) = step.trim().split_once(char::is_whitespace) {
+                let script = Script::parse(script).map_err(anyhow::Error::msg)?;
+                anyhow::ensure!(script.has_remaining(0), "Empty guided pad script");
+                return Ok(Step::Pad(script));
+            }
             let words: Vec<_> = step.split_whitespace().collect();
             let [action, x, y, z, rest @ ..] = words.as_slice() else {
-                anyhow::bail!("Route step needs `walk x y z` or `jump x y z [radius]`: {step:?}");
+                anyhow::bail!("Route step needs `walk x y z`, `jump x y z [radius]` or `pad SCRIPT`: {step:?}");
             };
             let goal = [x.parse::<f32>()?, y.parse()?, z.parse()?];
             anyhow::ensure!(goal.iter().all(|n| n.is_finite()), "Nonfinite route step: {step:?}");
@@ -42,19 +50,31 @@ impl Route {
                 _ => anyhow::bail!("Invalid route step: {step:?}"),
             }
         }).collect::<anyhow::Result<Vec<_>>>()?;
-        Ok(Self { steps, reached: 0, jump: None, failed: false })
+        Ok(Self { steps, reached: 0, jump: None, pad_tick: 0, failed: false })
     }
 
     pub(super) fn progress(&self) -> (usize, usize) { (self.reached, self.steps.len()) }
+
+    pub(super) fn using_pad_script(&self) -> bool {
+        !self.failed && matches!(self.steps.get(self.reached), Some(Step::Pad(_)))
+    }
 
     pub(super) fn abort(&mut self) { self.failed = true; }
 
     pub(super) fn pad(&mut self, hero: &Hero, forward: V3, level: i32, tick: u64) -> PadInput {
         let neutral = PadInput::neutral();
-        while let Some(step) = self.steps.get(self.reached).copied().filter(|_| !self.failed) {
+        while let Some(step) = self.steps.get(self.reached).filter(|_| !self.failed) {
             let pos = super::position(hero.pos);
             let supported = hero.grounded() && !(hero.surf.sand || hero.surf.hot || hero.surf.pit || hero.surf.deep);
-            match step {
+            match *step {
+                Step::Pad(ref script) => {
+                    if script.has_remaining(self.pad_tick) {
+                        let input = script.at(self.pad_tick);
+                        self.pad_tick += 1;
+                        return input;
+                    }
+                    self.pad_tick = 0;
+                }
                 Step::Walk(goal) => {
                     if !supported || !near(pos, goal, 0.35) {
                         // Keep a running approach when the next step is a jump.
@@ -128,6 +148,8 @@ mod tests {
     fn rejects_invalid_route_steps() {
         assert!(Route::parse("walk 1 2 3; jump 4 5 6").is_ok());
         assert!(Route::parse("jump 1 2 3 1.5").is_ok());
+        assert!(Route::parse("pad 0-20:press CIRCLE,30:stick 0 0; walk 1 2 3").is_ok());
+        assert!(Route::parse("pad ,").is_err());
         assert!(Route::parse("jump 1 2 3 -1").is_err());
         assert!(Route::parse("jump NaN 0 0").is_err());
         assert!(Route::parse("swim 1 2 3").is_err());
