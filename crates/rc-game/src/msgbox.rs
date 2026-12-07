@@ -21,7 +21,7 @@
 //! overrides (`$gp−0x1104` / `−0x1100`, −1).
 
 use crate::gui::{self, Quad};
-use rc_formats::disc::boot::Glyph;
+use rc_formats::disc::boot::{BootRevision, Glyph};
 use rc_formats::disc::gui_sprite::Sprite;
 use std::collections::HashMap;
 
@@ -270,7 +270,7 @@ pub struct Boxes {
 pub enum Request {
     /// `0x327478(text, n, ticks)`.
     Formatted { text: i32, n: i32, ticks: Option<i32> },
-    /// `0x327448(text, ticks)`.
+    /// `0x327448(text, ticks)` with a canonical ID from game code.
     Text { text: i32, ticks: Option<i32> },
     /// `0x30eff8(text, ticks)` with the text by id.
     Second { text: i32, ticks: Option<i32> },
@@ -284,12 +284,15 @@ pub enum Request {
 impl Boxes {
     /// The requests (each text by id from the level's table, `0x2f5460`; a missing one is empty), then
     /// `0x4451e8`'s part: the first box, then the second.
-    pub fn tick(&mut self, requests: &mut Vec<Request>, texts: &[rc_formats::strings::Message], glyphs: &[Glyph; 256]) {
+    pub fn tick(&mut self, requests: &mut Vec<Request>, texts: &[rc_formats::strings::Message], glyphs: &[Glyph; 256], revision: BootRevision) {
         let text = |id: i32| rc_formats::strings::find_index(texts, id).map_or(&[][..], |i| &texts[i].text[..]);
         for r in requests.drain(..) {
             match r {
                 Request::Formatted { text: t, n, ticks } => self.first.show_formatted(text(t), n, ticks, glyphs),
-                Request::Text { text: t, ticks } => self.first.show_text(text(t), ticks, glyphs),
+                Request::Text { text: t, ticks } => {
+                    let message = rc_formats::strings::canonical_text(texts, t, revision).unwrap_or_default();
+                    self.first.show_text(message, ticks, glyphs);
+                }
                 Request::Second { text: t, ticks } => self.second.show_second(text(t), ticks, glyphs),
                 Request::SecondFormatted { text: t, n, ticks } => self.second.show_second(&format(text(t), n), ticks, glyphs),
                 Request::SecondFormatted2 { text: t, n, ticks } => self.second.show_second(&format2(text(t), n), ticks, glyphs),
@@ -302,5 +305,35 @@ impl Boxes {
     pub fn draw(&self, out: &mut Vec<Quad>, glyphs: &[Glyph; 256], sprites: &HashMap<u32, Sprite>) {
         self.first.draw(out, glyphs, sprites);
         self.second.draw(out, glyphs, sprites);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rc_formats::disc::{boot::BootElf, level::{LevelWad, Part}};
+
+    #[test]
+    fn checkpoint_banner_and_raw_second_box_use_their_respective_ids() {
+        let root = rc_formats::test_data::root();
+        let Ok(elf) = std::fs::read(root.join("SCUS_972.68")) else { return };
+        let revision = BootElf::parse(&elf).unwrap().revision;
+        let file = std::fs::read(root.join("G/LEVEL11.WAD")).unwrap();
+        let level = LevelWad::parse(&file).unwrap();
+        let gameplay = rc_formats::wad::decompress(level.part_bytes(Part::Gameplay).unwrap().unwrap()).unwrap();
+        let texts = rc_formats::strings::parse_strings(&gameplay, rc_formats::strings::lang::ENGLISH).unwrap();
+        // On 1.01 the raw vendor message ID collides with the canonical checkpoint ID.
+        let raw = match revision {
+            BootRevision::Us101 => 0x2dcc,
+            BootRevision::Us200 => 0x2c62,
+        };
+        let mut boxes = Boxes::default();
+        let mut requests = vec![
+            Request::Text { text: 0x2dcc, ticks: None },
+            Request::Second { text: raw, ticks: None },
+        ];
+        boxes.tick(&mut requests, &texts, &[Glyph::default(); 256], revision);
+        assert_eq!(boxes.first.text, b"CONTINUE POINT");
+        assert_eq!(boxes.second.text, b"You can't afford that");
     }
 }
