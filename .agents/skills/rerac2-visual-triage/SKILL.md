@@ -13,3 +13,11 @@ images. Inspect full-size frames around promising locations.
 - A screenshot's tick and camera fields describe the rendered update. Its `triggers` list gives the separate stall and recovery ticks that prompted it. Several triggers can share one screenshot when the replay batches simulation ticks.
 - For each confirmed issue, save the earliest useful tick, the level and position, an image pair or short sequence, the expected behavior, and the shortest reliable replay. Use a visually matched reference or authored asset behavior when intent is ambiguous.
 - Record the views inspected and any area the controller never reached. Camera motion, fades, darkness, and the automatic pixel flags are leads for review.
+
+## Dense stationary captures
+
+The report records `temporal_render` in each case's `summary.json` entry. It compares dense gameplay frames at a stationary camera, with at most four simulation ticks between captures. Sparse sequences, camera movement and an unstable reference can leave the check skipped. Review the reason and keep the ordinary image flags separate.
+
+For first-visible-frame regressions, use a normal-clock 640×480 window dump with `RC_DUMP_REALTIME=1`, `RC_CAPTURE_WINDOW=1`, `RC_PLAY_FLY=1`, `RC_SCENES=0`, a fixed `RC_CAM` and no pad script. Record the capture environment as `{"env": { ... }}` in `fixture.json` beside `frames/`. Run `python3 -B tools/handheld/qa_render.py <report-dir> <fixture-dir>` to keep the measurements and peak annotated pair. For an existing archive, pass `--archived-fixed-view` only after verifying that its camera and scene stayed fixed.
+
+The check looks for a large connected patch that differs from later stable world tiles. Loading black is expected. A moving camera, a persistent omission, and a small actor change require other evidence. Barlow's old startup defect appeared in one normal window run and did not reproduce in two other fixed-camera runs, so retain the actual flagged frame even when a replay looks clean.
