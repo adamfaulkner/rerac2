@@ -34,6 +34,53 @@ fn blank_save_round_trips_through_the_game_state() {
     assert_eq!(s.to_file().to_bytes(s.max()), template);
 }
 
+#[test]
+fn gravity_boots_award_enables_movement_and_survives_save() {
+    use rc_game::hero::items::GRAVITY_BOOTS;
+    use rc_game::save::Scope;
+
+    let Some((mut save, _)) = blank() else { eprintln!("skipped: no disc data"); return };
+    let mut game = GameState::default();
+    game.load(&save);
+    assert!(!game.has_gravity_boots());
+
+    game.get_item(GRAVITY_BOOTS);
+    assert!(game.has_gravity_boots());
+    game.enter_level(13);
+    assert!(game.has_gravity_boots());
+
+    game.store(&mut save);
+    assert_eq!(save.u8(Scope::Global, 0x1a7b13), 1);
+    let mut restored = GameState::default();
+    restored.load(&save);
+    assert_eq!(restored.level, 13);
+    assert!(restored.has_gravity_boots());
+}
+
+#[test]
+fn gravity_boots_load_repairs_missing_reward_after_joba_win() {
+    use rc_game::moby::classes::level11::arena::win_flag;
+    use rc_game::save::Scope;
+
+    let Some((mut save, _)) = blank() else { eprintln!("skipped: no disc data"); return };
+    let first_win = 0x1395b8 + win_flag(0).unwrap() as u32;
+    save.set_u8(Scope::Global, first_win, 1);
+    assert_eq!(save.u8(Scope::Global, 0x1a7b13), 0);
+
+    let mut game = GameState::default();
+    game.load(&save);
+    assert!(game.has_gravity_boots());
+    game.store(&mut save);
+    assert_eq!(save.u8(Scope::Global, first_win), 1);
+    assert_eq!(save.u8(Scope::Global, 0x1a7b13), 1);
+
+    save.set_u8(Scope::Global, 0x1a7b13, 2);
+    game.load(&save);
+    assert!(game.has_gravity_boots());
+    game.store(&mut save);
+    assert_eq!(save.u8(Scope::Global, 0x1a7b13), 2);
+}
+
 mod card {
     use super::*;
     use rc_formats::disc::save_game::{Chunk, Section};

@@ -926,7 +926,7 @@ fn end_bots(w: &mut MobyWorld) { super::super::spiderbot::end(w, true, -1); }
 fn reward(w: &mut MobyWorld, id: usize, ctx: &mut Ctx, n: i32) {
     if n == 0 && wins(ctx.game, 0) == 0 {
         say(w, id, ctx, 1);
-        ctx.game.get_item(0x13);
+        ctx.game.get_item(crate::hero::items::GRAVITY_BOOTS);
     } else if n == 1 && wins(ctx.game, 1) == 0 {
         say(w, id, ctx, 3);
         ctx.game.get_item(0x33);
