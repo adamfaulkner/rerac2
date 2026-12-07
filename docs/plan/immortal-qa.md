@@ -196,9 +196,11 @@ platforms, the facility checkpoint and Dynamo acquisition. Both clocks
 passed on both disc revisions, and the elapsed-clock case passed with the
 committed ground-probe fix. The link from the far island to checkpoint 259
 remains uncovered because small camera and landing differences made the
-longer timed input brittle. See
+longer timed input brittle. The waypoint controller reached the takeoff
+area and also missed the first lily in a focused replay. See
 `work/handheld/qa-swamp-route/runner-exact-v200/` and
-`work/handheld/qa-swamp-route/dynamo-runner-ground-stable-v200/`.
+`work/handheld/qa-swamp-route/dynamo-runner-ground-stable-v200/` and
+`work/handheld/qa-oozla-guided-lilies/trial-v200/`.
 
 A trial steering strategy remembered directions that stalled. Across the
 same 94 starts, it recorded 138 stalls versus 229 in the existing controller,
@@ -206,3 +208,32 @@ while distinct checkpoint activations dropped from 67 to 65 and total
 sampled route cells dropped from 1,060 to 1,036. The suite retains the
 existing steering. See
 `work/handheld/qa-blocked-heading-sweep/comparison.json`.
+
+## Ground-probe rerun and handheld queue
+
+The committed engine completed the 27 entry surveys and seven route
+checks with 459 captures and zero automated failures. The broader entry
+run used the former short Dynamo replay. The extended flower-to-Dynamo
+replay has its own passing result on the same engine. The matched
+900-tick Grelbin checkpoint 102 recheck went from four recoveries and
+four visual flags to zero of either. The corresponding deep-water
+control still shows its swimming frame. See
+`work/handheld/qa-ground-stable-entries-v200/` and
+`work/handheld/qa-ground-grid-controls-v200/`.
+
+The final checkpoint rerun completed all 94 starts with 623 captures
+and zero automated failures. The only visual flag was the deep-water
+swimming frame. The Endako, Tabora and Boldan scene-limited starts
+and Grelbin checkpoint 104 still provided partial route coverage.
+See `work/handheld/qa-ground-stable-checkpoints-v200/`.
+
+Tabora's three opening scenes run for almost 3,600 game ticks. The
+5,400-tick follow-up used the same budget as the handheld plan and
+recorded 1,821 active gameplay ticks, 17 route cells and one activated
+checkpoint. See `work/handheld/qa-ground-tabora-5400/`.
+
+The ARM image in `work/handheld/qa-arm-ground-stable/` passed the pinned
+MuOS firmware ABI checks and Cortex-A53 loader tests. The service recorded
+in `work/handheld/qa-handheld-ground-stable-queue.log` uses this image and
+the current route plan. It waits for reachable, idle MuOS, runs with
+disposable settings and saves, and records each return to the menu.
