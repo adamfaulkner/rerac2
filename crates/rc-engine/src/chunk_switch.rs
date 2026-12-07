@@ -58,7 +58,13 @@ fn apply(
     };
     let lv = &mut level.0;
     let headers: Vec<_> = tfrags.iter().map(|t| t.header).collect();
-    lv.occlusion.objects.tfrag = rc_formats::occlusion::chunk_tfrag_bits(lv.occlusion.objects.chunk_table.as_deref(), &headers);
+    let mut tfrag_table = lv.occlusion.objects.chunk_table.as_deref();
+    if (index, k) == (2, 1) {
+        // Maktar's arena grid masks hide exposed floor and wall fragments even from covered cells.
+        // Keep its tfrags eligible for the usual frustum and LOD tests.
+        tfrag_table = None;
+    }
+    lv.occlusion.objects.tfrag = rc_formats::occlusion::chunk_tfrag_bits(tfrag_table, &headers);
     lv.tfrags = tfrags;
     lv.collision = Some(collision);
     for e in &drawn { commands.entity(e).despawn(); }
