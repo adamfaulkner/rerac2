@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 EVENT = 'RC_QA '
 LEVELS = range(27)
+DEFAULT_ENTRY_TICKS = 6500
 
 OOZLA_FIRST_DYNAMO_LIFT = """
     pad 70:stick 0 0;
@@ -272,6 +273,11 @@ BRANCHES = {
             '975:press SQUARE,1120:press SQUARE,1160:press TRIANGLE,1600:press TRIANGLE,1630:press CROSS,1785-1880:press CROSS'
         ),
     }, {4}),
+    'tabora-canyon': (8, {
+        'RC_GIVE_ITEMS': '2,30',
+        'RC_QA_TICKS': '6900', 'RC_QA_CAPTURE_FROM': '4200', 'RC_QA_CAPTURE_EVERY': '63',
+        'RC_QA_ROUTE': (HERE / 'qa_routes' / 'tabora-canyon.txt').read_text(),
+    }, {8}),
     'joba-arena-entry': (11, {
         'RC_HERO_AT': '359.751,595.847,157.73347,0.6632251',
         'RC_PLAY_SCRIPT': '48-52:press TRIANGLE',
@@ -461,6 +467,12 @@ MILESTONES = {
         dict(label='bike repair scene plays', match=dict(event='view', level=4, mode=2)),
         dict(label='field controls restored', match=dict(event='view', level=4, mode=0)),
     ] + hoverbike_milestones(4),
+    'tabora-canyon': [
+        dict(label='first canyon gap crossed', match=dict(event='route_step', level=8, index=6)),
+        dict(label='grounded above the first high jump', match=dict(event='route_step', level=8, index=11)),
+        dict(label='long jump across the magma channel', match=dict(event='route_step', level=8, index=32)),
+        dict(label='grounded on the upper canyon platform', match=dict(event='route_step', level=8, index=34)),
+    ],
     'joba-arena-entry': [
         dict(label='checkpoint active outside the arena', match=dict(event='progress', level=11, checkpoint=162)),
         dict(label='arena terrain section loaded', match=dict(event='progress', level=11, variant=1)),
@@ -574,7 +586,8 @@ def plan_cases(args):
         if unknown:
             raise SystemExit(f'Cases unavailable with this selection: {", ".join(sorted(unknown))}')
         selected = [case for case in selected if case[0] in requested]
-    write_identity(args.output / 'suite.json', {'cases': [name for name, *_ in selected], 'ticks': args.ticks})
+    plan_ticks = DEFAULT_ENTRY_TICKS if args.ticks is None else args.ticks
+    write_identity(args.output / 'suite.json', {'cases': [name for name, *_ in selected], 'ticks': plan_ticks})
     return selected
 
 
@@ -703,7 +716,9 @@ def inspect_case(folder, returncode, log):
 
 def case_environment(level, extra, ticks):
     env = {'RC_LEVEL': str(level), 'RC_SETTINGS_FILE': '0', 'RC_SAVE_DIR': '0'} | extra
-    env['RC_QA_TICKS'] = str(min(ticks, int(env.get('RC_QA_TICKS', ticks))))
+    default = DEFAULT_ENTRY_TICKS if ticks is None else ticks
+    budget = int(env.get('RC_QA_TICKS', default))
+    env['RC_QA_TICKS'] = str(budget if ticks is None else min(ticks, budget))
     return env
 
 
@@ -897,7 +912,7 @@ def main():
         if command != 'report':
             mode.add_argument('--levels', default='0-26')
             mode.add_argument('--case', action='append', help='repeat a named case from the selected levels or checkpoint areas')
-            mode.add_argument('--ticks', type=int, default=6500)
+            mode.add_argument('--ticks', type=int, help='set the entry budget and cap the scripted case budgets')
             mode.add_argument('--branches', action='store_true')
             mode.add_argument('--gameplay-only', action='store_true', help='skip story scenes in level-entry cases')
             mode.add_argument('--checkpoints-from', type=lambda p: Path(p).resolve(strict=True),

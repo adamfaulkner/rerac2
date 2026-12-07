@@ -438,6 +438,12 @@ started at promotion. See `work/handheld/qa-arm-water-grid/`,
   movement history at the warp. The bike excludes Ratchet's own collision
   while he rides. Both Barlow and Joba now drive through the first straight
   without immediately crashing into the rider.
+- Tabora's authored arrival replay uses the carried Heli-Pack and Lancer
+  and crosses the canyon as far as the upper platforms. The local
+  frame-exact continuation on both discs completes all 50 steps through
+  the OmniWrench 10000 scene and resumes movement without recoveries.
+  Elapsed-clock probes found timing-sensitive jumps past the upper walkway.
+  Evidence lives under `work/handheld/qa-tabora-route/`.
 
 The paired opening and route evidence is under
 `work/handheld/qa-aranos-progression/`. The Endako and Oozla route probes are
