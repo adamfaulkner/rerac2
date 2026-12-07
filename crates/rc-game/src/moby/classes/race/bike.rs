@@ -199,7 +199,8 @@ fn bob(m: &mut Moby, step: f32, size: f32) {
 fn parked(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let mut ready = w.race.entered;
     let blocker = idx(&w.mobys[id], 0x238).filter(|&b| b < w.mobys.len());
-    if w.mobys[id].pv_i(0x238) == -1 || blocker.is_none_or(|b| 0x80 <= w.mobys[b].state) {
+    // L04 `0x41b44c` tests the linked moby's hook bit. A solved Electrolyzer remains in state 5.
+    if blocker.is_none_or(|b| w.mobys[b].once & 4 != 0) {
         ready = true;
         let m = &mut w.mobys[id];
         bob(m, 0.02, 0.000_290_888_2);
@@ -229,11 +230,14 @@ fn mount(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     if let Some((p, r)) = ctx.level.cuboid_place(start) {
         w.mobys[id].pos = p;
         w.mobys[id].rot = r;
+        // The warp (`0x41b724`) resets the capsule's position history and the follow camera.
+        ctx.hero.teleport(p, r);
+        ctx.game.cameras.reset();
     }
     let (p, r) = (w.mobys[id].pos, w.mobys[id].rot);
     ctx.hero.ride_on(id, p, r, true);
     let music = w.mobys[id].pv_i(0x488);
-    ctx.host.music_request(music, -1);
+    ctx.switch_chunk(1, music); // `0x41b76c`: the track's terrain, collision and sound bank.
     let m = &mut w.mobys[id];
     m.set_pv_i(0x58, m.pv_i(0x58) | 1);
     m.set_pv_f(0x24, 0.1);
@@ -263,7 +267,11 @@ fn mount(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     m.update_dist = 0xff;
     if ctx.game.prompt.owner == 4 { ctx.game.prompt.owner = 0; }
     ctx.hero.view_lock = 1;
-    ctx.host.music_request(music, -1);
+    // `0x41b8c0`: suspend the rider's collision while the bike is the active vehicle.
+    if let Some(hero) = ctx.hero_moby.filter(|&h| h < w.mobys.len()) {
+        w.race.rider_collision.get_or_insert(w.mobys[hero].has_collision);
+        w.mobys[hero].has_collision = false;
+    }
 }
 
 /// Ratchet kept on it (the view lock, his collision off: `0x18c0d5`, `+0x98`).
@@ -535,8 +543,12 @@ fn off(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     ctx.game.cam_tweaks.blend.tan = Some((crate::camera::PLAY_FOV * 0.5).tan());
     if w.mobys[id].pv_i(0x320) == 1 && race == 0 { set_race(w, ctx, 1); }
     ctx.hero.ride_off();
-    ctx.hero.view_lock = 0;
+    let hero = ctx.hero_moby.filter(|&h| h < w.mobys.len());
+    if let (Some(hero), Some(solid)) = (hero, w.race.rider_collision.take()) {
+        w.mobys[hero].has_collision = solid;
+    }
     ctx.hero.teleport(p, r);
+    ctx.game.cameras.reset();
     ctx.hero.request_state(0, true);
     let class_scale = w.class(super::BIKE).map_or(1.0, |c| c.scale);
     let m = &mut w.mobys[id];
@@ -544,7 +556,7 @@ fn off(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     m.rot = m.pv_v(0x2e0);
     m.state = 1;
     m.scale = class_scale;
-    ctx.host.music_request(music, -1);
+    ctx.switch_chunk(0, music); // `0x41c338`: back to the region with the parked bike.
     for rc in racers(w, id) {
         let rm = &mut w.mobys[rc];
         rm.set_pv_i(0x2c8, 0);
