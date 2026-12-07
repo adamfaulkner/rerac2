@@ -455,3 +455,17 @@ prop visibility change, with 718 captures and no blank-frame or missing
 texture flags. The first native MuOS pass has started on the v2.00 disc.
 It verifies the staged ARM image identity and saves a receipt for each
 case and its return to the menu.
+
+The 27 native level entries passed with 1,210 captures and 27 clean
+returns to MuOS. The image report flagged two Museum views and a Smolg
+view. The Smolg shot shows Ratchet falling below the platforms. Its
+archived camera frustum contains zero terrain triangles, while the
+neighboring platform and recovery views contain thousands.
+
+Both Museum views reproduce on both discs with the camera behind the
+weapon exhibit. The camera's aim point is within the exhibit's bounding
+box in these poses. The bounds test now accepts those overlapping
+segments, so the exhibit's rendered triangles determine camera clearance.
+The corrected views show the hall, and the earlier outside-exhibit and
+Boldan magnetic camera controls still pass. See
+`work/handheld/qa-museum-followup/` and `work/handheld/qa-smolg-fall/`.

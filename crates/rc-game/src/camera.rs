@@ -461,11 +461,12 @@ impl CamInput<'_> {
         let direction = ray.map(f32::to_bits);
         let mut nearest = 1.0f32.to_bits();
         for obstacle in self.follow_obstacles {
-            if outside_box_entry(look, ray, obstacle.bounds).is_none() { continue; }
+            if !segment_overlaps_box(look, ray, obstacle.bounds) { continue; }
             for triangle in &obstacle.triangles {
                 let [a, b, c] = triangle.map(|v| v.map(f32::to_bits));
                 if let Some((t, ..)) = crate::collision::line_tri(0x10, direction, start, end, a, b, c, nearest) {
-                    nearest = t;
+                    // Contact at the aim point leaves no room for the eye on this segment.
+                    if f32::from_bits(t) > 0.0 { nearest = t; }
                 }
             }
         }
@@ -476,12 +477,12 @@ impl CamInput<'_> {
     }
 }
 
-/// The closest point where a segment enters a box. A target already inside an exhibit can move its camera freely.
-fn outside_box_entry(origin: V3, ray: V3, [min, max]: [V3; 2]) -> Option<f32> {
+/// Test the segment against an exhibit's bounds. The triangles decide if its actual surface blocks the view.
+fn segment_overlaps_box(origin: V3, ray: V3, [min, max]: [V3; 2]) -> bool {
     let (mut entry, mut exit) = (0.0f32, 1.0f32);
     for axis in 0..3 {
         if ray[axis] == 0.0 {
-            if !(min[axis]..=max[axis]).contains(&origin[axis]) { return None; }
+            if !(min[axis]..=max[axis]).contains(&origin[axis]) { return false; }
             continue;
         }
         let a = (min[axis] - origin[axis]) / ray[axis];
@@ -489,29 +490,33 @@ fn outside_box_entry(origin: V3, ray: V3, [min, max]: [V3; 2]) -> Option<f32> {
         entry = entry.max(a.min(b));
         exit = exit.min(a.max(b));
     }
-    (0.0 < entry && entry <= exit).then_some(entry)
+    entry <= exit
 }
 
 #[cfg(test)]
 mod follow_obstacle_tests {
-    use super::{outside_box_entry, target_point, CamInput, FollowObstacle, Hero};
+    use super::{segment_overlaps_box, target_point, CamInput, FollowObstacle, Hero};
 
     #[test]
-    fn only_an_entry_from_outside_shortens_the_view() {
+    fn bounds_test_accepts_a_segment_that_starts_inside() {
         let bounds = [[-1.0; 3], [1.0; 3]];
-        assert_eq!(outside_box_entry([2.0, 0.0, 0.0], [-4.0, 0.0, 0.0], bounds), Some(0.25));
-        assert_eq!(outside_box_entry([2.0, 0.0, 0.0], [0.0, -4.0, 0.0], bounds), None);
-        assert_eq!(outside_box_entry([2.0, 0.0, 0.0], [-0.5, 0.0, 0.0], bounds), None);
-        assert_eq!(outside_box_entry([0.0, 0.0, 0.0], [-4.0, 0.0, 0.0], bounds), None);
+        assert!(segment_overlaps_box([2.0, 0.0, 0.0], [-4.0, 0.0, 0.0], bounds));
+        assert!(!segment_overlaps_box([2.0, 0.0, 0.0], [0.0, -4.0, 0.0], bounds));
+        assert!(!segment_overlaps_box([2.0, 0.0, 0.0], [-0.5, 0.0, 0.0], bounds));
+        assert!(segment_overlaps_box([0.0; 3], [-4.0, 0.0, 0.0], bounds));
+        assert!(segment_overlaps_box([0.0; 3], [-0.5, 0.0, 0.0], bounds));
     }
 
     #[test]
-    fn close_obstacle_leaves_room_between_the_eye_and_look_point() {
+    fn triangle_inside_the_bounds_shortens_the_view_only_when_hit() {
         let hero = Hero::spawn([0.0, 0.0, 0.0], 0.0);
         let look = target_point(&hero);
         let bounds = [FollowObstacle {
-            bounds: [[0.1, -1.0, look[2] - 1.0], [0.2, 1.0, look[2] + 1.0]],
-            triangles: vec![[[0.1, -1.0, look[2] - 1.0], [0.1, 1.0, look[2] - 1.0], [0.1, 0.0, look[2] + 1.0]]],
+            bounds: [[-0.2, -1.0, look[2] - 1.0], [0.2, 1.0, look[2] + 1.0]],
+            triangles: vec![
+                [[0.0, -1.0, look[2] - 1.0], [0.0, 0.0, look[2] + 1.0], [0.0, 1.0, look[2] - 1.0]],
+                [[0.1, -1.0, look[2] - 1.0], [0.1, 1.0, look[2] - 1.0], [0.1, 0.0, look[2] + 1.0]],
+            ],
         }];
         let inp = CamInput { hero: &hero, coll: None, rstick: [0.0; 2], yaw_normal: true, pitch_normal: true, speed: 0,
             scene: None, hero_moby: None, follow_obstacles: &bounds, level: 21, strafe_held: false, ground: None };

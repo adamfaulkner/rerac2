@@ -327,6 +327,16 @@ BRANCHES = {
         'RC_QA_TICKS': '190', 'RC_QA_CAPTURE_EVERY': '12',
         'RC_PLAY_SCRIPT': '189:stick 0 0',
     }, {21}),
+    'museum-exhibit-camera-near': (21, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '255.29175,249.48595,72.375,1.3471262',
+        'RC_QA_TICKS': '190', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_PLAY_SCRIPT': '189:stick 0 0',
+    }, {21}),
+    'museum-exhibit-camera-side': (21, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '257.871,250.40718,72.375,1.4817251',
+        'RC_QA_TICKS': '190', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_PLAY_SCRIPT': '189:stick 0 0',
+    }, {21}),
 }
 
 
@@ -520,6 +530,16 @@ MILESTONES = {
         dict(label='the follow camera pulls in ahead of the exhibit',
              match=dict(event='view', level=21, mode=0, state=0),
              minimum=dict(tick=144), maximum=dict(eye_distance=3.4)),
+    ],
+    'museum-exhibit-camera-near': [
+        dict(label='camera clears the exhibit from inside its bounds',
+             match=dict(event='view', level=21, mode=0, state=0),
+             minimum=dict(tick=144), maximum=dict(eye_distance=2.0)),
+    ],
+    'museum-exhibit-camera-side': [
+        dict(label='camera clears the side of the exhibit',
+             match=dict(event='view', level=21, mode=0, state=0),
+             minimum=dict(tick=144), maximum=dict(eye_distance=3.8)),
     ],
 }
 
