@@ -1341,7 +1341,9 @@ fn tick(
     // The side meter's tick (`0x2fcb48`, rc_game::hud::SideMeter; this runs in play).
     p.game.side_meter.tick(false);
     // The message boxes (`0x4451e8`'s part, after the panel).
-    if let Some(g) = p.glyphs.as_deref() { p.boxes.tick(&mut p.game.messages, &p.texts, g); }
+    if let Some(g) = p.glyphs.as_deref() {
+        p.boxes.tick(&mut p.game.messages, &p.texts, g, crate::disc_source::boot_revision());
+    }
     // The help panel (`0x2f5680`).
     p.help.tick(&mut p.game, p.pad.pressed & rc_game::pad::button::TRIANGLE != 0, &p.texts);
     // The sound step (`sound_update` after the camera): the slots follow their owners (the mobys' positions; a
