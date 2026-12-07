@@ -96,9 +96,13 @@ def cases(selection, branches, gameplay_only=False, checkpoints_from=None):
                 if point['level'] != level or point['reached_tick'] is not None:
                     continue
                 position = ','.join(str(value) for value in [*point['pos'], point['yaw']])
-                yield f'level-{level:02d}-checkpoint-{point["index"]}', level, {
-                    'RC_HERO_AT': position, 'RC_SCENES': '0',
-                }, {level}
+                extra = {'RC_HERO_AT': position, 'RC_SCENES': '0'}
+                index = point['index']
+                # Both disc revisions place these Tabora checkpoints in the desert.
+                # The first wrench upgrade lets the mission controller keep that chunk.
+                if level == 8 and index in {157, 158, 159}:
+                    extra['RC_ITEM_ROWS'] = '10:56'
+                yield f'level-{level:02d}-checkpoint-{index}', level, extra, {level}
         return
     for level in sorted(levels):
         yield f'level-{level:02d}', level, {'RC_SCENES': '0'} if gameplay_only else {}, {level}
