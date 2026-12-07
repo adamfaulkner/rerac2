@@ -32,8 +32,7 @@
 //!
 //! **Not ported**: D+0x250 in Giant Clank's branch of `0x4239d0` (crate::hero::giant), the focus
 //! mobys `0x1b8e84` / `0x18b270` (the Lock On mod's lock, crate::moby::lock_on: the turn to it at `0x4240c4`), the stick auto-centre (`$gp+0x2540` is 0 on the disc),
-//! the knock-down view (state 0x74, mode 11), the magnetic walkway's branch of
-//! `0x4227b8` (the gravity frames' is ported: crate::gravity) and the settle after the walkway and the frames (D+0x14e:
+//! the knock-down view (state 0x74, mode 11), and the settle after the walkway and the gravity frames (D+0x14e:
 //! 15 ticks of re-blending once `0x18a168` / `0x1a8ff0` go off; not the water's); the other camera classes (first
 //! person `0x427bf8` needs Ratchet's camera mode 4 / 0x51, script 5, 6, the Swingshot's 7, 0x1b), the blends between
 //! cameras (`0x2d8168` / `0x2d8ab0` / `0x2d9488`) and the FOV blend `0x2d7b70`. The underwater test `0x2d9a58` is
@@ -817,8 +816,12 @@ impl FollowCamera {
     /// 0x50), the yaw history.
     fn pre_motion(&mut self, inp: &CamInput) {
         let h = inp.hero;
-        // `0x2ef138(−1, up, 0x18a0e0)`: against Ratchet's gravity (in the frames toward their centre, crate::gravity).
-        let mut u = if h.gravity.on { norm(h.gravity.down, -1.0) } else { [0.0, 0.0, 1.0] };
+        // `0x2ef138(−1, up, 0x18a0e0)`: the magnetic frame sets Ratchet's down independently of sphere gravity.
+        let mut u = if h.gravity.on || (h.gravity.mode == 1 && !h.gravity.cylinder) {
+            norm(h.gravity.down, -1.0)
+        } else {
+            [0.0, 0.0, 1.0]
+        };
         self.up2_prev = self.up2;
         self.up2 = u;
         if dot(self.up_s, u) < -0.98 { u = add(u, [0.2; 3]); }
@@ -1154,9 +1157,9 @@ impl FollowCamera {
         let up2 = self.up2;
         let hero = h.pos;
         let hz = |p: V3| sub(p, scale(up2, dot(p, up2)));
-        if h.gravity.on {
-            // The frames (`0x1a8ff0`; the walkway's `0x18a168` is not ported here): the look from the smoothed target,
-            // the blend's length 15, the vertical target the target's part along the up (D+0x80 too). Its countdown
+        if h.gravity.on || h.surf.boots != 0 {
+            // The sphere flag (`0x1a8ff0`) or magnetic attachment (`0x18a168`): look from the smoothed target,
+            // blend length 15, and project the target along up (D+0x80 too). Its countdown
             // D+0x14e (the settle once they go off) and the raise's restart `0x422098` are not ported.
             self.look_from_s = 1;
             self.look_blend_len = 0xf;
