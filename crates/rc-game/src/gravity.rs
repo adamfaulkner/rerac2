@@ -57,8 +57,7 @@
 //! a point's move) through crate::moby::platform. Every level clears it at its start (`0x37f858`); only Level 7's
 //! convoy sets it (the car Ratchet rides, crate::moby::classes::level07::train::Globals::riding).
 //!
-//! Not ported: the camera's walkway branch (`0x4227b8`, G-CAM-003), Ratchet's lean in the frames (`0x2b7820`), the
-//! other readers (listed in docs/plan/gaps.md G-LVL-003).
+//! Not ported: Ratchet's lean in the frames (`0x2b7820`) and other readers in G-LVL-003.
 
 use crate::hero::physics::{add, cross, dist, dot, len, scale, set_len, sub, unit, V3};
 use crate::hero::Hero;
