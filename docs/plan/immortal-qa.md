@@ -379,3 +379,15 @@ revision. Authored IDs still use raw lookup. The tests use both disc
 revisions and exercise the overlapping Heli-Pack and vendor message IDs.
 See `work/handheld/qa-maktar-route/arena-text-candidate-*/` and
 `work/handheld/qa-maktar-route/checkpoint-banner-fixed-*/`.
+
+## Notak water-grid timing
+
+The v1.01 Notak entry timed out on the desktop hardware and software
+renderers. Samples of the main thread repeatedly landed in the water
+grid's mask-clearing loop. The old group address read unrelated overlay
+bytes as a patch count. The loader now selects each of the five
+liquid-grid tables by disc revision and bounds each update to the
+decoded records. Disc-backed tests check records, counts, masks and
+surface height at all five sites. The corrected Notak entry passes the
+600-tick replay on both revisions with exact and elapsed timing. See
+`work/handheld/qa-continuous-routes/notak-water-fixed-*/`.

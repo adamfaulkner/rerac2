@@ -84,6 +84,7 @@ use crate::fx::FxQuad;
 use crate::hero::physics::V3;
 use crate::moby::{Ctx, MobyWorld};
 use crate::ps2v::Pf;
+use rc_formats::disc::boot::BootRevision;
 
 /// Every level's grid classes.
 pub const CLASSES: [i16; 9] = [0x0960, 0x0fb2, 0x0fce, 0x0fcf, 0x0fd6, 0x0fe4, 0x0908, 0x0f59, 0x124d];
@@ -92,22 +93,47 @@ pub const CLASSES: [i16; 9] = [0x0960, 0x0fb2, 0x0fce, 0x0fcf, 0x0fd6, 0x0fe4, 0
 #[derive(Clone, Copy, Debug)]
 pub struct Site {
     pub level: i32,
-    pub records: u32,
     pub count: usize,
-    pub groups: u32,
-    pub masks: u32,
+    /// The group lengths indexed by the placed liquid mobys.
+    group_count: usize,
+    v101: Roots,
+    v200: Roots,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Roots {
+    records: u32,
+    groups: u32,
+    masks: u32,
 }
 
 pub const SITES: [Site; 5] = [
-    Site { level: 4, records: 0x2af7c0, count: 10, groups: 0x1aff50, masks: 0x1aff70 },
-    Site { level: 6, records: 0x2aa580, count: 48, groups: 0x1b1808, masks: 0x2df080 },
-    Site { level: 8, records: 0x2a0d80, count: 7, groups: 0x1b0168, masks: 0x1b0178 },
-    Site { level: 18, records: 0x2a9c00, count: 18, groups: 0x1b1638, masks: 0x1b1650 },
-    Site { level: 20, records: 0x2ab980, count: 6, groups: 0x1b22e0, masks: 0x1b22e8 },
+    Site {
+        level: 4, count: 10, group_count: 6,
+        v101: Roots { records: 0x2af6c0, groups: 0x1affa0, masks: 0x1affc0 },
+        v200: Roots { records: 0x2af7c0, groups: 0x1aff50, masks: 0x1aff70 },
+    },
+    Site {
+        level: 6, count: 48, group_count: 8,
+        v101: Roots { records: 0x2aa500, groups: 0x1b1858, masks: 0x2df000 },
+        v200: Roots { records: 0x2aa580, groups: 0x1b1808, masks: 0x2df080 },
+    },
+    Site {
+        level: 8, count: 7, group_count: 3,
+        v101: Roots { records: 0x2a0d00, groups: 0x1b01b8, masks: 0x1b01c8 },
+        v200: Roots { records: 0x2a0d80, groups: 0x1b0168, masks: 0x1b0178 },
+    },
+    Site {
+        level: 18, count: 18, group_count: 4,
+        v101: Roots { records: 0x2a9c40, groups: 0x1b1698, masks: 0x1b16b0 },
+        v200: Roots { records: 0x2a9c00, groups: 0x1b1638, masks: 0x1b1650 },
+    },
+    Site {
+        level: 20, count: 6, group_count: 1,
+        v101: Roots { records: 0x2ab980, groups: 0x1b2330, masks: 0x1b2338 },
+        v200: Roots { records: 0x2ab980, groups: 0x1b22e0, masks: 0x1b22e8 },
+    },
 ];
-
-/// The groups' sizes read (the pvars' `+0x18` index them; 0..10 on the disc).
-const GROUPS: usize = 16;
 
 /// A record's placed part (`+0x00..+0x1d`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -130,12 +156,16 @@ pub struct Tables {
 }
 
 /// Level `level`'s tables from its overlay (`read(vaddr, len)`), `light` its first light set's A direction (x, y).
-pub fn read_tables(level: i32, read: &dyn Fn(u32, usize) -> Option<Vec<u8>>, light: [f32; 2]) -> Option<Tables> {
+pub fn read_tables(level: i32, revision: BootRevision, read: &dyn Fn(u32, usize) -> Option<Vec<u8>>, light: [f32; 2]) -> Option<Tables> {
     let c = SITES.iter().find(|c| c.level == level)?;
+    let roots = match revision {
+        BootRevision::Us101 => c.v101,
+        BootRevision::Us200 => c.v200,
+    };
     let word = |b: &[u8], o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap());
     let records = (0..c.count)
         .map(|i| {
-            let b = read(c.records + i as u32 * 0x1190, 0x20)?;
+            let b = read(roots.records + i as u32 * 0x1190, 0x20)?;
             Some(Record {
                 centre: [0, 4, 8].map(|o| f32::from_bits(word(&b, o))),
                 tex: [word(&b, 0x14) as i32, word(&b, 0x18) as i32],
@@ -143,11 +173,11 @@ pub fn read_tables(level: i32, read: &dyn Fn(u32, usize) -> Option<Vec<u8>>, lig
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    let g = read(c.groups, 4 * GROUPS)?;
-    let m = read(c.masks, 2 * c.count)?;
+    let g = read(roots.groups, 4 * c.group_count)?;
+    let m = read(roots.masks, 2 * c.count)?;
     Some(Tables {
         records,
-        groups: (0..GROUPS).map(|k| word(&g, 4 * k) as i32).collect(),
+        groups: (0..c.group_count).map(|k| word(&g, 4 * k) as i32).collect(),
         masks: (0..c.count).map(|k| u16::from_le_bytes([m[2 * k], m[2 * k + 1]])).collect(),
         light,
     })
@@ -473,9 +503,33 @@ const Y_HOOKS: usize = 0x30;
 /// The moby's records `first..end` (`+0x10`, `+0x18`'s group).
 fn records(m: &crate::moby::Moby, t: &Tables) -> (i32, i32) {
     let first = m.pv_i(FIRST);
+    let limit = t.records.len() as i32;
+    if first < 0 || first >= limit { return (first, first); }
     let g = m.pv_i(GROUP);
     let n = if g == -1 { 1 } else { usize::try_from(g).ok().and_then(|g| t.groups.get(g)).copied().unwrap_or(0) };
-    (first, n + first)
+    let end = first.checked_add(n).unwrap_or(first).clamp(first, limit);
+    (first, end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn water_group_ranges_are_bounded_and_keep_ungrouped_records() {
+        let tables = Tables {
+            records: vec![Record::default(); 48],
+            groups: vec![7, 0x7962_6f4d, i32::MAX, -7],
+            ..Default::default()
+        };
+        let mut m = crate::moby::Moby::init(0, 0x0fb2, None);
+        m.pvars.resize(GROUP + 4, 0);
+        for (first, group, end) in [(0, 0, 7), (13, 1, 48), (7, 2, 7), (7, 3, 7), (49, 0, 49), (-1, -1, -1), (47, -1, 48)] {
+            m.set_pv_i(FIRST, first);
+            m.set_pv_i(GROUP, group);
+            assert_eq!(records(&m, &tables), (first, end));
+        }
+    }
 }
 
 /// Its collision faces: water (0) thawed, ice (7) frozen (`0x3a28a8` / `0x3a2968`).
