@@ -114,10 +114,9 @@ The first follow-up covered all 94 unvisited checkpoint starts and captured
   its supplied input. See `work/handheld/qa-swamp-route/vendor-findings.txt`.
 
 The former Oozla swamp fixture spawned above quicksand and aimed at a
-free-camera coordinate. Two controller replays now verify the swamp scientist's
-rescue and the Dynamo pickup from solid ground. The pickup case records an
-inventory acquisition after the scene. The route between the two starts still
-needs coverage. The longer Endako and Tabora replays confirmed gameplay after
+free-camera coordinate. Separate replays verify the swamp scientist rescue and
+the Dynamo pickup from solid ground. The pickup case records an inventory
+acquisition after the scene. The longer Endako and Tabora replays confirmed gameplay after
 their authored scenes. See `work/handheld/qa-retuned-oozla-v200/`,
 `work/handheld/qa-endako-scene-checkpoint/` and
 `work/handheld/qa-tabora-scene-checkpoint/`.
@@ -188,3 +187,18 @@ report records skipped sampling windows explicitly. A fresh baseline
 replay reproduced the Yeedil omission, while the timing of the Barlow
 omission varied across repeats. See
 `work/handheld/qa-temporal-render/findings.md`.
+
+The swamp replay now continues from the scientist to the floating bridge
+and far island. All five ordered assertions passed with zero recoveries on
+both disc revisions in exact-tick and elapsed-clock runs. The lily-pad
+route from the far island to the facility remains a coverage gap because
+small camera and landing differences made the longer timed input brittle.
+See `work/handheld/qa-swamp-route/runner-exact-v200/` and
+`work/handheld/qa-swamp-route/runner-elapsed-v101/`.
+
+A trial steering strategy remembered directions that stalled. Across the
+same 94 starts, it recorded 138 stalls versus 229 in the existing controller,
+while distinct checkpoint activations dropped from 67 to 65 and total
+sampled route cells dropped from 1,060 to 1,036. The suite retains the
+existing steering. See
+`work/handheld/qa-blocked-heading-sweep/comparison.json`.

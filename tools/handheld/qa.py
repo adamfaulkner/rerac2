@@ -21,10 +21,18 @@ LEVELS = range(27)
 BRANCHES = {
     'aranos-travel': (0, {'RC_SCENES': '0', 'RC_HERO_AT': '265.14,432,129.75,1.5707964', 'RC_QA_TICKS': '900',
                           'RC_PLAY_SCRIPT': '80-145:stick 0 -1'}, {0, 1}),
-    'oozla-swamp': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '233,467,109.03125,1.5707964',
-                         'RC_PLAY_SCRIPT': '113-208:stick 0 -1,121-127:press CROSS,137-143:press CROSS',
-                         'RC_QA_WAYPOINTS': '233,473.8,109.03125', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '550',
-                         'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50'}, {1}),
+    'oozla-swamp': (1, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '233,467,109.03125,1.5707964',
+        'RC_PLAY_SCRIPT': (
+            '113-208:stick 0 -1,121-127:press CROSS,137-143:press CROSS,'
+            '235-282:rstick 1 0,302-461:stick 0 -1,326-331:press CROSS,343-349:press CROSS,'
+            '413-419:press CROSS,431-436:press CROSS,500-690:stick 0 -1,'
+            '519-524:press CROSS,536-542:press CROSS'
+        ),
+        'RC_QA_WAYPOINTS': '233,473.8,109.03125;244.11424,478.7671,109.2;259.5,488,109.03125',
+        'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '710',
+        'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
+    }, {1}),
     'oozla-dynamo': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '314.78143,566.14777,109.99849,1.08',
                           'RC_PLAY_SCRIPT': '90-230:stick 0 -1',
                           'RC_QA_WAYPOINTS': '318.0,572.7,110', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '550'}, {1}),
@@ -56,6 +64,8 @@ MILESTONES = {
         dict(label='swamp scientist approach', match=dict(event='waypoint', index=0, level=1)),
         dict(label='swamp scientist dives away',
              match=dict(event='actor', level=1, moby_class='0x0b1a', pvar_50=1, drawn=1, seq=3, state=2), distinct='frame'),
+        dict(label='floating bridge reached', match=dict(event='waypoint', index=1, level=1)),
+        dict(label='far swamp island reached', match=dict(event='waypoint', index=2, level=1)),
     ],
     'oozla-dynamo': [
         dict(label='Dynamo approach', match=dict(event='waypoint', index=0, level=1)),
