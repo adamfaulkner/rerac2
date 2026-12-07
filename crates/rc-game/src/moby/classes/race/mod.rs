@@ -96,6 +96,8 @@ pub struct Globals {
     pub clock: i32,
     /// `$gp+0x18d4` (L04): the master (state 0 writes it).
     pub bike: Option<usize>,
+    /// Whether Ratchet's moby participated in collision before he took the bike.
+    rider_collision: Option<bool>,
     /// `$gp+0x18bc`: the race is entered from the level's load (`0x1a7904` = 3): the set-up mounts at once.
     pub entered: bool,
     /// `$gp+0x18e4`: a race asked for again (the restart's way back to the countdown).
