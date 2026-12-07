@@ -343,6 +343,9 @@ All 27 v2.00 entries passed the 4,200-tick rerun with 784 frames. See
   released the first gladiators onto the floor after the welcome scene.
   The previous v1.01 build entered the combat state without spawning them.
   See `work/handheld/qa-maktar-route/arena-wave-revision-fixed-*/`.
+  The Joba replay enters from the arena desk, checks all eight rounds
+  in the challenge, and observes the first fighter on the arena floor.
+  See `work/handheld/qa-continuous-routes/joba-official-v101/`.
 - After the Boldan walkway rotated, the old camera sat 4.69 world units
   behind its surface in a stable pose. The corrected camera sat 2.00 units
   on Ratchet's side at the same point. Ordinary and sphere-gravity traces

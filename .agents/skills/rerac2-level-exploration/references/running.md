@@ -75,7 +75,8 @@ Dynamo replay to isolate the encounter from the checkpoint's respawn lily.
 The wrench replay holds R1
 throughout three presses of Square and checks every launch, return and catch.
 The Maktar replays ride the dock lift and enter the first arena wave through
-the welcome scene. The Endako replay earns the Swingshot in the scene, hooks
+the welcome scene. The Joba replay verifies its eight-wave challenge and the
+first active fighter. The Endako replay earns the Swingshot in the scene, hooks
 the anchor, and lands on the far roof. The Boldan replays traverse the
 magnetic walkway and check the camera from a steady pose after its rotation.
 The Grelbin replays verify
