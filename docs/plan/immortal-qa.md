@@ -363,3 +363,19 @@ Joba's first-wave replay originally flagged two fully covered frames.
 The capture now records the authored fade and wipe separately from the
 gameplay mode. The replay passes with both frames retained in the evidence
 and zero image flags. See `work/handheld/qa-continuous-routes/joba-fade-v101/`.
+
+The Aranos prison director can switch to Clank across a wall just after
+the follow camera resets at Ratchet's spawn. The follow camera now checks
+the new body against the old eye when a body switch and teleport happen
+together. The replay deliberately falls into lava, then checks the first
+playable Clank view within eight ticks of recovery. The corrected eye is
+3.33 units away at the first recovered view. The old eye is 7.21 units
+away through the wall at the equivalent point. See
+`work/handheld/qa-continuous-routes/aranos-*/`.
+
+The v1.01 arena prompt, round counter, challenge name, and checkpoint
+banner resolve their shared code-selected text IDs through the disc
+revision. Authored IDs still use raw lookup. The tests use both disc
+revisions and exercise the overlapping Heli-Pack and vendor message IDs.
+See `work/handheld/qa-maktar-route/arena-text-candidate-*/` and
+`work/handheld/qa-maktar-route/checkpoint-banner-fixed-*/`.
