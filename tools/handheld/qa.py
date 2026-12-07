@@ -154,6 +154,12 @@ BRANCHES = {
         ),
         'RC_QA_ROUTE': 'walk 397.60 219.14 161',
     }, {3}),
+    'joba-arena-entry': (11, {
+        'RC_HERO_AT': '359.751,595.847,157.73347,0.6632251',
+        'RC_PLAY_SCRIPT': '48-52:press TRIANGLE',
+        'RC_QA_TICKS': '760', 'RC_QA_CAPTURE_EVERY': '36',
+        'RC_MOBY_TRACE': '0d8a,0df9', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': 'e4',
+    }, {11}),
     'todano-ship-ramp': (12, {
         'RC_SCENES': '0', 'RC_HERO_AT': '338.68,118.21,136.05,-0.52',
         'RC_QA_TICKS': '140', 'RC_QA_CAPTURE_EVERY': '12',
@@ -253,6 +259,12 @@ MILESTONES = {
         dict(label='Swingshot aims at the anchor', match=dict(event='view', level=3, mode=0, state=0x23)),
         dict(label='Swingshot pulls Ratchet across', match=dict(event='view', level=3, mode=0, state=0x24)),
         dict(label='grounded on the far roof', match=dict(event='route_step', level=3, index=0)),
+    ],
+    'joba-arena-entry': [
+        dict(label='checkpoint active outside the arena', match=dict(event='progress', level=11, checkpoint=162)),
+        dict(label='arena terrain section loaded', match=dict(event='progress', level=11, variant=1)),
+        dict(label='first challenge has eight waves', match=dict(event='actor', level=11, moby_class='0x0d8a', state=8, pvar_e4=8)),
+        dict(label='first fighter active inside the arena', match=dict(event='actor', level=11, moby_class='0x0df9', state=3)),
     ],
     'todano-ship-ramp': [
         dict(label='ship-ramp ledge climb', match=dict(event='ledge_climb', level=12)),
