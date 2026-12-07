@@ -204,7 +204,6 @@ mod at {
     pub const PLANETS_LEN: usize = 0x1c;
     /// Item ids of the bytes `GameState` also keeps as flags.
     pub const CLANK: usize = 2;
-    pub const GRAVITY_BOOTS: usize = 0x13;
     pub const GRIND_BOOTS: usize = 0x14;
     pub const CHARGE_BOOTS: usize = 0x36;
 }
@@ -231,7 +230,7 @@ impl GameState {
             let had = self.items.get(i).copied().unwrap_or(0);
             s.set_u8(G, at::ITEMS + i as u32, had);
         }
-        for (item, on) in [(at::CLANK, self.clank), (at::GRAVITY_BOOTS, self.boots), (at::GRIND_BOOTS, self.grind_boots), (at::CHARGE_BOOTS, self.charge_boots)] {
+        for (item, on) in [(at::CLANK, self.clank), (at::GRIND_BOOTS, self.grind_boots), (at::CHARGE_BOOTS, self.charge_boots)] {
             s.set_u8(G, at::ITEMS + item as u32, on as u8);
         }
         for i in 0..at::AMMO_LEN { s.set_i32(G, at::AMMO + 4 * i as u32, self.ammo.get(i).copied().unwrap_or(0)); }
@@ -311,7 +310,7 @@ impl GameState {
             if let Some(b) = self.items.get_mut(i) { *b = s.u8(G, at::ITEMS + i as u32); }
         }
         let had = |item: usize| s.u8(G, at::ITEMS + item as u32) != 0;
-        (self.clank, self.boots, self.grind_boots, self.charge_boots) = (had(at::CLANK), had(at::GRAVITY_BOOTS), had(at::GRIND_BOOTS), had(at::CHARGE_BOOTS));
+        (self.clank, self.grind_boots, self.charge_boots) = (had(at::CLANK), had(at::GRIND_BOOTS), had(at::CHARGE_BOOTS));
         for i in 0..at::AMMO_LEN {
             if let Some(a) = self.ammo.get_mut(i) { *a = s.i32(G, at::AMMO + 4 * i as u32); }
         }
@@ -338,6 +337,11 @@ impl GameState {
         if let Some(b) = s.bytes(G, at::MODS_AVAILABLE, 0x38) { self.mods_available.copy_from_slice(b); }
         if let Some(b) = s.bytes(G, at::MODS_BOUGHT, 0x38) { self.mods_bought.copy_from_slice(b); }
         if let Some(b) = s.bytes(G, at::FLAGS, self.flags.len()) { self.flags.copy_from_slice(b); }
+        // Earlier builds could save a Joba win after overwriting its Gravity Boots award with a stale movement flag.
+        let joba_first_win = crate::moby::classes::level11::arena::win_flag(0).and_then(|index| self.flags.get(index));
+        if !self.has_gravity_boots() && joba_first_win.is_some_and(|&wins| wins != 0) {
+            self.get_item(crate::hero::items::GRAVITY_BOOTS);
+        }
         self.platinum_spent = s.u8(G, at::PLATINUM_SPENT);
         if let Some(b) = s.bytes(G, at::PLATINUM, self.platinum.len()) { self.platinum.copy_from_slice(b); }
         if let Some(b) = s.bytes(G, at::SKILL_POINTS, self.skill_points.len()) { self.skill_points.copy_from_slice(b); }

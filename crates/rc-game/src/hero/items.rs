@@ -42,6 +42,8 @@ pub const ELECTROLYZER_CLASS: i16 = 0x870;
 /// The Spiderbot Glove: item 0x20, class 0x907 (L02 item table, row `0x266680`; crate::moby::classes::spiderbot).
 pub const SPIDERBOT: i32 = 0x20;
 pub const SPIDERBOT_CLASS: i16 = 0x907;
+/// The Gravity Boots (item 0x13), awarded by Joba's first arena challenge.
+pub const GRAVITY_BOOTS: i32 = 0x13;
 /// The Swingshot: item 0xd, class 0xd0 (L03 item table, row `0x267910`; crate::moby::classes::swingshot).
 pub const SWINGSHOT: i32 = 0xd;
 pub const SWINGSHOT_CLASS: i16 = crate::moby::classes::swingshot::HAND_CLASS;
