@@ -49,6 +49,13 @@ control returned to MuOS. Resume in the same directory to reuse completed
 cases. A short initial run on levels 0, 1 and 25 exercises ground and ship
 controls before a longer sweep.
 
+When the handheld is already connected through KDE's USB MTP support, use
+`kioclient ls mtp:/` to identify it and pass `--mtp-root mtp:/RG40XX-H/SD2`.
+The runner keeps SSH for MuOS control. It uses temporary SD2 space to transfer
+the image and capture archives over USB, and mounts the verified image in RAM.
+Keep the complete game log with the captures so ordered assertions can see
+events from the beginning of long routes.
+
 ## Coverage and focused replays
 
 The suite surveys all 27 WAD entries and exercises authored route sections.

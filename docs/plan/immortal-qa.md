@@ -469,3 +469,29 @@ segments, so the exhibit's rendered triangles determine camera clearance.
 The corrected views show the hall, and the earlier outside-exhibit and
 Boldan magnetic camera controls still pass. See
 `work/handheld/qa-museum-followup/` and `work/handheld/qa-smolg-fall/`.
+
+## Native capture transfer and Dynamo replay
+
+The long Oozla route produced 180 frames and a 9.2 MB gameplay log. Its
+earliest assertions use the first gameplay ticks, while the PortMaster
+benchmark normally prints the last 2 MiB. The private QA launcher now
+collects the full log. Compressed archives carry the logs and captures.
+The optional MTP transfer uses the USB cable for those archives and the
+ARM image, with SSH still controlling the MuOS handoff. The checked image
+is mounted in RAM for each test session.
+
+The full swamp-to-lift route completed all 78 steps on MuOS. The shorter
+Dynamo replay touched both flower platforms and the facility bank, then
+its timed input steered toward the swamp before activating the checkpoint.
+It now reuses the grounded portion of the longer route from the checkpoint
+lily through the pickup. Both disc revisions passed the updated assertions
+with the frame-exact and elapsed clocks. The native rerun earned the Dynamo
+and returned to MuOS with 86 frames. See
+`work/handheld/qa-device-museum-fix-routes/` and
+`work/handheld/qa-oozla-next/shared-route-*/`.
+
+All 23 directed replays on the Museum-fix image passed after that rerun.
+They produced 1,210 frames and 23 verified returns to MuOS. All three Museum
+camera cases passed on the Mali GLES renderer. The normal, fixed 640×480
+ARM engine update from the same source passed the pinned MuOS ABI audit and
+Cortex-A53 loader checks in `work/handheld/arm-museum-release/`.

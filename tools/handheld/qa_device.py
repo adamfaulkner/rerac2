@@ -80,8 +80,12 @@ def stage_launcher(root, env, timeout):
     # launcher and route never touches the installed SD2 runtime.
     shutil.copytree(PORT / 'runtime', runtime)
     launcher = runtime / 'run-port.py'
-    launcher.write_text(replace_once(launcher.read_text(), 'PORT = Path(__file__).resolve().parents[1]',
-                                     f'PORT = Path({str(PORT)!r})'))
+    launcher_text = replace_once(launcher.read_text(), 'PORT = Path(__file__).resolve().parents[1]',
+                                 f'PORT = Path({str(PORT)!r})')
+    # A QA trace needs its entry and early actor events as well as the end receipt.
+    launcher_text = replace_once(launcher_text, "print_log(root / 'game.log', 2 * 1024 * 1024)",
+                                 "print_log(root / 'game.log', sys.maxsize)")
+    launcher.write_text(launcher_text)
     (runtime / 'benchmark.py').write_text(
         'import os\n\n'
         'def from_environment(env):\n'
