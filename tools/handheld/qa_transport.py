@@ -1,4 +1,4 @@
-"""Send a QA build and collect exact device artifacts through the enrolled SSH transport."""
+"""Control device QA over enrolled SSH, with optional USB transfers for large files."""
 
 import json
 from pathlib import Path
@@ -19,10 +19,27 @@ def handheld(args):
     if build_receipt.exists() and json.loads(build_receipt.read_text())['sha256'] != digest:
         raise RuntimeError(f'{args.output} already contains evidence from a different QA image.')
     ssh = [str(args.ssh_command), args.host]
+    if args.mtp_root is not None and (
+        not args.mtp_root.startswith('mtp:/') or shutil.which('kioclient') is None
+    ):
+        raise SystemExit('--mtp-root needs an SD2 MTP URL and KDE kioclient.')
 
-    def remote(*command, input_file=None, output_file=None, timeout=45):
-        return subprocess.run([*ssh, shlex.join(command)], stdin=input_file, stdout=output_file or subprocess.PIPE,
-                              stderr=subprocess.PIPE, check=True, timeout=timeout).stdout
+    def remote(*command, input_file=None, output_file=None, timeout=45, attempts=4):
+        for attempt in range(attempts):
+            try:
+                return subprocess.run([*ssh, shlex.join(command)], stdin=input_file, stdout=output_file or subprocess.PIPE,
+                                      stderr=subprocess.PIPE, check=True, timeout=timeout).stdout
+            except subprocess.CalledProcessError as error:
+                # A connection failure occurred before the remote command could run.
+                connect_failure = (error.returncode == 255
+                                   and (error.stderr or b'').startswith(b'ssh: connect to host '))
+                if attempt + 1 == attempts or not connect_failure:
+                    raise
+                time.sleep(5)
+
+    def copy_mtp(source, destination):
+        subprocess.run(['kioclient', '--noninteractive', 'copy', str(source), str(destination)],
+                       check=True, capture_output=True, timeout=600)
 
     pending = []
     for name, level, env, required in plan_cases(args):
@@ -36,7 +53,7 @@ def handheld(args):
     deadline = time.monotonic() + args.wait_for_device
     while True:
         try:
-            foreground = remote('cat', '/opt/muos/config/system/foreground_process', timeout=15).decode().strip()
+            foreground = remote('cat', '/opt/muos/config/system/foreground_process', timeout=15, attempts=1).decode().strip()
             if foreground == 'muxfrontend':
                 break
             reason = f'MuOS foreground is {foreground}'
@@ -51,15 +68,25 @@ def handheld(args):
     stage = remote('mktemp', '-d', '/tmp/rerac2-qa-XXXXXXXX').decode().strip()
     if not re.fullmatch(r'/tmp/rerac2-qa-[a-zA-Z0-9]{8}', stage):
         raise RuntimeError(f'Unexpected device staging location {stage!r}')
+    usb_stage = None
     try:
         files = {
             'qa_device.py': HERE / 'qa_device.py',
             'muos_app_run.py': args.handoff_source,
-            'engine.sqfs': args.image,
         }
+        if args.mtp_root is None:
+            files['engine.sqfs'] = args.image
         for name, path in files.items():
             with path.open('rb') as f:
-                remote('tee', f'{stage}/{name}', input_file=f, output_file=subprocess.DEVNULL, timeout=180)
+                remote('tee', f'{stage}/{name}', input_file=f, output_file=subprocess.DEVNULL, timeout=600)
+        if args.mtp_root is not None:
+            location = remote('mktemp', '-d', '/mnt/sdcard/rerac2-qa-transfer-XXXXXXXX').decode().strip()
+            if not re.fullmatch(r'/mnt/sdcard/rerac2-qa-transfer-[a-zA-Z0-9]{8}', location):
+                raise RuntimeError(f'Unexpected USB staging location {location!r}')
+            usb_stage = location
+            usb_url = f'{args.mtp_root.rstrip("/")}/{Path(usb_stage).name}'
+            copy_mtp(args.image, f'{usb_url}/engine.sqfs')
+            remote('mv', f'{usb_stage}/engine.sqfs', f'{stage}/engine.sqfs')
         boot = ('/usr/bin/python3', '-B', f'{stage}/qa_device.py', stage)
         data_identity = json.loads(remote(*boot, 'mount', digest))
         check_checkpoint_source(args.checkpoints_from, data_identity['data_manifest_sha256'])
@@ -73,10 +100,16 @@ def handheld(args):
                 if info['data_manifest_sha256'] != data_identity['data_manifest_sha256']:
                     raise RuntimeError('The extracted data changed during the QA sweep')
                 (folder / 'device.json').write_text(json.dumps(info, indent=2) + '\n')
-                with (folder / 'device.tar').open('wb') as output:
-                    remote('tar', '-C', f'{stage}/{name}', '-cf', '-', 'game.log', 'frames',
-                           output_file=output, timeout=120)
-                with tarfile.open(folder / 'device.tar') as payload:
+                archive = folder / 'device.tar.gz'
+                compress = 'set -o pipefail; tar -C "$1" -cf - game.log frames | gzip -1'
+                if usb_stage is None:
+                    with archive.open('wb') as output:
+                        remote('sh', '-c', compress, 'qa-archive', f'{stage}/{name}', output_file=output, timeout=600)
+                else:
+                    usb_archive = f'{usb_stage}/{name}.tar.gz'
+                    remote('sh', '-c', compress + ' > "$2"', 'qa-archive', f'{stage}/{name}', usb_archive, timeout=600)
+                    copy_mtp(f'{usb_url}/{name}.tar.gz', archive)
+                with tarfile.open(archive) as payload:
                     for item in payload.getmembers():
                         if item.name == 'frames' and item.isdir():
                             continue
@@ -86,11 +119,14 @@ def handheld(args):
                         target.parent.mkdir(exist_ok=True)
                         with payload.extractfile(item) as source, target.open('xb') as dest:
                             shutil.copyfileobj(source, dest)
-                (folder / 'device.tar').unlink()
+                archive.unlink()
                 if not info['menu_restored'] or not info['engine_verified']:
                     raise RuntimeError('Device run missed its engine identity or MuOS return check')
                 finish_case(name, folder, info['exit_code'], folder / 'game.log')
-                remote('rm', '-rf', '--', f'{stage}/{name}')
+                scratch = [f'{stage}/{name}']
+                if usb_stage is not None:
+                    scratch.append(usb_archive)
+                remote('rm', '-rf', '--', *scratch)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
                 stderr = (error.stderr or b'').decode(errors='replace')
                 (folder / 'transport-error.txt').write_text(stderr or str(error))
@@ -107,3 +143,8 @@ def handheld(args):
                 print(f'Device scratch remains at {stage}. Its mount was not confirmed released.', flush=True)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             print(f'Device scratch cleanup was interrupted at {stage}.', flush=True)
+        if usb_stage is not None:
+            try:
+                remote('rm', '-rf', '--', usb_stage)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                print(f'USB scratch cleanup was interrupted at {usb_stage}.', flush=True)

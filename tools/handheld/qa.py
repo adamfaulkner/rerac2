@@ -28,6 +28,30 @@ OOZLA_FIRST_DYNAMO_LIFT = """
     walk 337.5 570 114
 """
 
+OOZLA_DYNAMO_PICKUP = """\
+    walk 276.65 532.0 108.7;
+    jump 276.9 537.3 109 1.55;
+    walk 276.8 540 109;
+    walk 278.5 540.55 109;
+    walk 280.93 544.77 109;
+    pad 0-9:stick 0 -0.65,12-832:press CIRCLE,912:stick 0 0;
+    walk 280.91 546.32 109;
+    jump 280.8 551.85 108.8 1.55;
+    walk 281.30 552.49 108.8;
+    jump 285.15 555.75 108.8 1.55;
+    walk 285.95 556.65 108.88;
+    jump 290.12 560.4 109 1.55;
+    walk 295.0 560.35 109;
+    pad 0-115:press CIRCLE,125:stick 0 0;
+    walk 298.5 560.5 109;
+    pad 0-115:press CIRCLE,125:stick 0 0;
+    walk 305.7 565.1 109;
+    walk 310.15 565.0 109;
+    jump 315.0 566.1 110.0 1.5;
+    walk 317.2 569.2 110;
+    walk 318.3 571.9 110;
+    pad 0-27:stick 0 -0.65,300:stick 0 0"""
+
 # The scientist’s bank through both bridge chains, the flower fight, and the Dynamo lift.
 OOZLA_SWAMP_ROUTE = """
     walk 234.5 475.3 109.03;
@@ -78,29 +102,7 @@ OOZLA_SWAMP_ROUTE = """
     jump 280.72 524.4 108.6 1.45;
     walk 279.03 526.08 108.59;
     jump 276.75 531.0 108.6 1.4;
-    walk 276.65 532.0 108.7;
-    jump 276.9 537.3 109 1.55;
-    walk 276.8 540 109;
-    walk 278.5 540.55 109;
-    walk 280.93 544.77 109;
-    pad 0-9:stick 0 -0.65,12-832:press CIRCLE,912:stick 0 0;
-    walk 280.91 546.32 109;
-    jump 280.8 551.85 108.8 1.55;
-    walk 281.30 552.49 108.8;
-    jump 285.15 555.75 108.8 1.55;
-    walk 285.95 556.65 108.88;
-    jump 290.12 560.4 109 1.55;
-    walk 295.0 560.35 109;
-    pad 0-115:press CIRCLE,125:stick 0 0;
-    walk 298.5 560.5 109;
-    pad 0-115:press CIRCLE,125:stick 0 0;
-    walk 305.7 565.1 109;
-    walk 310.15 565.0 109;
-    jump 315.0 566.1 110.0 1.5;
-    walk 317.2 569.2 110;
-    walk 318.3 571.9 110;
-    pad 0-27:stick 0 -0.65,300:stick 0 0;
-""" + OOZLA_FIRST_DYNAMO_LIFT
+""" + OOZLA_DYNAMO_PICKUP + ";\n" + OOZLA_FIRST_DYNAMO_LIFT
 
 OOZLA_DYNAMO_GATES_ROUTE = OOZLA_FIRST_DYNAMO_LIFT + """;
     walk 335.5 572.2 113.98;
@@ -189,20 +191,8 @@ BRANCHES = {
     }, {1}),
     'oozla-dynamo': (1, {
         'RC_SCENES': '0', 'RC_HERO_AT': '276.56473,531.43036,109.04689,1.5707964',
-        'RC_PLAY_SCRIPT': (
-            # Jump from the lily pad, let the flower introduction finish, and fire from the bank.
-            '25-165:stick 0 -1,42-48:press CROSS,59-65:press CROSS,'
-            '410-490:stick 0 -1,480-1300:press CIRCLE,'
-            # Cross the two platforms raised by the flower's defeat and land on the facility bank.
-            '1360-1383:rstick -1 0,1405-1492:stick 0 -1,1430-1436:press CROSS,1447-1453:press CROSS,'
-            '1550-1587:rstick 1 0,1607-1683:stick 0 -1,1623-1629:press CROSS,1640-1646:press CROSS,'
-            '1705-1790:stick 0 -1,1723-1729:press CROSS,1740-1746:press CROSS,'
-            # Jump onto the facility floor, then walk into the pickup cuboid.
-            '1824-1846:rstick 1 0,1870-2145:stick 0 -1,2082-2088:press CROSS,2099-2105:press CROSS,'
-            '2166-2205:rstick -1 0,2224-2360:stick 0 -1'
-        ),
-        'RC_QA_WAYPOINTS': '280.71506,551.0212,108.82;285.2077,555.8036,108.82;290,560.5,109',
-        'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '2600',
+        'RC_QA_ROUTE': OOZLA_DYNAMO_PICKUP,
+        'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '3100',
         'RC_MOBY_TRACE': '0a95', 'RC_MOBY_TRACE_EVERY': '3',
     }, {1}),
     'oozla-dynamo-gates': (1, {
@@ -399,9 +389,9 @@ MILESTONES = {
         dict(label='first upper facility floor reached', match=dict(event='route_step', index=77, level=1)),
     ],
     'oozla-dynamo': [
-        dict(label='first flower platform reached', match=dict(event='waypoint', index=0, level=1)),
-        dict(label='second flower platform reached', match=dict(event='waypoint', index=1, level=1)),
-        dict(label='facility bank reached', match=dict(event='waypoint', index=2, level=1)),
+        dict(label='first flower platform reached', match=dict(event='route_step', index=7, level=1)),
+        dict(label='second flower platform reached', match=dict(event='route_step', index=9, level=1)),
+        dict(label='facility bank reached', match=dict(event='route_step', index=11, level=1)),
         dict(label='Dynamo checkpoint activated', match=dict(event='progress', checkpoint=258, level=1)),
         dict(label='Dynamo approach triggers the pickup',
              match=dict(event='actor', moby_class='0x0a95', state=2, level=1)),
@@ -947,6 +937,7 @@ def main():
             mode.add_argument('--image', type=lambda p: Path(p).resolve(strict=True), required=True)
             mode.add_argument('--ssh-command', type=lambda p: Path(p).resolve(strict=True), required=True)
             mode.add_argument('--host', default='muos')
+            mode.add_argument('--mtp-root', help='USB MTP URL for SD2, such as mtp:/RG40XX-H/SD2')
             mode.add_argument('--handoff-source', type=lambda p: Path(p).resolve(strict=True), required=True)
             mode.add_argument('--wait-for-device', type=int, default=0, metavar='SECONDS')
     args = parser.parse_args()
