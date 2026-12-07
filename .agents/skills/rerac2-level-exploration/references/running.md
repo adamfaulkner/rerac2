@@ -49,18 +49,24 @@ controls before a longer sweep.
 
 ## Coverage and focused replays
 
-The initial suite surveys all 27 WAD entries, the Aranos-to-Oozla trip, and two
+The suite surveys all 27 WAD entries, the Aranos-to-Oozla trip, and three
 Oozla branches. After an entry survey, run a fresh `local` or `handheld` pass
 with `--checkpoints-from <entry-run>`. This uses the same game data and starts
 short exploratory cases at unvisited authored checkpoint locations. These cases
 cover the area around each checkpoint. The entry survey and authored routes
 provide evidence of which checkpoints Ratchet reached through his controls.
+For a focused replay, pass `--case <name>` from the report in a fresh directory,
+using the same `--checkpoints-from` input if the case starts at a checkpoint.
+Repeat the flag to replay several named cases. Include `--branches` for an
+authored route case.
 
 For gates, races, puzzles and bosses, add a branch in `tools/handheld/qa.py`
 with a starting position, pad script or waypoints, expected level entries and
 ordered milestones. Use actual play events for the milestones. The Oozla
 ambush case checks two different visible struggle poses, then the scientist's
-reaction and dive. The Aranos branch requires active gameplay after the
+reaction and dive. The swamp rescue checks treading water, the approach and
+the dive. The Dynamo case verifies the pickup from a separate checkpoint with
+an inventory event. The Aranos branch requires active gameplay after the
 arrival on Oozla. Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
 

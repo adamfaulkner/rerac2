@@ -1,14 +1,14 @@
 //! Hands-off gameplay exploration. Built only into the QA executable.
 
-use bevy::{prelude::*, render::view::screenshot::{Screenshot, ScreenshotCaptured}};
+use crate::{fly_cam::FlyCam, game_camera, play::Play};
+use bevy::{app::MainScheduleOrder, ecs::schedule::ScheduleLabel, prelude::*,
+    render::view::screenshot::{Screenshot, ScreenshotCaptured}};
 use rc_formats::collision::Collision;
 use rc_game::{
     collision::{coll_line, QueryFlags},
-    game::GameState,
     hero::{physics::V3, Hero},
     moby::MobyWorld,
     pad::{button, PadInput},
-    ship::Flight,
 };
 use std::{collections::HashMap, path::PathBuf, sync::{Arc, atomic::{AtomicUsize, Ordering}},
     time::{Duration, Instant}};
@@ -16,6 +16,9 @@ use std::{collections::HashMap, path::PathBuf, sync::{Arc, atomic::{AtomicUsize,
 const PROBE_TICKS: u64 = 36;
 const SAMPLE_TICKS: u64 = 240;
 const LOOK_TICKS: u64 = 300;
+
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+struct CaptureFrame;
 
 pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
     let Some(ticks) = std::env::var_os("RC_QA_TICKS") else { return Ok(()) };
@@ -38,10 +41,14 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
     app.insert_resource(Survey {
         ticks: 0, budget: ticks, level: -1, active: 0, recoveries: 0, stalls: 0,
         visited: HashMap::new(), hazards: HashMap::new(), probe_from: None, heading: 0.0, jump_at: None,
-        reading: None, pending: None, capture_dir,
-        images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: 36, interval, last_view: None, done_at: None,
+        recovery_frame: None, pending: Vec::new(), capture_dir,
+        images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: 36, interval, done_at: None,
         waypoints, waypoint: 0, last_progress: None, checkpoint: None, stuck_probe: false,
-    }).add_systems(Update, publish);
+        owned_items: Vec::new(),
+        return_from_vendor: false,
+    }).add_systems(CaptureFrame, publish);
+    // Camera updates and level swaps must finish before we describe the frame Bevy will extract.
+    app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, CaptureFrame);
     Ok(())
 }
 
@@ -58,34 +65,47 @@ pub(crate) struct Survey {
     probe_from: Option<V3>,
     heading: f32,
     jump_at: Option<u64>,
-    reading: Option<Reading>,
-    pending: Option<Reading>,
+    recovery_frame: Option<FrameState>,
+    pending: Vec<Trigger>,
     capture_dir: Option<PathBuf>,
     images: Arc<AtomicUsize>,
     shots: usize,
     next_sample: u64,
     interval: u64,
-    last_view: Option<u64>,
     done_at: Option<Instant>,
     waypoints: Vec<V3>,
     waypoint: usize,
     last_progress: Option<(Option<usize>, usize, u32, i32)>,
     checkpoint: Option<V3>,
     stuck_probe: bool,
+    owned_items: Vec<u8>,
+    return_from_vendor: bool,
 }
 
 #[derive(Clone, Copy)]
-struct Reading {
-    tick: u64,
-    level: i32,
+struct FrameState {
+    level_tick: u64,
     state: i32,
-    mode: i32,
     pos: V3,
-    eye: V3,
-    forward: V3,
     hp: i32,
-    ship: bool,
-    variant: i32,
+}
+
+impl FrameState {
+    fn read(play: &Play) -> Self {
+        let ship = play.qa_ship();
+        Self {
+            level_tick: play.ticks,
+            state: play.hero.state,
+            pos: position(ship.map_or(play.hero.pos, |s| s.pos)),
+            hp: ship.map_or(play.hero.hp, |s| s.hull),
+        }
+    }
+}
+
+struct Trigger {
+    kind: &'static str,
+    level: i32,
+    tick: u64,
 }
 
 fn position(v: V3) -> V3 {
@@ -101,6 +121,9 @@ impl Survey {
         self.heading = hero.rot[2];
         self.last_progress = None;
         self.checkpoint = None;
+        self.recovery_frame = None;
+        self.owned_items.clear();
+        self.return_from_vendor = false;
         if let Some(world) = world {
             // Spawn-point mobys carry the level's authored checkpoint positions.
             for m in world.mobys.iter().filter(|m| m.o_class == 0x0325 && m.pv_i(8) & 8 == 0) {
@@ -110,20 +133,23 @@ impl Survey {
         }
     }
 
-    pub(crate) fn step(&mut self, hero: &Hero, game: &GameState, ship: Option<&Flight>, eye: V3,
-        forward: V3, collision: Option<&Collision>, active: bool, scripted: bool) -> PadInput
+    pub(crate) fn step(&mut self, play: &Play, forward: V3, collision: Option<&Collision>,
+        active: bool, scripted: bool) -> PadInput
     {
-        if self.ticks >= self.budget { return PadInput::neutral(); }
         self.ticks += 1;
-        let flight = ship.is_some() || matches!(game.level, 5 | 10 | 15 | 25);
+        if self.ticks > self.budget || !active { return PadInput::neutral(); }
+        if let Some(input) = self.vendor_pad(play, scripted) { return input; }
+        let (hero, game, ship) = (&play.hero, &play.game, play.qa_ship());
+        let flight = ship.is_some() || rc_game::travel::space_level(game.level);
         let pos = position(ship.map_or(hero.pos, |s| s.pos));
-        self.reading = Some(Reading {
-            tick: self.ticks, level: game.level, state: hero.state, mode: game.scenes.mode as i32,
-            pos, eye: position(eye), forward: position(forward), hp: ship.map_or(hero.hp, |s| s.hull),
-            ship: flight, variant: game.variant,
-        });
-        if !active { return PadInput::neutral(); }
         self.active += 1;
+        // The first active tick establishes the inventory supplied by the entry or fixture.
+        for (item, (&had, &has)) in self.owned_items.iter().zip(&game.items).enumerate() {
+            if had == 0 && has != 0 {
+                println!("RC_QA {{\"event\":\"item\",\"level\":{},\"tick\":{},\"item\":{item}}}", game.level, self.ticks);
+            }
+        }
+        self.owned_items.clone_from(&game.items);
         let checkpoint = game.checkpoint.map(|(pos, _)| position(pos));
         if self.checkpoint != checkpoint {
             self.checkpoint = checkpoint;
@@ -159,7 +185,7 @@ impl Survey {
                 self.stalls += 1;
                 println!("RC_QA {{\"event\":\"stall\",\"tick\":{},\"level\":{},\"pos\":{pos:?},\"state\":{}}}",
                     self.ticks, game.level, hero.state);
-                self.pending = self.reading;
+                self.pending.push(Trigger { kind: "stall", level: game.level, tick: self.ticks });
             }
             self.stuck_probe = blocked;
             self.probe_from = Some(pos);
@@ -180,6 +206,32 @@ impl Survey {
             input = input.press(button::CIRCLE);
         }
         input
+    }
+
+    fn vendor_pad(&mut self, play: &Play, scripted: bool) -> Option<PadInput> {
+        let game = &play.game;
+        let menu = play.vendor.menu.as_ref();
+        let dismiss = if menu.is_some() || game.vendor_open.is_some() || game.vendor_virtual.is_some() {
+            self.return_from_vendor |= !scripted && game.vendor_virtual.is_some();
+            self.probe_from = None;
+            self.jump_at = None;
+            self.stuck_probe = false;
+            // The vendor reads input after the opening fade.
+            menu.filter(|m| m.sub == 1).map(|_| "vendor")
+        } else if self.return_from_vendor && game.arena_menu.is_some() {
+            // A virtual vendor returns to the arena selection, where Square would reopen the shop.
+            Some("arena")
+        } else {
+            if std::mem::take(&mut self.return_from_vendor) { self.heading = play.hero.rot[2]; }
+            return None;
+        };
+        let neutral = PadInput::neutral();
+        if let Some(menu) = dismiss.filter(|_| !scripted && play.pad.held & button::TRIANGLE == 0) {
+            println!("RC_QA {{\"event\":\"menu_dismiss\",\"level\":{},\"tick\":{},\"menu\":\"{menu}\"}}",
+                game.level, self.ticks);
+            return Some(neutral.press(button::TRIANGLE));
+        }
+        Some(neutral)
     }
 
     fn choose_heading(&self, pos: V3, preferred: f32, collision: Option<&Collision>, blocked: bool, level: i32) -> (f32, bool) {
@@ -209,7 +261,9 @@ impl Survey {
         (heading, jump)
     }
 
-    pub(crate) fn recover(&mut self, hero: &Hero, level: i32) {
+    pub(crate) fn recover(&mut self, play: &Play) {
+        let hero = &play.hero;
+        let level = play.game.level;
         self.recoveries += 1;
         let takeoff = self.probe_from.unwrap_or(hero.pos);
         let heading = self.heading;
@@ -218,7 +272,10 @@ impl Survey {
         self.probe_from = None;
         println!("RC_QA {{\"event\":\"recover\",\"tick\":{},\"level\":{level},\"pos\":{:?},\"state\":{}}}",
             self.ticks, position(hero.pos), hero.state);
-        self.pending = self.reading;
+        self.pending.push(Trigger { kind: "recover", level, tick: self.ticks });
+        // The reset immediately changes Play. If no more ticks run, this update
+        // still draws the pose and camera published by the fatal tick.
+        self.recovery_frame = Some(FrameState::read(play));
     }
 }
 
@@ -235,20 +292,34 @@ fn flight_pad(tick: u64) -> PadInput {
         .press(if tick % 60 < 48 { button::CROSS } else { button::CIRCLE })
 }
 
-fn publish(mut commands: Commands, mut qa: ResMut<Survey>, mut exit: MessageWriter<AppExit>) {
-    let done = qa.ticks >= qa.budget;
-    let periodic = if qa.ticks >= qa.next_sample {
-        let remainder = (qa.ticks - qa.next_sample) % qa.interval;
-        // Several simulation steps can share a single rendered update.
-        qa.next_sample = qa.ticks.saturating_add(qa.interval - remainder);
-        qa.reading
-    } else { None };
-    let event = qa.pending.take().or(periodic);
-    if let Some(r) = event.filter(|r| Some(r.tick) != qa.last_view) {
-        qa.last_view = Some(r.tick);
-        let file = format!("level-{:02}-tick-{:06}.png", r.level, r.tick);
-        println!("RC_QA {{\"event\":\"view\",\"tick\":{},\"level\":{},\"pos\":{:?},\"eye\":{:?},\"forward\":{:?},\"hp\":{},\"state\":{},\"mode\":{},\"ship\":{},\"variant\":{},\"image\":\"{file}\"}}",
-            r.tick, r.level, r.pos, r.eye, r.forward, r.hp, r.state, r.mode, r.ship, r.variant);
+fn publish(
+    mut commands: Commands, mut qa: ResMut<Survey>, mut exit: MessageWriter<AppExit>,
+    play: Option<Res<Play>>, camera: Query<&Transform, With<FlyCam>>,
+) {
+    let surveyed = qa.ticks.min(qa.budget);
+    let periodic = surveyed >= qa.next_sample;
+    let due = qa.done_at.is_none() && (periodic || !qa.pending.is_empty());
+    if let Some((play, camera)) = play.filter(|p| due && p.game.level == qa.level)
+        .zip(camera.single().ok()) {
+        if periodic {
+            // Several simulation steps can share a single rendered update.
+            let remainder = (surveyed - qa.next_sample) % qa.interval;
+            qa.next_sample = surveyed.saturating_add(qa.interval - remainder);
+        }
+        let tick = qa.ticks;
+        let game = &play.game;
+        let level = game.level;
+        let frame = qa.recovery_frame.filter(|r| r.level_tick == play.ticks)
+            .unwrap_or_else(|| FrameState::read(&play));
+        let eye = position(game_camera::game_eye(camera).to_array());
+        let forward = position(game_camera::game_rows(camera)[0].to_array());
+        let ship = play.qa_ship().is_some() || rc_game::travel::space_level(level);
+        let triggers = qa.pending.drain(..).map(|t| {
+            format!("{{\"event\":\"{}\",\"level\":{},\"tick\":{}}}", t.kind, t.level, t.tick)
+        }).collect::<Vec<_>>().join(",");
+        let file = format!("level-{level:02}-tick-{tick:06}.png");
+        println!("RC_QA {{\"event\":\"view\",\"tick\":{tick},\"level\":{level},\"level_tick\":{},\"pos\":{:?},\"eye\":{eye:?},\"forward\":{forward:?},\"hp\":{},\"state\":{},\"mode\":{},\"ship\":{ship},\"variant\":{},\"triggers\":[{triggers}],\"image\":\"{file}\"}}",
+            frame.level_tick, frame.pos, frame.hp, frame.state, game.scenes.mode, game.variant);
         if let Some(dir) = &qa.capture_dir {
             let path = dir.join(file);
             let images = qa.images.clone();
@@ -264,11 +335,11 @@ fn publish(mut commands: Commands, mut qa: ResMut<Survey>, mut exit: MessageWrit
             qa.shots += 1;
         }
     }
-    if done {
+    if surveyed == qa.budget {
         let images = qa.images.load(Ordering::Relaxed);
         if images < qa.shots && qa.done_at.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3) { return; }
         println!("RC_QA {{\"event\":\"end\",\"level\":{},\"ticks\":{},\"active_ticks\":{},\"cells\":{},\"stalls\":{},\"recoveries\":{},\"waypoints\":{},\"waypoints_total\":{},\"images\":{},\"shots\":{}}}",
-            qa.level, qa.ticks, qa.active, qa.visited.len(), qa.stalls, qa.recoveries, qa.waypoint, qa.waypoints.len(), images, qa.shots);
+            qa.level, surveyed, qa.active, qa.visited.len(), qa.stalls, qa.recoveries, qa.waypoint, qa.waypoints.len(), images, qa.shots);
         exit.write(AppExit::Success);
     }
 }

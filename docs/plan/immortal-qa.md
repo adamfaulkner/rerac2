@@ -90,3 +90,34 @@ ABI audit and Cortex-A53 version and missing-data checks. The native queue
 uses a 5,400-tick entry survey, then visits unobserved checkpoint areas with
 900-tick cases. The queue was awaiting a reachable idle MuOS menu when the
 local recheck finished. See `work/handheld/qa-handheld-queue.log`.
+
+## Checkpoint survey and replay accuracy
+
+The first follow-up covered all 94 unvisited checkpoint starts and captured
+654 frames. The capture and movement review exposed three QA harness issues.
+
+- A recovery could label a screenshot with state from before the checkpoint
+  reset. Frame metadata now follows the rendered update. The listed triggers
+  keep their event ticks, including when two events share one frame. The
+  repeated Dobbo reset verified both sides of the render-update boundary.
+  See `work/handheld/qa-frame-metadata/validation.md`.
+- A developer checkpoint seed used the follow camera from the level's standard
+  entry. The seeded hero and follow camera now start together. At Aranos
+  checkpoints 83 and 85 and Maktar checkpoint 289, matched views show how the
+  old eye ended up behind the playable surfaces. Normal death and respawn
+  resumed at the same coordinates in both builds. See
+  `work/handheld/qa-checkpoint-camera/findings.md`.
+- The autonomous controller could open the arena's vendor and stay in its
+  menu. The controller now exits it through the Triangle control and also
+  dismisses the arena selection it returned to. Joba checkpoint 160 and Maktar
+  checkpoint 291 both resume movement. An explicit vendor replay still follows
+  its supplied input. See `work/handheld/qa-swamp-route/vendor-findings.txt`.
+
+The former Oozla swamp fixture spawned above quicksand and aimed at a
+free-camera coordinate. Two controller replays now verify the swamp scientist's
+rescue and the Dynamo pickup from solid ground. The pickup case records an
+inventory acquisition after the scene. The route between the two starts still
+needs coverage. The longer Endako and Tabora replays confirmed gameplay after
+their authored scenes. See `work/handheld/qa-retuned-oozla-v200/`,
+`work/handheld/qa-endako-scene-checkpoint/` and
+`work/handheld/qa-tabora-scene-checkpoint/`.

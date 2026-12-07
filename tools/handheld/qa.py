@@ -21,8 +21,13 @@ LEVELS = range(27)
 BRANCHES = {
     'aranos-travel': (0, {'RC_SCENES': '0', 'RC_HERO_AT': '265.14,432,129.75,1.5707964',
                           'RC_PLAY_SCRIPT': '80-145:stick 0 -1'}, {0, 1}),
-    'oozla-swamp': (1, {'RC_HERO_AT': '229.1,476.5,108.8,0',
-                         'RC_QA_WAYPOINTS': '229.7,478.5,108;238,466,116'}, {1}),
+    'oozla-swamp': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '233,467,109.03125,1.5707964',
+                         'RC_PLAY_SCRIPT': '113-208:stick 0 -1,121-127:press CROSS,137-143:press CROSS',
+                         'RC_QA_WAYPOINTS': '233,473.8,109.03125', 'RC_QA_CAPTURE_EVERY': '45',
+                         'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50'}, {1}),
+    'oozla-dynamo': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '314.78143,566.14777,109.99849,1.08',
+                          'RC_PLAY_SCRIPT': '90-230:stick 0 -1',
+                          'RC_QA_WAYPOINTS': '318.0,572.7,110', 'RC_QA_CAPTURE_EVERY': '45'}, {1}),
     'oozla-ambush': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '263,502,109,0.61', 'RC_GIVE_ITEMS': '42', 'RC_QA_CAPTURE_EVERY': '45',
                           'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
                           'RC_PLAY_SCRIPT': '20:press TRIANGLE,45:press CIRCLE,110:press CIRCLE,180:press CIRCLE,205-400:rstick 0.64 0'}, {1}),
@@ -32,8 +37,15 @@ MILESTONES = {
         dict(label='play resumes on Oozla', match=dict(event='progress', level=1)),
     ],
     'oozla-swamp': [
+        dict(label='swamp scientist treads water',
+             match=dict(event='actor', level=1, moby_class='0x0b1a', pvar_50=1, drawn=1, seq=2), distinct='frame'),
         dict(label='swamp scientist approach', match=dict(event='waypoint', index=0, level=1)),
-        dict(label='exit from the swamp', match=dict(event='waypoint', index=1, level=1)),
+        dict(label='swamp scientist dives away',
+             match=dict(event='actor', level=1, moby_class='0x0b1a', pvar_50=1, drawn=1, seq=3, state=2), distinct='frame'),
+    ],
+    'oozla-dynamo': [
+        dict(label='Dynamo approach', match=dict(event='waypoint', index=0, level=1)),
+        dict(label='Dynamo acquired', match=dict(event='item', item=36, level=1)),
     ],
     'oozla-ambush': [
         dict(label='scientist visibly struggles',
@@ -97,6 +109,12 @@ def cases(selection, branches, gameplay_only=False, checkpoints_from=None):
 
 def plan_cases(args):
     selected = list(cases(args.levels, args.branches, args.gameplay_only, args.checkpoints_from))
+    if args.case:
+        requested = set(args.case)
+        unknown = requested - {name for name, *_ in selected}
+        if unknown:
+            raise SystemExit(f'Cases unavailable with this selection: {", ".join(sorted(unknown))}')
+        selected = [case for case in selected if case[0] in requested]
     write_identity(args.output / 'suite.json', {'cases': [name for name, *_ in selected], 'ticks': args.ticks})
     return selected
 
@@ -325,7 +343,10 @@ def report(args):
                 xyz = ', '.join(f'{v:.1f}' for v in event['pos'])
                 color = '#ffb98a' if metric['suspect'] else '#e5e9f4'
                 draw.text((x, y + 213), f'L{event["level"]:02}  tick {event["tick"]}  ({xyz})', fill=color)
-                draw.text((x, y + 228), f'mode {event["mode"]}   luma {metric["mean"]}   spread {metric["spread"]}', fill=color)
+                triggers = ', '.join(f'L{t["level"]:02} {t["event"]} {t["tick"]}'
+                                     for t in event.get('triggers', []))
+                detail = triggers or f'luma {metric["mean"]}   spread {metric["spread"]}'
+                draw.text((x, y + 228), f'mode {event["mode"]}   {detail}', fill=color)
             page.save(case / f'views-{offset // 15 + 1:02d}.png')
         if tiles:
             representative = [tile for tile in tiles if tile[1]['mode'] == 0] or tiles
@@ -371,6 +392,7 @@ def main():
             mode.add_argument('--check', action='store_true', help='fail if a test failed or planned cases are pending')
         if command != 'report':
             mode.add_argument('--levels', default='0-26')
+            mode.add_argument('--case', action='append', help='repeat a named case from the selected levels or checkpoint areas')
             mode.add_argument('--ticks', type=int, default=5400)
             mode.add_argument('--branches', action='store_true')
             mode.add_argument('--gameplay-only', action='store_true', help='skip story scenes in level-entry cases')
