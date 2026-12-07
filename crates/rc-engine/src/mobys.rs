@@ -773,7 +773,11 @@ fn arena_challenges() -> Vec<rc_game::moby::classes::arena::Challenge> {
     let Ok(o) = rc_formats::level_overlay::LevelOverlay::parse(&bytes) else { return Vec::new() };
     if !o.vtbl().iter().any(|e| e.o_class == fighters::MASTER as i32) { return Vec::new(); }
     let read = |a: u32, n: usize| o.read(a, n).map(<[u8]>::to_vec);
-    arena::read_challenges(&read).unwrap_or_else(|| { eprintln!("arena: the challenge table at {:#x} was not read", arena::CHALLENGE_TABLE); Vec::new() })
+    let revision = crate::disc_source::boot_revision();
+    arena::read_challenges(&read, revision).unwrap_or_else(|| {
+        eprintln!("arena: the challenge table at {:#x} was not read", arena::challenge_table(revision));
+        Vec::new()
+    })
 }
 
 /// The liquid grid's tables (rc_game::water::grid::read_tables) on a level with its unit; None otherwise.
@@ -810,7 +814,44 @@ fn joba_challenges() -> Vec<rc_game::moby::classes::level11::arena::Challenge> {
     let Ok(o) = rc_formats::level_overlay::LevelOverlay::parse(&bytes) else { return Vec::new() };
     if !o.vtbl().iter().any(|e| e.o_class == arena::MASTER as i32) { return Vec::new(); }
     let read = |a: u32, n: usize| o.read(a, n).map(<[u8]>::to_vec);
-    arena::read_challenges(&read).unwrap_or_else(|| { eprintln!("arena: Joba's challenge table at {:#x} was not read", arena::CHALLENGE_TABLE); Vec::new() })
+    let revision = crate::disc_source::boot_revision();
+    arena::read_challenges(&read, revision).unwrap_or_else(|| {
+        eprintln!("arena: Joba's challenge table at {:#x} was not read", arena::challenge_table(revision));
+        Vec::new()
+    })
+}
+
+#[cfg(test)]
+mod arena_tests {
+    use rc_formats::disc::boot::BootElf;
+    use rc_formats::level_overlay::LevelOverlay;
+    use rc_game::moby::classes::{arena as maktar, level11::arena as joba};
+
+    #[test]
+    fn arena_challenges_load_for_the_disc_revision() {
+        let root = rc_formats::test_data::root();
+        let Ok(elf) = std::fs::read(root.join("SCUS_972.68")) else { return };
+        let revision = BootElf::parse(&elf).unwrap().revision;
+        let overlay = |level| LevelOverlay::parse(&crate::level_wad::overlay(&root, level).unwrap()).unwrap();
+
+        let o = overlay(2);
+        let challenges = maktar::read_challenges(&|addr, len| o.read(addr, len).map(<[u8]>::to_vec), revision).unwrap();
+        assert_eq!(challenges.iter().map(|c| c.waves.len()).collect::<Vec<_>>(), [6, 5, 1, 2, 1, 4, 10, 15, 4, 1, 20, 16, 1, 9]);
+        let first = &challenges[0];
+        assert_eq!((first.needs, first.bolts, first.xp), (-1, 5000, 1));
+        let wave = &first.waves[0];
+        assert_eq!(wave.fighters, [5, 0, 0, 0]);
+        assert_eq!((wave.plates, wave.b89, wave.crates, wave.bosses, wave.spawners, wave.x13), (0, 0, [0, 3], [0, 0], 1, 0));
+
+        let o = overlay(11);
+        let challenges = joba::read_challenges(&|addr, len| o.read(addr, len).map(<[u8]>::to_vec), revision).unwrap();
+        assert_eq!(challenges.iter().map(|c| c.waves.len()).collect::<Vec<_>>(), [8, 6, 1, 5, 9, 6, 1, 6, 2, 1, 60, 1, 7]);
+        let first = &challenges[0];
+        assert_eq!((first.needs, first.bolts, first.xp), (-1, 6000, 0));
+        let wave = &first.waves[0];
+        assert_eq!(wave.fighters, [0, 0, 0, 0, 1, 0]);
+        assert_eq!((wave.plates, wave.columns, wave.crates, wave.d4a, wave.b3a, wave.spawners, wave.ring, wave.drops), (0, 0, [0, 3], false, false, 2, false, false));
+    }
 }
 
 /// Freeze the collision view, including the exact animation inputs, while
