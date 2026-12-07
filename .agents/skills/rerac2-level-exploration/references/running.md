@@ -79,9 +79,11 @@ the welcome scene. The Joba replay observes the first active fighter.
 The Endako replay earns the Swingshot in the scene, hooks
 the anchor, and lands on the far roof. The Boldan replays traverse the
 magnetic walkway and check the camera from a steady pose after its rotation.
+The Aranos prison replay deliberately falls into lava and checks Clank's
+camera immediately after recovery.
 The Grelbin replays verify
 grounding and double-jumps after the south teleporter and on the cave stairs.
-The Aranos branch requires active gameplay after the arrival on Oozla.
+The Aranos travel replay requires active gameplay after the arrival on Oozla.
 Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
 Set `RC_QA_CAPTURE_FROM` to start periodic captures at the relevant game

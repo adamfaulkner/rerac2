@@ -947,6 +947,7 @@ fn tick(
     }
     // The frame's order (`0x364260`): the moby loop `0x32e398`, then the hero `0x2a6dd0` (with its item pass), then
     // the camera `0x2d9f38`.
+    let (previous_instance, previous_warps) = (p.instance, p.hero.warps);
     {
         let mods = p.hero.posture.modifiers(&mobys.hero_targets);
         let hl = mobys.hero_layers(&p.hero.layers);
@@ -970,6 +971,7 @@ fn tick(
     }
     // The body switches the loop asked for (rc_game::hero::body): the hero's class may be the body's from here.
     body_changes(&mut p.body, &mut p.hero, (&mut p.class, &mut p.instance, &mut p.scale, &mut p.anim), lv, mobys, occl.as_deref(), anim.as_deref());
+    let body_warped = p.instance != previous_instance && p.hero.warps != previous_warps;
     let class = &lv.mobys.anim[p.class];
     // The collision kernels read the mobys as they are: the hero's queries this tick see where the loop left them
     // (a lift's floor moved this tick), not where the last tick did.
@@ -1204,7 +1206,12 @@ fn tick(
         p.game.cameras.placed_views(&mut p.camera, &p.hero, &mobys.level, frame, mode, l1);
         // The first-person camera's activation (rc_game::first_person, `0x428188`); its reset of the follow camera
         // (`0x2da160`).
-        if p.game.cameras.first_person_hook(&mut p.camera, &p.hero) { p.camera = FollowCamera::new(&inp); }
+        let first_person_reset = p.game.cameras.first_person_hook(&mut p.camera, &p.hero);
+        // A director can warp the hero while switching bodies. If a wall separates the new body from the old
+        // eye, start the follow camera beside the new body before it would render from the previous room.
+        if first_person_reset || (body_warped && p.camera.hero_view_blocked(&inp)) {
+            p.camera = FollowCamera::new(&inp);
+        }
         let _timing = crate::benchmark::scope(crate::benchmark::Phase::Camera);
         p.camera.update(&inp, &mut p.game.cam_tweaks);
     }

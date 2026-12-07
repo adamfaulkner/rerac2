@@ -866,6 +866,11 @@ impl FollowCamera {
     /// The pitch from the forward row.
     pub fn pitch(&self) -> f32 { (-self.rows[0][2]).atan2((self.rows[0][0] * self.rows[0][0] + self.rows[0][1] * self.rows[0][1]).sqrt()) }
 
+    /// Whether world geometry blocks the current eye's view of the controlled body.
+    pub fn hero_view_blocked(&self, inp: &CamInput) -> bool {
+        inp.line(target_point(inp.hero), self.pos, self.line_flags).is_some()
+    }
+
     /// `0x2d9ba8`: the end sphere's flags `0x1b17d4` 0x14 and the sphere chain's `0x1b17d0` 0x94 — through the water
     /// (0x34 / 0xb4) only in level 6's pool (x 485.7..570.7, y 250..334.5) in groups 0x11 / 0x12 or the wading walk
     /// 0x70 (the camera above the water out of group 0x11 keeps 0x14; the water value written first is otherwise

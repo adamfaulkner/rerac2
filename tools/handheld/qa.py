@@ -179,6 +179,10 @@ BRANCHES = {
         'RC_PLAY_SCRIPT': '0-48:stick 0 -1,208:stick 0 0',
         'RC_QA_CAPTURE_EVERY': '4', 'RC_MOBY_TRACE': '0d65', 'RC_MOBY_TRACE_EVERY': '3',
     }, {13}),
+    'aranos-prison-camera': (14, {
+        'RC_QA_TICKS': '250', 'RC_QA_CAPTURE_FROM': '180', 'RC_QA_CAPTURE_EVERY': '4',
+        'RC_PLAY_SCRIPT': '0-120:stick 0 -1,250:stick 0 0',
+    }, {14}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
                                  'RC_QA_WAYPOINTS': '263.5,197.6,13',
@@ -289,6 +293,12 @@ MILESTONES = {
              match=dict(event='view', level=13, mode=0, magnetic=True),
              minimum=dict(tick=160, eye_height=1.0)),
     ],
+    'aranos-prison-camera': [
+        dict(label='Clank recovers from the lava fall', match=dict(event='recover', level=14)),
+        dict(label='first recovered view is close to the restored Clank body',
+             match=dict(event='view', level=14, mode=0, state=0x3f, hp=4),
+             maximum=dict(eye_distance=4.0, ticks_since_recovery=8)),
+    ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),
         dict(label='cave double jump', match=dict(event='view', level=19, mode=0, variant=1, state=14)),
@@ -377,13 +387,19 @@ def plan_cases(args):
 
 def read_events(lines):
     level = None
+    recovered_at = None
     for line in lines:
         if line.startswith(EVENT):
             event = json.loads(line[len(EVENT):])
             if event['event'] == 'entry':
                 level = event['level']
+                recovered_at = None
+            elif event['event'] == 'recover':
+                recovered_at = event['tick']
             elif event['event'] == 'view' and 'eye' in event:
                 event['eye_distance'] = math.dist(event['pos'], event['eye'])
+                if recovered_at is not None:
+                    event['ticks_since_recovery'] = event['tick'] - recovered_at
             yield event
         elif level is not None and (match := ACTOR_TRACE.match(line)):
             values = match.groupdict()
