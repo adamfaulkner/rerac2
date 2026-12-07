@@ -698,17 +698,22 @@ fn tick(
     if std::mem::take(&mut p.movie_started) {
         if let Some(out) = audio.as_deref_mut() { out.system().movie_stop(); }
     }
+    let pad_script = script.0.as_ref();
+    #[cfg(feature = "qa")]
+    let pad_script = pad_script.filter(|s| {
+        !survey.as_deref().is_some_and(crate::qa::Survey::has_route) || s.has_remaining(p.ticks)
+    });
     #[cfg(feature = "qa")]
     let survey_input = survey.as_mut().map(|qa| {
         qa.enter_level(p.game.level, &p.hero, p.mobys.as_ref().map(|m| &m.world));
         let active = p.game.scenes.mode == rc_game::scene::PLAY
             && !p.game.travel.blocks_play() && p.game.next_level.is_none() && p.pause.is_none()
             && p.local_map.as_ref().is_none_or(|m| !m.visible) && p.game.held_fade.is_none();
-        let scripted = script.0.is_some();
+        let scripted = pad_script.is_some();
         let (_, rows) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
         qa.step(p, rows[0], level.0.collision.as_ref(), active, scripted)
     });
-    let input = match &script.0 {
+    let input = match pad_script {
         Some(s) => {
             let input = s.at(p.ticks);
             if input != rc_game::pad::PadInput::neutral() { crate::benchmark::note_script_input(p.ticks); }

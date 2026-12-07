@@ -3,8 +3,9 @@
 The QA feature adds a controller that probes nearby collision, prefers unvisited
 ground, and periodically surveys the surroundings. Ratchet ignores combat
 damage. An otherwise fatal fall restores the checkpoint and emits a recovery
-event. Ship cases use flight controls. An input script overrides the controller
-for authored encounters. Each run uses disposable settings and saves.
+event. Ship cases use flight controls. The controller presses Cross when
+Ratchet is hanging from a ledge. An input script can drive authored encounters
+directly. Each run uses disposable settings and saves.
 
 ## Local pilot
 
@@ -75,6 +76,17 @@ grounding and double-jumps after the south teleporter and on the cave stairs.
 The Aranos branch requires active gameplay after the arrival on Oozla.
 Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
+
+Use `RC_QA_ROUTE` for narrow platforms or takeoffs sensitive to camera
+direction. Separate `walk x y z` and `jump x y z [radius]` steps with
+semicolons. Write the takeoff as a walk step immediately before its jump.
+The coordinates describe Ratchet's feet at each foothold. A jump issues
+two Cross presses, steers using Ratchet's live position and camera direction,
+and records a step only on supported ground at the destination. Use the
+optional landing radius for the actual platform width. When a case includes
+`RC_PLAY_SCRIPT`, the guided route takes over after the final scripted tick.
+Assert checkpoint activation separately when its trigger sits away from
+the respawn position.
 
 For any level where the opening scenes consume the budget, keep the scene
 captures and run that level again with `--gameplay-only` in a fresh directory.

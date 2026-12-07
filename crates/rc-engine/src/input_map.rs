@@ -254,6 +254,10 @@ impl Script {
         p
     }
 
+    #[cfg(feature = "qa")]
+    pub(crate) fn has_remaining(&self, tick: u64) -> bool {
+        self.items.iter().any(|&(_, last, _)| tick <= last)
+    }
 }
 
 #[cfg(test)]

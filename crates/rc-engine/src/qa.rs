@@ -13,6 +13,9 @@ use rc_game::{
 use std::{collections::HashMap, path::PathBuf, sync::{Arc, atomic::{AtomicUsize, Ordering}},
     time::{Duration, Instant}};
 
+mod route;
+use route::Route;
+
 const PROBE_TICKS: u64 = 36;
 const SAMPLE_TICKS: u64 = 240;
 const LOOK_TICKS: u64 = 300;
@@ -38,6 +41,7 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
     let interval = std::env::var("RC_QA_CAPTURE_EVERY").ok().map(|s| s.parse::<u64>())
         .transpose()?.unwrap_or(SAMPLE_TICKS);
     anyhow::ensure!(interval > 0, "QA capture interval must be positive");
+    let route = std::env::var("RC_QA_ROUTE").ok().map(|s| Route::parse(&s)).transpose()?;
     app.insert_resource(Survey {
         ticks: 0, budget: ticks, level: -1, active: 0, recoveries: 0, stalls: 0,
         visited: HashMap::new(), hazards: HashMap::new(), probe_from: None, heading: 0.0, jump_at: None,
@@ -45,7 +49,7 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: 36, interval, done_at: None,
         waypoints, waypoint: 0, last_progress: None, checkpoint: None, stuck_probe: false,
         owned_items: Vec::new(),
-        return_from_vendor: false,
+        return_from_vendor: false, route,
     }).add_systems(CaptureFrame, publish);
     // Camera updates and level swaps must finish before we describe the frame Bevy will extract.
     app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, CaptureFrame);
@@ -80,6 +84,7 @@ pub(crate) struct Survey {
     stuck_probe: bool,
     owned_items: Vec<u8>,
     return_from_vendor: bool,
+    route: Option<Route>,
 }
 
 #[derive(Clone, Copy)]
@@ -113,6 +118,8 @@ fn position(v: V3) -> V3 {
 }
 
 impl Survey {
+    pub(crate) fn has_route(&self) -> bool { self.route.is_some() }
+
     pub(crate) fn enter_level(&mut self, level: i32, hero: &Hero, world: Option<&MobyWorld>) {
         if self.level == level || self.ticks >= self.budget { return; }
         println!("RC_QA {{\"event\":\"entry\",\"level\":{level},\"tick\":{}}}", self.ticks + 1);
@@ -174,6 +181,18 @@ impl Survey {
         }
         if scripted { return PadInput::neutral(); }
         if flight { return flight_pad(self.active); }
+        // A ledge hang waits for a fresh Cross press. Keep the stick neutral so a
+        // backwards jump cannot pull Ratchet off the ledge.
+        if matches!(hero.state, 0x17..=0x1b) {
+            self.probe_from = None;
+            self.jump_at = None;
+            if matches!(hero.state, 0x18..=0x1a) && play.pad.held & button::CROSS == 0 {
+                println!("RC_QA {{\"event\":\"ledge_climb\",\"level\":{},\"tick\":{},\"pos\":{pos:?}}}", game.level, self.ticks);
+                return PadInput::neutral().press(button::CROSS);
+            }
+            return PadInput::neutral();
+        }
+        if let Some(route) = &mut self.route { return route.pad(hero, forward, game.level, self.ticks); }
         let look = self.active % LOOK_TICKS >= LOOK_TICKS - 34;
         if look {
             self.probe_from = None;
@@ -265,6 +284,7 @@ impl Survey {
         let hero = &play.hero;
         let level = play.game.level;
         self.recoveries += 1;
+        if let Some(route) = &mut self.route { route.abort(); }
         let takeoff = self.probe_from.unwrap_or(hero.pos);
         let heading = self.heading;
         let ahead = [takeoff[0] + 5.5 * heading.cos(), takeoff[1] + 5.5 * heading.sin(), takeoff[2]];
@@ -338,7 +358,8 @@ fn publish(
     if surveyed == qa.budget {
         let images = qa.images.load(Ordering::Relaxed);
         if images < qa.shots && qa.done_at.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3) { return; }
-        println!("RC_QA {{\"event\":\"end\",\"level\":{},\"ticks\":{},\"active_ticks\":{},\"cells\":{},\"stalls\":{},\"recoveries\":{},\"waypoints\":{},\"waypoints_total\":{},\"images\":{},\"shots\":{}}}",
+        let (route_steps, route_total) = qa.route.as_ref().map_or((0, 0), Route::progress);
+        println!("RC_QA {{\"event\":\"end\",\"level\":{},\"ticks\":{},\"active_ticks\":{},\"cells\":{},\"stalls\":{},\"recoveries\":{},\"waypoints\":{},\"waypoints_total\":{},\"route_steps\":{route_steps},\"route_total\":{route_total},\"images\":{},\"shots\":{}}}",
             qa.level, surveyed, qa.active, qa.visited.len(), qa.stalls, qa.recoveries, qa.waypoint, qa.waypoints.len(), images, qa.shots);
         exit.write(AppExit::Success);
     }

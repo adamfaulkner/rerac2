@@ -237,3 +237,24 @@ MuOS firmware ABI checks and Cortex-A53 loader tests. The service recorded
 in `work/handheld/qa-handheld-ground-stable-queue.log` uses this image and
 the current route plan. It waits for reachable, idle MuOS, runs with
 disposable settings and saves, and records each return to the menu.
+
+## Ledge and platform control
+
+The ordinary Todano entry reached the ship-ramp ledge at tick 224 and
+spent the rest of the original run hanging there. Cross climbed the
+same ledge in a paired manual replay. The survey now sends that input
+while Ratchet hangs, and the timed script retains control when a case
+supplies one. The entry rerun climbed at tick 226 and reached 24 route
+cells, up from five. The focused ship-ramp case passed on both disc
+revisions with exact and elapsed clocks. See
+`work/handheld/qa-ground-stable-triage/findings.md` and
+`work/handheld/qa-guided-platforms/todano-climb/`.
+
+Timed, camera-relative sticks varied enough to miss the first Oozla
+lily on repeated runs. Guided route steps now aim using the current
+camera direction and record an arrival on supported terrain. They let
+the scripted double jump finish its input sequence before judging a
+landing, since the tilting bridge can momentarily lose foot contact
+during takeoff. The bridge controller uses each platform's recorded
+takeoff and landing positions. See
+`work/handheld/qa-swamp-route/route-east-findings.txt`.
