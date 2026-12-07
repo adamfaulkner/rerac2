@@ -325,11 +325,14 @@ def finish_case(name, folder, status, log):
 
 def report(args):
     from PIL import Image, ImageDraw, ImageOps, ImageStat
+    from qa_render import inspect_samples
 
     rows, overview = [], []
     for path in sorted(args.output.glob('*/result.json')):
         case = path.parent
         result = json.loads(path.read_text())
+        temporal = inspect_samples(result['samples'], case / 'frames')
+        temporal_images = {lead['image']: lead['patch_tiles'] for lead in temporal['leads']}
         profiles = {}
         tiles = []
         for event in result['samples']:
@@ -357,11 +360,12 @@ def report(args):
                 x, y = (i % 3) * 300 + 10, (i // 3) * 248 + 10
                 page.paste(thumbnail, (x, y))
                 xyz = ', '.join(f'{v:.1f}' for v in event['pos'])
-                color = '#ffb98a' if metric['suspect'] else '#e5e9f4'
+                patch = temporal_images.get(event['image'])
+                color = '#ffb98a' if metric['suspect'] or patch else '#e5e9f4'
                 draw.text((x, y + 213), f'L{event["level"]:02}  tick {event["tick"]}  ({xyz})', fill=color)
                 triggers = ', '.join(f'L{t["level"]:02} {t["event"]} {t["tick"]}'
                                      for t in event.get('triggers', []))
-                detail = triggers or f'luma {metric["mean"]}   spread {metric["spread"]}'
+                detail = triggers or (f'world change {patch} tiles' if patch else f'luma {metric["mean"]}   spread {metric["spread"]}')
                 draw.text((x, y + 228), f'mode {event["mode"]}   {detail}', fill=color)
             page.save(case / f'views-{offset // 15 + 1:02d}.png')
         if tiles:
@@ -374,7 +378,8 @@ def report(args):
                          milestones=result.get('milestones'),
                          checkpoints_reached=sum(point['reached_tick'] is not None for point in checkpoints),
                          checkpoints_found=len(checkpoints),
-                         suspects=suspects, failures=result['failures'], review=result['review']))
+                         suspects=suspects, temporal_render=temporal,
+                         failures=result['failures'], review=result['review']))
     (args.output / 'summary.json').write_text(json.dumps(rows, indent=2) + '\n')
     for offset in range(0, len(overview), 9):
         page = Image.new('RGB', (1320, 3 * 190), '#181b22')
@@ -390,6 +395,10 @@ def report(args):
         print(f'{row["case"]}  {row["cells"]} cells  {row["frames"]} views  {row["suspects"]} flagged images  '
               f'{row["checkpoints_reached"]}/{row["checkpoints_found"]} checkpoints  '
               + ', '.join(row['failures'] + row['review']))
+    if rows:
+        checked = sum(row['temporal_render']['status'] == 'checked' for row in rows)
+        leads = sum(len(row['temporal_render']['leads']) for row in rows)
+        print(f'Temporal render review checked {checked} cases, skipped {len(rows) - checked}, found {leads} leads')
     plan = args.output / 'suite.json'
     pending = sorted(set(json.loads(plan.read_text())['cases']) - {row['case'] for row in rows}) if plan.exists() else []
     if pending:
