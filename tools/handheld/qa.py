@@ -19,21 +19,32 @@ LEVELS = range(27)
 # Each level starts from its authored entry. Additional branches use normal pad
 # input from reproducible checkpoints, including encounters far from the entry.
 BRANCHES = {
-    'aranos-travel': (0, {'RC_SCENES': '0', 'RC_HERO_AT': '265.14,432,129.75,1.5707964',
+    'aranos-travel': (0, {'RC_SCENES': '0', 'RC_HERO_AT': '265.14,432,129.75,1.5707964', 'RC_QA_TICKS': '900',
                           'RC_PLAY_SCRIPT': '80-145:stick 0 -1'}, {0, 1}),
     'oozla-swamp': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '233,467,109.03125,1.5707964',
                          'RC_PLAY_SCRIPT': '113-208:stick 0 -1,121-127:press CROSS,137-143:press CROSS',
-                         'RC_QA_WAYPOINTS': '233,473.8,109.03125', 'RC_QA_CAPTURE_EVERY': '45',
+                         'RC_QA_WAYPOINTS': '233,473.8,109.03125', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '550',
                          'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50'}, {1}),
     'oozla-dynamo': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '314.78143,566.14777,109.99849,1.08',
                           'RC_PLAY_SCRIPT': '90-230:stick 0 -1',
-                          'RC_QA_WAYPOINTS': '318.0,572.7,110', 'RC_QA_CAPTURE_EVERY': '45'}, {1}),
-    'oozla-ambush': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '263,502,109,0.61', 'RC_GIVE_ITEMS': '42', 'RC_QA_CAPTURE_EVERY': '45',
+                          'RC_QA_WAYPOINTS': '318.0,572.7,110', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '550'}, {1}),
+    'oozla-ambush': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '263,502,109,0.61', 'RC_GIVE_ITEMS': '42',
+                          'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '550',
                           'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
                           'RC_PLAY_SCRIPT': '20:press TRIANGLE,45:press CIRCLE,110:press CIRCLE,180:press CIRCLE,205-400:rstick 0.64 0'}, {1}),
     'oozla-wrench-repeat': (1, {'RC_SCENES': '0', 'RC_GIVE_ITEMS': '10',
-                                'RC_QA_CAPTURE_EVERY': '45', 'RC_MOBY_TRACE': '47', 'RC_MOBY_TRACE_EVERY': '3',
+                                'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '520',
+                                'RC_MOBY_TRACE': '47', 'RC_MOBY_TRACE_EVERY': '3',
                                 'RC_PLAY_SCRIPT': '70-420:press R1,76:press SQUARE,210:press SQUARE,315:press SQUARE'}, {1}),
+    'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
+                                 'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
+                                 'RC_QA_WAYPOINTS': '263.5,197.6,13',
+                                 'RC_PLAY_SCRIPT': '0-195:stick 0 -1,38-43:press CROSS,55-60:press CROSS'}, {19}),
+    'grelbin-lower-teleporter': (19, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '203.98,266.55,306.5,-2.3561945',
+        'RC_QA_TICKS': '330', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_PLAY_SCRIPT': '65:press TRIANGLE,85:press TRIANGLE,140-184:stick 0 -1,165-173:press CROSS,183-191:press CROSS',
+    }, {19}),
 }
 MILESTONES = {
     'aranos-travel': [
@@ -62,6 +73,18 @@ MILESTONES = {
         dict(label=f'wrench throw {throw} {phase}', match=dict(event='actor', level=1, moby_class='0x0047', state=state))
         for throw in range(1, 4)
         for phase, state in (('launches', 10), ('returns', 11), ('reaches the hand', 0))
+    ],
+    'grelbin-cave-stairs': [
+        dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),
+        dict(label='cave double jump', match=dict(event='view', level=19, mode=0, variant=1, state=14)),
+        dict(label='cave landing', match=dict(event='view', level=19, mode=0, variant=1, state=2)),
+        dict(label='lit cave stairs', match=dict(event='waypoint', level=19, index=0)),
+    ],
+    'grelbin-lower-teleporter': [
+        dict(label='south teleporter reaches the lower cave', match=dict(event='progress', level=19, variant=1)),
+        dict(label='Ratchet stands after teleporting', match=dict(event='view', level=19, mode=0, variant=1, state=0)),
+        dict(label='Ratchet double-jumps in the lower cave', match=dict(event='view', level=19, mode=0, variant=1, state=14)),
+        dict(label='Ratchet lands in the lower cave', match=dict(event='view', level=19, mode=0, variant=1, state=0)),
     ],
 }
 
@@ -235,8 +258,9 @@ def inspect_case(folder, returncode, log):
 
 
 def case_environment(level, extra, ticks):
-    return {'RC_LEVEL': str(level), 'RC_SETTINGS_FILE': '0', 'RC_SAVE_DIR': '0',
-            'RC_QA_TICKS': str(ticks)} | extra
+    env = {'RC_LEVEL': str(level), 'RC_SETTINGS_FILE': '0', 'RC_SAVE_DIR': '0'} | extra
+    env['RC_QA_TICKS'] = str(min(ticks, int(env.get('RC_QA_TICKS', ticks))))
+    return env
 
 
 def local(args):
