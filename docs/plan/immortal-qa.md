@@ -337,6 +337,12 @@ All 27 v2.00 entries passed the 4,200-tick rerun with 784 frames. See
   The resort retains its mapped occlusion after both entry and exit, and
   ties and mobys keep using the mask. See
   `work/handheld/qa-maktar-route/arena-occlusion-candidate-comparison.png`.
+- Maktar and Joba now select their arena wave tables using the detected
+  disc revision. The disc-backed test checks every challenge's wave count
+  and both first-wave descriptors. In the Maktar replay, both discs
+  released the first gladiators onto the floor after the welcome scene.
+  The previous v1.01 build entered the combat state without spawning them.
+  See `work/handheld/qa-maktar-route/arena-wave-revision-fixed-*/`.
 - After the Boldan walkway rotated, the old camera sat 4.69 world units
   behind its surface in a stable pose. The corrected camera sat 2.00 units
   on Ratchet's side at the same point. Ordinary and sphere-gravity traces

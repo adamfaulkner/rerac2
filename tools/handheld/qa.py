@@ -143,7 +143,7 @@ BRANCHES = {
     'maktar-arena-entry': (2, {
         'RC_HERO_AT': '486.32333,698.3526,122.77,-1.02',
         'RC_PLAY_SCRIPT': '25-111:stick 0 -1,117-122:press TRIANGLE',
-        'RC_QA_TICKS': '2360', 'RC_QA_CAPTURE_EVERY': '36',
+        'RC_QA_TICKS': '2360', 'RC_QA_CAPTURE_FROM': '2196', 'RC_QA_CAPTURE_EVERY': '2',
         'RC_MOBY_TRACE': '0b59,09ca', 'RC_MOBY_TRACE_EVERY': '3',
     }, {2}),
     'endako-swingshot': (3, {

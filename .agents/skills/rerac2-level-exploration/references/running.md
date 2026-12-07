@@ -83,6 +83,8 @@ grounding and double-jumps after the south teleporter and on the cave stairs.
 The Aranos branch requires active gameplay after the arrival on Oozla.
 Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
+Set `RC_QA_CAPTURE_FROM` to start periodic captures at the relevant game
+tick. Event-triggered captures still occur before that point.
 
 Use `RC_QA_ROUTE` for narrow platforms or takeoffs sensitive to camera
 direction. Separate `walk x y z`, `jump x y z [radius]` and `pad SCRIPT` steps with
