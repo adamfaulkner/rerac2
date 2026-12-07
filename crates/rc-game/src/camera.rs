@@ -159,6 +159,12 @@ pub(crate) fn cos_interp(a: f32, b: f32, t: f32) -> f32 {
 /// 9.5: crate::first_person::eye_height).
 pub fn target_point(hero: &Hero) -> V3 { add(hero.pos, scale(hero.rows[2], crate::first_person::eye_height(hero))) }
 
+/// Render mesh of a static exhibit that obstructs the follow camera.
+pub struct FollowObstacle {
+    pub bounds: [V3; 2],
+    pub triangles: Vec<[V3; 3]>,
+}
+
 /// What the camera reads each tick besides the hero.
 #[derive(Clone, Copy)]
 pub struct CamInput<'a> {
@@ -173,6 +179,8 @@ pub struct CamInput<'a> {
     /// The mobys the queries test (None: the world only); they ignore Ratchet's moby.
     pub scene: Option<&'a MobyScene<'a>>,
     pub hero_moby: Option<usize>,
+    /// World bounds for placed exhibits that only obstruct the follow camera.
+    pub follow_obstacles: &'a [FollowObstacle],
     /// The level (`0x1a79f8`) and L2 / R2 held (`0x138320 & 3`, the strafe's camera).
     pub level: i32,
     pub strafe_held: bool,
@@ -441,6 +449,75 @@ impl CamInput<'_> {
     /// `0x2df8d8(r, c, flags, …)`: the closest point and the pushed-out centre.
     pub fn sphere(&self, r: f32, c: V3, flags: u32) -> Option<(V3, V3)> {
         self.coll.and_then(|m| coll_sphere_m(m, self.scene, c, r, QueryFlags(flags), self.hero_moby)).map(|o| (o.point, o.pushed_centre.unwrap_or(c)))
+    }
+
+    /// Keep the eye on Ratchet's side of a visual obstruction, using the snap's wall clearance.
+    fn shorten_follow_view(&self, eye: V3) -> Option<V3> {
+        if self.follow_obstacles.is_empty() || self.hero.gravity.mode != 0 || self.hero.gravity.on { return None; }
+        let look = target_point(self.hero);
+        let ray = sub(eye, look);
+        let start = look.map(f32::to_bits);
+        let end = eye.map(f32::to_bits);
+        let direction = ray.map(f32::to_bits);
+        let mut nearest = 1.0f32.to_bits();
+        for obstacle in self.follow_obstacles {
+            if outside_box_entry(look, ray, obstacle.bounds).is_none() { continue; }
+            for triangle in &obstacle.triangles {
+                let [a, b, c] = triangle.map(|v| v.map(f32::to_bits));
+                if let Some((t, ..)) = crate::collision::line_tri(0x10, direction, start, end, a, b, c, nearest) {
+                    nearest = t;
+                }
+            }
+        }
+        let t = f32::from_bits(nearest);
+        if t >= 1.0 { return None; }
+        let clearance = (0.5 / len(ray)).min(t * 0.5);
+        Some(add(look, scale(ray, t - clearance)))
+    }
+}
+
+/// The closest point where a segment enters a box. A target already inside an exhibit can move its camera freely.
+fn outside_box_entry(origin: V3, ray: V3, [min, max]: [V3; 2]) -> Option<f32> {
+    let (mut entry, mut exit) = (0.0f32, 1.0f32);
+    for axis in 0..3 {
+        if ray[axis] == 0.0 {
+            if !(min[axis]..=max[axis]).contains(&origin[axis]) { return None; }
+            continue;
+        }
+        let a = (min[axis] - origin[axis]) / ray[axis];
+        let b = (max[axis] - origin[axis]) / ray[axis];
+        entry = entry.max(a.min(b));
+        exit = exit.min(a.max(b));
+    }
+    (0.0 < entry && entry <= exit).then_some(entry)
+}
+
+#[cfg(test)]
+mod follow_obstacle_tests {
+    use super::{outside_box_entry, target_point, CamInput, FollowObstacle, Hero};
+
+    #[test]
+    fn only_an_entry_from_outside_shortens_the_view() {
+        let bounds = [[-1.0; 3], [1.0; 3]];
+        assert_eq!(outside_box_entry([2.0, 0.0, 0.0], [-4.0, 0.0, 0.0], bounds), Some(0.25));
+        assert_eq!(outside_box_entry([2.0, 0.0, 0.0], [0.0, -4.0, 0.0], bounds), None);
+        assert_eq!(outside_box_entry([2.0, 0.0, 0.0], [-0.5, 0.0, 0.0], bounds), None);
+        assert_eq!(outside_box_entry([0.0, 0.0, 0.0], [-4.0, 0.0, 0.0], bounds), None);
+    }
+
+    #[test]
+    fn close_obstacle_leaves_room_between_the_eye_and_look_point() {
+        let hero = Hero::spawn([0.0, 0.0, 0.0], 0.0);
+        let look = target_point(&hero);
+        let bounds = [FollowObstacle {
+            bounds: [[0.1, -1.0, look[2] - 1.0], [0.2, 1.0, look[2] + 1.0]],
+            triangles: vec![[[0.1, -1.0, look[2] - 1.0], [0.1, 1.0, look[2] - 1.0], [0.1, 0.0, look[2] + 1.0]]],
+        }];
+        let inp = CamInput { hero: &hero, coll: None, rstick: [0.0; 2], yaw_normal: true, pitch_normal: true, speed: 0,
+            scene: None, hero_moby: None, follow_obstacles: &bounds, level: 21, strafe_held: false, ground: None };
+        let clear = inp.shorten_follow_view([1.0, 0.0, look[2]]).unwrap();
+        assert!((clear[0] - 0.05).abs() < 1e-6);
+        assert_eq!(inp.shorten_follow_view([0.13, 1.0, look[2] + 1.0]), None);
     }
 }
 
@@ -719,6 +796,7 @@ impl FollowCamera {
             let l = len(w);
             pos = if l == 0.0 { look } else { add(look, scale(w, (l - 0.5) / l)) };
         }
+        let pos = inp.shorten_follow_view(pos).unwrap_or(pos);
         self.pos = pos;
         let look = add(scale(self.up2, self.look_h), self.target);
         let fwd = norm(sub(look, pos), 1.0);
@@ -1619,6 +1697,10 @@ impl FollowCamera {
         if moved {
             let d = sub(self.pos, before);
             for p in [&mut self.target, &mut self.smooth, &mut self.look_s, &mut self.raise_b] { *p = add(*p, d); }
+        }
+        if let Some(clear) = inp.shorten_follow_view(self.pos) {
+            self.placed = add(self.placed, sub(clear, self.pos));
+            self.pos = clear;
         }
     }
 

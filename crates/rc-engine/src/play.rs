@@ -1188,6 +1188,7 @@ fn tick(
         let scene = crate::mobys::scene_of(&mobys.snap, &mobys.coll, &mobys.cache);
         let mut inp = cam_input(&p.hero, Some(coll), [p.pad.rx.to_f32(), p.pad.ry.to_f32()]);
         (inp.scene, inp.hero_moby) = (scene.as_ref(), mobys.hero_moby);
+        inp.follow_obstacles = &mobys.follow_obstacles;
         inp.level = p.game.level;
         inp.strafe_held = p.pad.held & (rc_game::pad::button::L2 | rc_game::pad::button::R2) != 0;
         inp.ground = p.hero.ground_moby.and_then(|i| mobys.world.mobys.get(i).map(|m| (i, m.o_class, m.pos[2])));
@@ -3428,7 +3429,7 @@ fn listener(c: &FollowCamera) -> rc_game::audio::voices::Listener {
 
 /// The camera's inputs: the options' yaw and pitch normal (`0x1a7bb0` / `0x1a7bac`, the defaults).
 pub(crate) fn cam_input<'a>(hero: &'a Hero, coll: Option<&'a rc_formats::collision::Collision>, rstick: [f32; 2]) -> CamInput<'a> {
-    CamInput { hero, coll, rstick, yaw_normal: true, pitch_normal: true, speed: 0, scene: None, hero_moby: None, level: 0, strafe_held: false, ground: None }
+    CamInput { hero, coll, rstick, yaw_normal: true, pitch_normal: true, speed: 0, scene: None, hero_moby: None, follow_obstacles: &[], level: 0, strafe_held: false, ground: None }
 }
 
 /// The view from `c` at the eye `pos` with the rows `rows` (shaken; the angles are the camera's own, as `0x2d9f38`
