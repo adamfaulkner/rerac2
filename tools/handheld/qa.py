@@ -16,7 +16,18 @@ ROOT = HERE.parents[1]
 EVENT = 'RC_QA '
 LEVELS = range(27)
 
-# The scientist’s bank through both bridge chains, the flower fight, and the Dynamo.
+OOZLA_FIRST_DYNAMO_LIFT = """
+    pad 70:stick 0 0;
+    walk 327.8 571.75 110;
+    walk 329.2 568.3 110;
+    pad 0-6:press CIRCLE,25:stick 0 0;
+    walk 331.65 566.98 110.24;
+    walk 331.68 566.98 113.8;
+    walk 335 567.25 114.09375;
+    walk 337.5 570 114
+"""
+
+# The scientist’s bank through both bridge chains, the flower fight, and the Dynamo lift.
 OOZLA_SWAMP_ROUTE = """
     walk 234.5 475.3 109.03;
     jump 239.85 478.5 109.05 1.85;
@@ -82,17 +93,89 @@ OOZLA_SWAMP_ROUTE = """
     pad 0-115:press CIRCLE,125:stick 0 0;
     walk 298.5 560.5 109;
     pad 0-115:press CIRCLE,125:stick 0 0;
-    walk 304.35 563.05 109;
+    walk 305.7 565.1 109;
     walk 310.15 565.0 109;
     jump 315.0 566.1 110.0 1.5;
     walk 317.2 569.2 110;
     walk 318.3 571.9 110;
-    pad 0-27:stick 0 -0.65,300:stick 0 0
+    pad 0-27:stick 0 -0.65,300:stick 0 0;
+""" + OOZLA_FIRST_DYNAMO_LIFT
+
+OOZLA_DYNAMO_GATES_ROUTE = OOZLA_FIRST_DYNAMO_LIFT + """;
+    walk 335.5 572.2 113.98;
+    walk 335 578 113.98;
+    walk 336.5 581 113.98;
+    walk 341 581 114;
+    walk 346.7 580.5 114;
+    walk 348.8 575 114;
+    walk 352.6 571.3 114;
+    walk 354.44 569.91 114.3;
+    pad 0-6:press CIRCLE,25:stick 0 0;
+    walk 354.70 567.29 114.42;
+    walk 354.70 567.29 118.1;
+    pad 0-6:press CIRCLE,27:stick 0 0;
+    walk 355.95 567.61 118.46;
+    jump 360.4 569.15 118.0 1.45;
+    pad 435:stick 0 0;
+    walk 358.7 586.4 118.55;
+    jump 358.7 589.2 117.95 1.55;
+    walk 358.7 591 117.95;
+    walk 359.3 596 117.95;
+    walk 359.75 601.5 117.95;
+    walk 360.7 604 117.95;
+    pad 0-58:rstick 1 0,70-76:press CIRCLE,185:stick 0 0;
+    walk 362.9 604.4 118.06;
+    walk 366.3 604.7 117.98;
+    walk 369.6 604.7 117.98;
+    pad 0-6:press CIRCLE,34:stick 0 0;
+    walk 372.0 604.7 117.50;
+    jump 375.83 602.9 117.8 1.55;
+    walk 375.83 601.8 117.8;
+    walk 375.83 599.25 117.8;
+    pad 0-56:rstick -1 0,68-74:press CIRCLE,89:stick 0 0;
+    jump 379.0 598.65 118.54 1.6;
+    walk 382.7 598.65 118.54;
+    walk 386.0 598.8 118.5;
+    walk 388.4 599.7 119
 """
 
 # Each level starts from its authored entry. Additional branches use normal pad
 # input from reproducible checkpoints, including encounters far from the entry.
 BRANCHES = {
+    'aranos-opening-ladder': (0, {
+        'RC_QA_TICKS': '5400', 'RC_QA_CAPTURE_FROM': '1700', 'RC_QA_CAPTURE_EVERY': '36',
+        'RC_QA_ROUTE': """
+            walk 247 202.9 50.25;
+            walk 247 202.9 100;
+            walk 246.97 208.79 100.08;
+            walk 247 231 100;
+            pad 0-132:press CIRCLE,135-193:stick 0 -1,170-181:press CROSS,189-199:press CROSS,194-245:stick 0 -1,260:stick 0 0;
+            walk 247 242 105.5;
+            walk 247 247 105.5;
+            walk 237 246.7 105.5;
+            walk 232 247 105.5;
+            pad 0-24:press TRIANGLE,8-21:stick 0.73 -0.73,40-48:press CIRCLE,96-101:press CIRCLE,154:stick 0 0;
+            walk 227 247 105.5;
+            walk 217 247 105.5;
+            pad 20-26:press CIRCLE,75:stick 0 0;
+            walk 209 247 105.5;
+            walk 198 247 106;
+            walk 186 247 106;
+            walk 186 264 106;
+            pad 8-14:press CIRCLE,60-66:press CIRCLE,117:stick 0 0;
+            walk 186 272 106;
+            pad 0-6:press CIRCLE,54-60:press CIRCLE,111:stick 0 0;
+            walk 186 285 106;
+            walk 186 299 106;
+            walk 186 312 106.4;
+            walk 186 312 126;
+            walk 190 316 126;
+            walk 198 324 126;
+            pad 0-6:press CIRCLE,85:stick 0 0;
+            walk 203 326 126;
+            walk 202.99 332.2 126
+        """,
+    }, {0}),
     'aranos-travel': (0, {'RC_SCENES': '0', 'RC_HERO_AT': '265.14,432,129.75,1.5707964', 'RC_QA_TICKS': '900',
                           'RC_PLAY_SCRIPT': '80-145:stick 0 -1'}, {0, 1}),
     'oozla-swamp': (1, {
@@ -101,7 +184,7 @@ BRANCHES = {
         'RC_QA_WAYPOINTS': '233,473.8,109.03125',
         'RC_QA_ROUTE': OOZLA_SWAMP_ROUTE,
         'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '6500',
-        'RC_MOBY_TRACE': '0b1a,0b07,0a95', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
+        'RC_MOBY_TRACE': '0b1a,0b07,0a95,0cb5,0936', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
     }, {1}),
     'oozla-dynamo': (1, {
         'RC_SCENES': '0', 'RC_HERO_AT': '276.56473,531.43036,109.04689,1.5707964',
@@ -120,6 +203,12 @@ BRANCHES = {
         'RC_QA_WAYPOINTS': '280.71506,551.0212,108.82;285.2077,555.8036,108.82;290,560.5,109',
         'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '2600',
         'RC_MOBY_TRACE': '0a95', 'RC_MOBY_TRACE_EVERY': '3',
+    }, {1}),
+    'oozla-dynamo-gates': (1, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '319.5,574,110,0.61',
+        'RC_QA_ROUTE': OOZLA_DYNAMO_GATES_ROUTE,
+        'RC_QA_TICKS': '2750', 'RC_QA_CAPTURE_EVERY': '32',
+        'RC_MOBY_TRACE': '0cb5', 'RC_MOBY_TRACE_EVERY': '3',
     }, {1}),
     'oozla-ambush': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '263,502,109,0.61', 'RC_GIVE_ITEMS': '42',
                           'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '550',
@@ -148,17 +237,52 @@ BRANCHES = {
     }, {2}),
     'endako-swingshot': (3, {
         'RC_SCENES': '0', 'RC_HERO_AT': '413.0203,242.74306,160.31555,-2.0408523',
-        'RC_QA_TICKS': '570', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_QA_TICKS': '1850', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_MOBY_TRACE': '0995', 'RC_MOBY_TRACE_EVERY': '3',
         'RC_PLAY_SCRIPT': (
-            '35-115:stick 0 -1,300-355:stick -0.8 -0.6,356-395:stick -0.3 -0.95,396-560:press CIRCLE'
+            '35-115:stick 0 -1,300-355:stick -0.8 -0.6,356-395:stick -0.3 -0.95,396-560:press CIRCLE,'
+            '567-648:stick 0 -1,649-686:press CIRCLE,687-704:press CIRCLE,687-704:stick 0 -1,'
+            '748-755:press CROSS,820-994:press CIRCLE,1130:stick 0 0'
         ),
-        'RC_QA_ROUTE': 'walk 397.60 219.14 161',
+        'RC_QA_ROUTE': """
+            walk 370.80 194.40 162;
+            jump 364.75 190.50 162.2 2.8;
+            walk 358.80 186.30 163.1;
+            walk 356.661 184.894 162.766;
+            pad 0-8:press TRIANGLE,110:stick 0 0;
+            walk 314.70135 224 128.90625
+        """,
     }, {3}),
+    'endako-electrolyzer': (3, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '276.17484,238.8451,127.23059,-1.9',
+        'RC_GIVE_ITEMS': '38,30',
+        'RC_QA_TICKS': '1200', 'RC_QA_CAPTURE_FROM': '260', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_MOBY_TRACE': '0896', 'RC_MOBY_TRACE_EVERY': '10', 'RC_MOBY_PV': '11c',
+        'RC_QA_ROUTE': """
+            pad 24-28:press TRIANGLE,534:press CIRCLE,583:press CIRCLE,727:press CIRCLE,
+                877:press CIRCLE,1011:press CIRCLE,1080-1085:press TRIANGLE,1190:stick 0 0
+        """,
+    }, {3}),
+    'barlow-hoverbike-entry': (4, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
+        'RC_QA_TICKS': '1880', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_MOBY_TRACE': '0896,0bbc', 'RC_MOBY_TRACE_EVERY': '2', 'RC_MOBY_PV': '11c,30c,318,394',
+        'RC_PLAY_SCRIPT': (
+            '20:press TRIANGLE,478:press SQUARE,599:press SQUARE,800:press SQUARE,890:press SQUARE,'
+            '975:press SQUARE,1120:press SQUARE,1160:press TRIANGLE,1600:press TRIANGLE,1630:press CROSS,1785-1880:press CROSS'
+        ),
+    }, {4}),
     'joba-arena-entry': (11, {
         'RC_HERO_AT': '359.751,595.847,157.73347,0.6632251',
         'RC_PLAY_SCRIPT': '48-52:press TRIANGLE',
         'RC_QA_TICKS': '760', 'RC_QA_CAPTURE_EVERY': '36',
         'RC_MOBY_TRACE': '0d8a,0df9', 'RC_MOBY_TRACE_EVERY': '3',
+    }, {11}),
+    'joba-hoverbike-entry': (11, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '495,311.7,100.52,-1.4',
+        'RC_QA_TICKS': '300', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_MOBY_TRACE': '0bbc', 'RC_MOBY_TRACE_EVERY': '2', 'RC_MOBY_PV': '30c,318,394',
+        'RC_PLAY_SCRIPT': '20:press TRIANGLE,60:press CROSS,214-280:press CROSS,295:stick 0 0',
     }, {11}),
     'todano-ship-ramp': (12, {
         'RC_SCENES': '0', 'RC_HERO_AT': '338.68,118.21,136.05,-0.52',
@@ -198,7 +322,32 @@ BRANCHES = {
         'RC_PLAY_SCRIPT': '189:stick 0 0',
     }, {21}),
 }
+
+
+def hoverbike_milestones(level):
+    # The trace emits pvar words as integers. Speed 0.125 is 0x3e000000 as float32.
+    driving = dict(event='actor', level=level, moby_class='0x0bbc', state=2, drawn=1, pvar_394=0)
+    return [
+        dict(label='race track terrain loaded', match=dict(event='progress', level=level, variant=1)),
+        dict(label='Ratchet mounts the hoverbike', match=dict(event='actor', level=level, moby_class='0x0bbc', state=2)),
+        dict(label='race selection opens on the track', match=dict(event='view', level=level, state=49, variant=1)),
+        dict(label='starting countdown advances', match=dict(event='actor', level=level, moby_class='0x0bbc', state=2),
+             minimum=dict(pvar_394=1), maximum=dict(pvar_394=149)),
+        dict(label='hoverbike accelerates after the countdown', match=driving, minimum=dict(pvar_30c=0x3e000000)),
+        dict(label='hoverbike progresses down the first straight', match=driving,
+             minimum=dict(pvar_30c=0x3e000000, pvar_318=4), maximum=dict(pvar_318=40)),
+    ]
+
+
 MILESTONES = {
+    'aranos-opening-ladder': [
+        dict(label='grounded above the first lift', match=dict(event='route_step', level=0, index=1)),
+        dict(label='checkpoint above the lift activated', match=dict(event='checkpoint', level=0)),
+        dict(label='Ratchet grabs and climbs the ladder', match=dict(event='ledge_climb', level=0)),
+        dict(label='grounded above the ladder', match=dict(event='route_step', level=0, index=5)),
+        dict(label='grounded above the second lift', match=dict(event='route_step', level=0, index=23)),
+        dict(label='second Aranos checkpoint activated', match=dict(event='progress', level=0, checkpoint=83)),
+    ],
     'aranos-travel': [
         dict(label='play resumes on Oozla', match=dict(event='progress', level=1)),
     ],
@@ -226,6 +375,12 @@ MILESTONES = {
         dict(label='grounded on the facility floor', match=dict(event='route_step', index=66, level=1)),
         dict(label='Dynamo pickup scene triggered', match=dict(event='actor', level=1, moby_class='0x0a95', state=2)),
         dict(label='Dynamo acquired', match=dict(event='item', item=36, level=1)),
+        dict(label='Dynamo activates the first lift',
+             match=dict(event='actor', level=1, index=618, moby_class='0x0cb5', state=2)),
+        dict(label='first Dynamo lift rises',
+             match=dict(event='actor', level=1, index=294, moby_class='0x0936', state=3)),
+        dict(label='grounded on the raised lift', match=dict(event='route_step', index=75, level=1)),
+        dict(label='first upper facility floor reached', match=dict(event='route_step', index=77, level=1)),
     ],
     'oozla-dynamo': [
         dict(label='first flower platform reached', match=dict(event='waypoint', index=0, level=1)),
@@ -235,6 +390,22 @@ MILESTONES = {
         dict(label='Dynamo approach triggers the pickup',
              match=dict(event='actor', moby_class='0x0a95', state=2, level=1)),
         dict(label='Dynamo acquired', match=dict(event='item', item=36, level=1)),
+    ],
+    'oozla-dynamo-gates': [
+        dict(label='Dynamo acquired', match=dict(event='item', level=1, item=36)),
+        dict(label='Dynamo activates the first lift', match=dict(event='actor', level=1, moby_class='0x0cb5', index=618, state=2)),
+        dict(label='first lift raises Ratchet', match=dict(event='route_step', level=1, index=5)),
+        dict(label='Dynamo activates the second lift', match=dict(event='actor', level=1, moby_class='0x0cb5', index=619, state=2)),
+        dict(label='second lift raises Ratchet', match=dict(event='route_step', level=1, index=18)),
+        dict(label='Dynamo activates the crossing platform', match=dict(event='actor', level=1, moby_class='0x0cb5', index=620, state=2)),
+        dict(label='grounded beyond the crossing platform', match=dict(event='route_step', level=1, index=24)),
+        dict(label='first conveyor extends', match=dict(event='actor', level=1, moby_class='0x0cb5', index=626, state=2)),
+        dict(label='grounded on the first conveyor', match=dict(event='route_step', level=1, index=32)),
+        dict(label='second conveyor extends', match=dict(event='actor', level=1, moby_class='0x0cb5', index=627, state=2)),
+        dict(label='grounded on the second conveyor', match=dict(event='route_step', level=1, index=35)),
+        dict(label='third conveyor extends', match=dict(event='actor', level=1, moby_class='0x0cb5', index=628, state=2)),
+        dict(label='grounded on the third conveyor', match=dict(event='route_step', level=1, index=39)),
+        dict(label='grounded on the far facility floor', match=dict(event='route_step', level=1, index=42)),
     ],
     'oozla-ambush': [
         dict(label='scientist visibly struggles',
@@ -267,14 +438,36 @@ MILESTONES = {
         dict(label='Swingshot awarded by the scene', match=dict(event='item', level=3, item=13)),
         dict(label='Swingshot aims at the anchor', match=dict(event='view', level=3, mode=0, state=0x23)),
         dict(label='Swingshot pulls Ratchet across', match=dict(event='view', level=3, mode=0, state=0x24)),
-        dict(label='grounded on the far roof', match=dict(event='route_step', level=3, index=0)),
+        dict(label='grounded on the far roof', match=dict(event='view', level=3, mode=0, state=0),
+             minimum=dict(tick=520), maximum=dict(tick=570)),
+        dict(label='swinging from the second anchor', match=dict(event='view', level=3, mode=0, state=0x2b)),
+        dict(label='climbing onto the upper roof', match=dict(event='view', level=3, mode=0, state=0x1b)),
+        dict(label='Swingshot hooks the bridge', match=dict(event='view', level=3, mode=0, state=0x8b)),
+        dict(label='drawbridge lowers', match=dict(event='actor', level=3, index=325, moby_class='0x0995', state=3)),
+        dict(label='grounded on the lowered bridge', match=dict(event='route_step', level=3, index=1)),
+        dict(label='far transport pad reached', match=dict(event='route_step', level=3, index=3)),
+        dict(label='grounded in the lower city', match=dict(event='route_step', level=3, index=5)),
     ],
+    'endako-electrolyzer': [
+        dict(label='Electrolyzer board opened', match=dict(event='view', level=3, mode=7)),
+        dict(label='all nine Electrolyzer paths completed',
+             match=dict(event='actor', level=3, index=263, moby_class='0x0896', state=5, pvar_11c=9)),
+        dict(label='field controls restored', match=dict(event='view', level=3, mode=0)),
+    ],
+    'barlow-hoverbike-entry': [
+        dict(label='bike repair board opened', match=dict(event='view', level=4, mode=7)),
+        dict(label='bike repair puzzle solved',
+             match=dict(event='actor', level=4, moby_class='0x0896', state=5, pvar_11c=9)),
+        dict(label='bike repair scene plays', match=dict(event='view', level=4, mode=2)),
+        dict(label='field controls restored', match=dict(event='view', level=4, mode=0)),
+    ] + hoverbike_milestones(4),
     'joba-arena-entry': [
         dict(label='checkpoint active outside the arena', match=dict(event='progress', level=11, checkpoint=162)),
         dict(label='arena terrain section loaded', match=dict(event='progress', level=11, variant=1)),
         dict(label='arena opens its first combat wave', match=dict(event='actor', level=11, moby_class='0x0d8a', state=8)),
         dict(label='first fighter active inside the arena', match=dict(event='actor', level=11, moby_class='0x0df9', state=3)),
     ],
+    'joba-hoverbike-entry': hoverbike_milestones(11),
     'todano-ship-ramp': [
         dict(label='ship-ramp ledge climb', match=dict(event='ledge_climb', level=12)),
         dict(label='grounded on the ship ramp', match=dict(event='route_step', level=12, index=0)),
@@ -600,16 +793,18 @@ def finish_case(name, folder, status, log):
 
 def report(args):
     from PIL import Image, ImageDraw, ImageOps, ImageStat
-    from qa_render import inspect_samples
+    from qa_render import aranos_ladder_view, inspect_samples, ladder_rungs
 
     rows, overview = [], []
     for path in sorted(args.output.glob('*/result.json')):
         case = path.parent
         result = json.loads(path.read_text())
+        check_ladder = case.name == 'aranos-opening-ladder'
         temporal = inspect_samples(result['samples'], case / 'frames')
         temporal_images = {lead['image']: lead['patch_tiles'] for lead in temporal['leads']}
         profiles = {}
         tiles = []
+        ladder_frames = []
         for event in result['samples']:
             file = case / 'frames' / event['image']
             if not file.exists() or event['image'] in profiles:
@@ -627,6 +822,8 @@ def report(args):
                 gameplay = event['mode'] == 0 and not event.get('screen_transition', False)
                 profiles[event['image']] = dict(mean=mean, spread=spread, magenta_samples=pink,
                     suspect=gameplay and (spread < 3 or pink > 24))
+                if check_ladder and gameplay and aranos_ladder_view(event) and ladder_rungs(rgb) >= 3:
+                    ladder_frames.append(event['image'])
                 preview = ImageOps.contain(rgb, (280, 210))
                 tiles.append((preview, event, profiles[event['image']]))
         for offset in range(0, len(tiles), 15):
@@ -650,12 +847,18 @@ def report(args):
         (case / 'image-metrics.json').write_text(json.dumps(profiles, indent=2) + '\n')
         suspects = sum(item['suspect'] for item in profiles.values())
         checkpoints = result.get('checkpoints', [])
-        rows.append(dict(case=case.name, cells=result['coverage'].get('cells', 0), frames=len(tiles),
-                         milestones=result.get('milestones'),
-                         checkpoints_reached=sum(point['reached_tick'] is not None for point in checkpoints),
-                         checkpoints_found=len(checkpoints),
-                         suspects=suspects, temporal_render=temporal,
-                         failures=result['failures'], review=result['review']))
+        failures = result['failures'].copy()
+        if check_ladder and len(ladder_frames) < 2:
+            failures.append('fewer than two approach views show the illuminated ladder rungs')
+        row = dict(case=case.name, cells=result['coverage'].get('cells', 0), frames=len(tiles),
+                   milestones=result.get('milestones'),
+                   checkpoints_reached=sum(point['reached_tick'] is not None for point in checkpoints),
+                   checkpoints_found=len(checkpoints),
+                   suspects=suspects, temporal_render=temporal,
+                   failures=failures, review=result['review'])
+        if check_ladder:
+            row['ladder_frames'] = ladder_frames
+        rows.append(row)
     (args.output / 'summary.json').write_text(json.dumps(rows, indent=2) + '\n')
     for offset in range(0, len(overview), 9):
         page = Image.new('RGB', (1320, 3 * 190), '#181b22')

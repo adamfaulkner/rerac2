@@ -51,8 +51,8 @@ controls before a longer sweep.
 
 ## Coverage and focused replays
 
-The suite surveys all 27 WAD entries, the Aranos-to-Oozla trip, and scripted
-Oozla replays. After an entry survey, run a fresh `local` or `handheld` pass
+The suite surveys all 27 WAD entries and exercises authored route sections.
+After an entry survey, run a fresh `local` or `handheld` pass
 with `--checkpoints-from <entry-run>`. This uses the same game data and starts
 short exploratory cases at unvisited authored checkpoint locations. The QA
 engine loads the checkpoint's authored terrain section before gameplay. These
@@ -70,19 +70,29 @@ ambush case checks two different visible struggle poses, then the scientist's
 reaction and dive. The swamp rescue checks treading water, the approach and
 the dive, crosses the floating platforms and north shelf, and reaches the
 flower bank through checkpoint 259. It defeats the flower, crosses the
-platforms, activates checkpoint 258 and earns the Dynamo. Use the shorter
-Dynamo replay to isolate the encounter from the checkpoint's respawn lily.
+platforms, activates checkpoint 258, earns the Dynamo, and rides the first
+lift. The shorter Dynamo replay isolates the encounter from the checkpoint's
+respawn lily. The Dynamo gates replay starts at the pickup and uses the earned
+gadget to ride the lifts and cross all three conveyors.
 The wrench replay holds R1
 throughout three presses of Square and checks every launch, return and catch.
 The Maktar replays ride the dock lift and enter the first arena wave through
 the welcome scene. The Joba replay observes the first active fighter.
-The Endako replay earns the Swingshot in the scene, hooks
-the anchor, and lands on the far roof. The Boldan replays traverse the
+The Barlow hoverbike replay solves the repair board, then Barlow and Joba
+both check track loading, the countdown and motion down the first straight.
+The Endako replay earns the Swingshot in the scene, crosses both anchors,
+lowers the rooftop drawbridge, and takes the transporter to the lower city.
+The Electrolyzer replay starts with the gadget earned on Maktar and checks
+all nine paths and the return to field controls. The Boldan replays traverse the
 magnetic walkway and check the camera from a steady pose after its rotation.
 The Aranos prison replay deliberately falls into lava and checks Clank's
 camera immediately after recovery.
 The Grelbin replays verify
 grounding and double-jumps after the south teleporter and on the cave stairs.
+The Aranos opening replay uses the authored start and scene, rides the
+first lift, climbs the ladder, fights across the bridge and rides the
+second lift to the Protopet room checkpoint. Its report
+requires the illuminated rungs in two independent approach captures.
 The Aranos travel replay requires active gameplay after the arrival on Oozla.
 Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
@@ -99,8 +109,9 @@ optional landing radius for the actual platform width. When a case includes
 `RC_PLAY_SCRIPT`, the guided route takes over after the final scripted tick.
 Use `pad SCRIPT` for aiming, weapon fire, and interactions between grounded
 steps. It uses the same syntax as `RC_PLAY_SCRIPT` and starts at tick zero
-when the route reaches that step. Its clock advances while the guided route
-can issue pad input. Use a final neutral tick to wait for the interaction
+when the route reaches that step. Its clock advances during gameplay and
+on Electrolyzer boards. Walking and jumping wait for field controls.
+Use a final neutral tick to wait for the interaction
 before continuing. Verify the result with a game event or a grounded arrival.
 Assert checkpoint activation separately when its trigger sits away from
 the respawn position.

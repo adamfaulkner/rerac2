@@ -28,6 +28,27 @@ WORLD = (16, 64, 624, 384)
 FRAME_NAME = re.compile(r'frame_(\d+)\.png')
 
 
+def aranos_ladder_view(event):
+    x, y, z = event['pos']
+    return 245 <= x <= 249 and 231 <= y <= 235 and 99.5 <= z <= 103.2 and event['forward'][1] >= 0.97
+
+
+def ladder_rungs(image):
+    # The first ladder has wide blue-violet strips separated vertically.
+    # The centre crop avoids the HUD and the lights on the side walls.
+    pixels = image.load()
+    rungs, last_row = 0, 0
+    for y in range(65, 395):
+        if y - last_row < 16:
+            continue
+        width = sum(b > 140 and b > 1.15 * g and b > 1.18 * r
+                    for r, g, b in (pixels[x, y] for x in range(165, 440)))
+        if width >= 100:
+            rungs += 1
+            last_row = y
+    return rungs
+
+
 def colour_error(difference, bounds):
     return sum(ImageStat.Stat(difference.crop(bounds)).mean) / 3
 

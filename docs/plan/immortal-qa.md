@@ -409,3 +409,43 @@ when the enrolled handheld is reachable and idle. No native case had
 started at promotion. See `work/handheld/qa-arm-water-grid/`,
 `work/handheld/qa-device-water-grid/suite.json` and
 `work/handheld/qa-handheld-water-grid-queue.log`.
+
+## Route extensions and shared fixes
+
+- The opening Aranos replay starts with the authored scene, climbs the
+  first ladder, and reaches the second checkpoint via both lifts. On the old
+  build the collision remained usable while the ladder vanished. A dormant
+  prop batch retains its index selection after the mesh handle is suspended.
+  Visibility now follows that selection directly, allowing every returning
+  prop batch to wake. The report requires three separate illuminated rungs
+  in two approach views. The old build fails that assertion, and the
+  corrected build passes it with both batching and dormancy enabled.
+- Endako's pull entered the hooked state while the target actor remained
+  unmarked and its bridge stayed closed. The shared Swingshot transition
+  now sets the target's hook bit. Both discs replay the two anchors, bridge
+  crossing and transporter arrival. The same fix topples the Snivelak post
+  and preserves the opening sequence of Joba's drawbridge.
+- The Oozla swamp replay continues beyond Dynamo acquisition to the first
+  lift and onto the upper floor. A separate replay starts at the pickup
+  approach, collects the Dynamo through its scene, and tests each lift and
+  conveyor transfer to the far facility floor.
+- A guided pad step can continue through an Electrolyzer board. The Endako
+  board replay solves the nine authored paths and verifies the return to
+  normal controls. It starts with the Electrolyzer available, modeling the
+  item earned at Maktar's arena.
+- Barlow's bike now observes the repaired console's hook bit. The shared
+  mount and exit use their authored terrain chunks and reset the camera and
+  movement history at the warp. The bike excludes Ratchet's own collision
+  while he rides. Both Barlow and Joba now drive through the first straight
+  without immediately crashing into the rider.
+
+The paired opening and route evidence is under
+`work/handheld/qa-aranos-progression/`. The Endako and Oozla route probes are
+under `work/handheld/qa-endako-objective/` and `work/handheld/qa-oozla-next/`.
+The hoverbike controls are under `work/handheld/qa-barlow-route/`.
+
+Both revisions passed the 27-entry rerun at 640×480 after the shared
+prop visibility change, with 718 captures and no blank-frame or missing
+texture flags. The first native MuOS pass has started on the v2.00 disc.
+It verifies the staged ARM image identity and saves a receipt for each
+case and its return to the menu.

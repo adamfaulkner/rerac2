@@ -61,9 +61,10 @@ impl Route {
 
     pub(super) fn abort(&mut self) { self.failed = true; }
 
-    pub(super) fn pad(&mut self, hero: &Hero, forward: V3, level: i32, tick: u64) -> PadInput {
+    pub(super) fn pad(&mut self, hero: &Hero, forward: V3, level: i32, tick: u64, traversing: bool) -> PadInput {
         let neutral = PadInput::neutral();
         while let Some(step) = self.steps.get(self.reached).filter(|_| !self.failed) {
+            if !traversing && !matches!(step, Step::Pad(_)) { return neutral; }
             let pos = super::position(hero.pos);
             let supported = hero.grounded() && !(hero.surf.sand || hero.surf.hot || hero.surf.pit || hero.surf.deep);
             match *step {
