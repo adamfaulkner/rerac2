@@ -558,11 +558,13 @@ fn tick(
                 equip(p.game.held, &mut p.hero, last);
             }
         }
-                // `RC_HERO_AT=x,y,z,yaw`: Ratchet starts there (as the checkpoint, so the arrival leaves him).
+        // `RC_HERO_AT=x,y,z,yaw`: start Ratchet and the follow camera at the checkpoint.
         if let Some(v) = std::env::var("RC_HERO_AT").ok().filter(|_| dev).map(|v| v.split(',').filter_map(|x| x.trim().parse::<f32>().ok()).collect::<Vec<_>>()).filter(|v| v.len() == 4) {
             let (at, rot) = ([v[0], v[1], v[2]], [0.0, 0.0, v[3]]);
             p.hero.teleport(at, rot);
             p.game.checkpoint = Some((at, rot));
+            p.camera = FollowCamera::new(&cam_input(&p.hero, lv.collision.as_ref(), [0.0; 2]));
+            commands.insert_resource(PlayView { view: camera_view(&p.camera, p.camera.pos, p.camera.rows), tan_half_fov: play_camera::GAME_TAN_HALF_FOV, far: p.game.view_far * 1024.0 });
         }
         let mut m = m;
         let effects = &lv.effects;
@@ -694,8 +696,8 @@ fn tick(
             && !p.game.travel.blocks_play() && p.game.next_level.is_none() && p.pause.is_none()
             && p.local_map.as_ref().is_none_or(|m| !m.visible) && p.game.held_fade.is_none();
         let scripted = script.0.is_some();
-        let (eye, rows) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
-        qa.step(&p.hero, &p.game, p.ship.as_ref(), eye, rows[0], level.0.collision.as_ref(), active, scripted)
+        let (_, rows) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
+        qa.step(p, rows[0], level.0.collision.as_ref(), active, scripted)
     });
     let input = match &script.0 {
         Some(s) => {
@@ -1411,7 +1413,7 @@ fn tick(
     if p.hero.damage.dead && p.death_fade.is_none() {
         #[cfg(feature = "qa")]
         if let Some(qa) = survey.as_mut() {
-            qa.recover(&p.hero, p.game.level);
+            qa.recover(p);
             death_reset(p, &level.0);
             return;
         }
@@ -1449,6 +1451,9 @@ fn publish_placed_frame(
 }
 
 impl Play {
+    #[cfg(feature = "qa")]
+    pub(crate) fn qa_ship(&self) -> Option<&rc_game::ship::Flight> { self.ship.as_ref() }
+
     fn finish_placed(&mut self, occl: Option<&mut MobyOcclusion>, anim: Option<&mut MobyAnim>) {
         if !std::mem::take(&mut self.placed_pending) { return; }
         if let (Some(mobys), Some(occl)) = (&self.mobys, occl) {
