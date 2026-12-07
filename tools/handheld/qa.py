@@ -16,6 +16,61 @@ ROOT = HERE.parents[1]
 EVENT = 'RC_QA '
 LEVELS = range(27)
 
+# Grounded footsteps from the scientist’s bank through the lily pads and eastern bridges.
+OOZLA_SWAMP_ROUTE = """
+    walk 234.5 475.3 109.03;
+    jump 239.85 478.5 109.05 1.4;
+    walk 241.38 478.75 109.0;
+    jump 245.85 481.15 109.15 1.5;
+    walk 247.55 481.59 108.96;
+    jump 253.7 484.60 109.03 2.0;
+    walk 259.8 487.85 109.03;
+    walk 266.5 486.5 109.03;
+    walk 270.35 483.13 109.03;
+    jump 274.67 480.53 108.5 1.75;
+    walk 275.7 481.65 108.5;
+    jump 280.54 482.04 108.5 1.65;
+    walk 282.23 482.30 108.54;
+    jump 287.7 481.7 108.67 1.4;
+    walk 290.39 481.05 108.64;
+    jump 296.0 479.07 109.0 1.55;
+    walk 297.1 478.68 109;
+    walk 297.8 474.2 109;
+    walk 298.6 470.3 109;
+    walk 299.64 465.72 109;
+    walk 304.5 461.2 109;
+    walk 312 459.5 109;
+    walk 320 458.5 109;
+    walk 325.53 456.90 109;
+    jump 328.6 461.55 109 1.6;
+    walk 331.64 470.35 108.78;
+    jump 333.65 475.6 108.8 1.5;
+    walk 339.1 484.5 108.88;
+    jump 340.9 489.8 108.82 1.45;
+    walk 338.3 499.5 108.85;
+    jump 333.87 502.93 108.96 1.35;
+    walk 333.50 503.30 108.95;
+    jump 330.8 505.8 111.95 1.45;
+    walk 329.39 507.21 111.95;
+    jump 325.89 509.93 111.95 1.35;
+    walk 322.5 512.5 111.07;
+    walk 320.64 514.02 110.4;
+    walk 314.5 517 109.15;
+    walk 306.5 518 109;
+    walk 298.5 518.7 109;
+    walk 297 520 109;
+    jump 292.4 522.1 108.7 1.45;
+    walk 291.58 522.55 108.60;
+    jump 286.8 523.85 108.6 1.65;
+    walk 285.8 523.35 108.7;
+    jump 280.4 524.27 108.6 1.45;
+    walk 279.03 526.08 108.59;
+    jump 276.75 531.0 108.6 1.4;
+    walk 276.65 532.0 108.7;
+    jump 276.9 537.3 109 1.55;
+    walk 276.8 540 109
+"""
+
 # Each level starts from its authored entry. Additional branches use normal pad
 # input from reproducible checkpoints, including encounters far from the entry.
 BRANCHES = {
@@ -23,14 +78,10 @@ BRANCHES = {
                           'RC_PLAY_SCRIPT': '80-145:stick 0 -1'}, {0, 1}),
     'oozla-swamp': (1, {
         'RC_SCENES': '0', 'RC_HERO_AT': '233,467,109.03125,1.5707964',
-        'RC_PLAY_SCRIPT': (
-            '113-208:stick 0 -1,121-127:press CROSS,137-143:press CROSS,'
-            '235-282:rstick 1 0,302-461:stick 0 -1,326-331:press CROSS,343-349:press CROSS,'
-            '413-419:press CROSS,431-436:press CROSS,500-690:stick 0 -1,'
-            '519-524:press CROSS,536-542:press CROSS'
-        ),
-        'RC_QA_WAYPOINTS': '233,473.8,109.03125;244.11424,478.7671,109.2;259.5,488,109.03125',
-        'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '710',
+        'RC_PLAY_SCRIPT': '113-208:stick 0 -1,121-127:press CROSS,137-143:press CROSS',
+        'RC_QA_WAYPOINTS': '233,473.8,109.03125',
+        'RC_QA_ROUTE': OOZLA_SWAMP_ROUTE,
+        'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '4200',
         'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
     }, {1}),
     'oozla-dynamo': (1, {
@@ -85,8 +136,13 @@ MILESTONES = {
         dict(label='swamp scientist approach', match=dict(event='waypoint', index=0, level=1)),
         dict(label='swamp scientist dives away',
              match=dict(event='actor', level=1, moby_class='0x0b1a', pvar_50=1, drawn=1, seq=3, state=2), distinct='frame'),
-        dict(label='floating bridge reached', match=dict(event='waypoint', index=1, level=1)),
-        dict(label='far swamp island reached', match=dict(event='waypoint', index=2, level=1)),
+        dict(label='grounded on the floating bridge', match=dict(event='route_step', index=3, level=1)),
+        dict(label='far swamp island reached', match=dict(event='route_step', index=6, level=1)),
+        dict(label='third eastern bridge reached', match=dict(event='route_step', index=28, level=1)),
+        dict(label='north shelf reached', match=dict(event='route_step', index=32, level=1)),
+        dict(label='checkpoint lily reached', match=dict(event='route_step', index=47, level=1)),
+        dict(label='swamp checkpoint activated', match=dict(event='progress', checkpoint=259, level=1)),
+        dict(label='flower bank reached', match=dict(event='route_step', index=50, level=1)),
     ],
     'oozla-dynamo': [
         dict(label='first flower platform reached', match=dict(event='waypoint', index=0, level=1)),

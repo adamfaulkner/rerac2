@@ -68,8 +68,9 @@ with a starting position, pad script or waypoints, expected level entries and
 ordered milestones. Use actual play events for the milestones. The Oozla
 ambush case checks two different visible struggle poses, then the scientist's
 reaction and dive. The swamp rescue checks treading water, the approach and
-the dive, then reaches the floating bridge and the far island. The Dynamo case
-starts from the later lily checkpoint and checks the raised platforms, facility
+the dive, crosses the floating platforms and north shelf, and reaches the
+flower bank through checkpoint 259. The Dynamo case starts from the
+checkpoint's respawn lily and checks the raised platforms, facility
 checkpoint, pickup trigger and inventory acquisition. The wrench replay holds R1 throughout three presses of
 Square and checks every launch, return and catch. The Grelbin replays verify
 grounding and double-jumps after the south teleporter and on the cave stairs.
