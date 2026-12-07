@@ -8,7 +8,7 @@
 //! * 0x0a4b (`0x3dd3c8`): its shadow's slab probed while drawn within 64 of the camera, range 0x3c ([`update_0a4b`]).
 //! * 0x0aab / 0x0aac (`0x3eb6f8`): sliding doors, set off by a hook ([`update_0aab`]).
 //! * 0x0d0d (`0x424cf8`): a breakable target: shot, it breaks into its pieces, debris chunks and smoke ([`update_0d0d`]).
-//! * 0x0adf (`0x3ecbb8`): a platform swinging along its cuboid, carrying Ratchet ([`update_0adf`]).
+//! * 0x0adf (`0x3ecbb8`): a swinging platform or the western resort lift, depending on its cuboid ([`update_0adf`]).
 //! * 0x0e93 (`0x42fb20`): a breakable lamp: two glows, shot it breaks into its pieces, a ball, bolts, debris chunks and
 //!   smoke ([`update_0e93`]); 0x0aa4 (`0x3e9498`) another breakable ([`update_0aa4`]); the count of the resort's
 //!   breakables 0x12cf keeps ([`update_12cf`]: at 10 left, once, a message).
@@ -49,8 +49,7 @@
 //! group's 32 instances turned while in view (`0x3f6900` / `0x3f6a48`) and a texture's scroll (`0x3f6c30`). 0x0f15,
 //! the arena's scene props, is crate::moby::classes::arena's.
 //!
-//! Not ported: 0x0adf's lift (`0x3ece68`, its update when the cuboid's z scale is 2: up and down to Ratchet's level
-//! as he rides it); 0x0e96 (`0x4301b0`, the arena crowd: it waits for its controller past state 1, cheers by the
+//! Not ported: 0x0e96 (`0x4301b0`, the arena crowd: it waits for its controller past state 1, cheers by the
 //! controller's pvars `+0x6c` and waves about (500, 600); the controller is not ported); 0x0ccc
 //! (`0x417bf0`, moves a moby another class links in); 0x000b (`0x396448`, the ship's pad: its hologram 0x477 and the
 //! △ prompt that starts the travel, the main dev's progression), 0x12cf (`0x38b458`, that count).
@@ -188,17 +187,20 @@ pub fn update_0a4b(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) { probe_near(w, 
 /// cuboid's frame (the inverse `+0x40` of its offset from the cuboid; x at `+0x74`, z at `+0x7c`), its phase from
 /// `+0x64` (`p·2π − π` at `+0x68`), pvars `+0x5c` |= 0x10 (state 2); then it swings along the frame's y, `0.25·sin`
 /// of the phase stepping 60°/s (`$gp+0x1d88` / `$gp+0x1d8c`), with its looped sound 0 (handle `+0x80`), carrying
-/// Ratchet (`0x326a60`, the block `+0x20`). A cuboid with a z scale of 2 makes it the lift (not ported: it stays).
+/// Ratchet (`0x326a60`, the block `+0x20`). A cuboid with a z scale of 2 switches to the lift update (`0x3ece68`).
 pub fn update_0adf(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
-    let (old, old_yaw) = (w.mobys[id].pos, w.mobys[id].rot[2]);
     let c = w.mobys[id].pv_i(0x60);
     let Some(v) = usize::try_from(c).ok().and_then(|i| ctx.level.cuboids.get(i)).copied() else {
         if w.mobys[id].state == 0 { w.mobys[id].set_state(3, -1); }
         return;
     };
+    if (v.matrix[2][2] - 2.0).abs() < 0.01 {
+        super::endako_b::update_lift(w, id, ctx);
+        return;
+    }
+    let (old, old_yaw) = (w.mobys[id].pos, w.mobys[id].rot[2]);
     match w.mobys[id].state {
         0 => {
-            if (v.matrix[2][2] - 2.0).abs() < 0.01 { return; }
             let m = &mut w.mobys[id];
             m.set_pv_i(0x5c, m.pv_i(0x5c) | 0x10);
             let d: [f32; 3] = std::array::from_fn(|k| m.pos[k] - v.matrix[3][k]);
