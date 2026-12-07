@@ -263,7 +263,7 @@ during takeoff. The bridge controller uses each platform's recorded
 takeoff and landing positions. See
 `work/handheld/qa-swamp-route/route-east-findings.txt`.
 
-The current `oozla-swamp` case follows the scientist's rescue with a
+The first guided `oozla-swamp` case followed the scientist's rescue with a
 continuous guided run through the first floating bridge, the eastern
 bridge chain and north shelf, and the lily pads. It lands on checkpoint
 259's respawn lily, activates the checkpoint on the next jump, and
@@ -308,6 +308,37 @@ check. See `work/handheld/qa-handheld-guided-queue.log`.
   duplicate movement flag stayed false and overwrote the byte on save.
   Movement now reads the inventory byte and loading can restore the prize
   from the recorded first win. The save regression uses both extracted
-  templates. Boldan's focused replay checks the uniform owned-item path
-  against the rotating walkway; a paired run without boots falls off.
+  templates. Boldan's focused replay crosses the rotating walkway with
+  the boots equipped. A paired run without them falls off.
   See `work/handheld/qa-ground-stable-triage/`.
+
+The extended `oozla-swamp` replay goes from the scientist's rescue to
+the Dynamo pickup without resetting Ratchet at a checkpoint. It fires
+from the flower bank, crosses both raised platforms, clears enemies on
+the facility bank, and activates checkpoint 258 before earning item 36.
+The v1.01 and v2.00 exact and elapsed logs each match all 19 ordered
+milestones and reach all 70 route steps with zero recoveries. See
+`work/handheld/qa-continuous-routes/oozla-complete-*/`.
+An enemy could block the first takeoff on a repeat run. The revised route
+fires on the approach and passes the full replay on v1.01 with elapsed
+timing and v2.00 with exact timing. See
+`work/handheld/qa-continuous-routes/oozla-first-bank-*/`.
+
+All 27 v2.00 entries passed the 4,200-tick rerun with 784 frames. See
+`work/handheld/qa-continuous-routes/entry-early-v200/` and
+`work/handheld/qa-continuous-routes/entry-late-v200/`.
+
+## Arena terrain and magnetic camera
+
+- A matched first-wave Maktar capture reproduced the arena holes only
+  with the baked occlusion mask. Projecting the authored triangle meshes
+  and cell 1661's mask reproduced the holes independently of the renderer.
+  The arena chunk now lets the regular frustum and LOD tests select terrain.
+  The resort retains its mapped occlusion after both entry and exit, and
+  ties and mobys keep using the mask. See
+  `work/handheld/qa-maktar-route/arena-occlusion-candidate-comparison.png`.
+- After the Boldan walkway rotated, the old camera sat 4.69 world units
+  behind its surface in a stable pose. The corrected camera sat 2.00 units
+  on Ratchet's side at the same point. Ordinary and sphere-gravity traces
+  were identical in the paired controls. See
+  `work/handheld/qa-ground-stable-triage/magnetic-camera.md`.
