@@ -494,4 +494,22 @@ All 23 directed replays on the Museum-fix image passed after that rerun.
 They produced 1,210 frames and 23 verified returns to MuOS. All three Museum
 camera cases passed on the Mali GLES renderer. The normal, fixed 640×480
 ARM engine update from the same source passed the pinned MuOS ABI audit and
-Cortex-A53 loader checks in `work/handheld/arm-museum-release/`.
+Cortex-A53 loader checks in `work/handheld/arm-museum-release/`. The updater's
+dry run against the installed port selected the executable as the sole change.
+
+The native checkpoint sweep on the same image completed all 92 selected
+starts across 19 levels, with 614 captures and 92 verified returns to
+MuOS. It resumed from saved cases after the SSH connection dropped at
+Tabora. The one image flag was Notak checkpoint 317 at tick 516. The
+trace records underwater swimming, and the frame shows Ratchet and his
+bubbles below the surface.
+
+Five checkpoint surveys recorded limited movement. Authored scenes used
+most of the Endako 215, Tabora 156 and Boldan 321 budgets. Clank recovered
+from the lava twice at Aranos 198, and the Grelbin 104 controller reached
+the same metal divider as the local case. The longer scene and authored
+route checks are recorded above. The native pass has 143 verified cases
+and 3,038 captures across the entry, scripted and checkpoint reports.
+See `work/handheld/qa-device-museum-fix-checkpoints/summary.json` for the
+checkpoint cases and `work/handheld/qa-device-museum-fix-routes/summary.json`
+for the scripted replays.
