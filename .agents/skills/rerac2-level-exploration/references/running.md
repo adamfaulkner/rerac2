@@ -49,8 +49,8 @@ controls before a longer sweep.
 
 ## Coverage and focused replays
 
-The suite surveys all 27 WAD entries, the Aranos-to-Oozla trip, and three
-Oozla branches. After an entry survey, run a fresh `local` or `handheld` pass
+The suite surveys all 27 WAD entries, the Aranos-to-Oozla trip, and scripted
+Oozla replays. After an entry survey, run a fresh `local` or `handheld` pass
 with `--checkpoints-from <entry-run>`. This uses the same game data and starts
 short exploratory cases at unvisited authored checkpoint locations. The QA
 engine loads the checkpoint's authored terrain section before gameplay. These
@@ -67,8 +67,9 @@ ordered milestones. Use actual play events for the milestones. The Oozla
 ambush case checks two different visible struggle poses, then the scientist's
 reaction and dive. The swamp rescue checks treading water, the approach and
 the dive. The Dynamo case verifies the pickup from a separate checkpoint with
-an inventory event. The Aranos branch requires active gameplay after the
-arrival on Oozla. Positions are game-space coordinates. Use
+an inventory event. The wrench replay holds R1 throughout three presses of
+Square and checks every launch, return and catch. The Aranos branch requires
+active gameplay after the arrival on Oozla. Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
 
 For any level where the opening scenes consume the budget, keep the scene

@@ -31,6 +31,9 @@ BRANCHES = {
     'oozla-ambush': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '263,502,109,0.61', 'RC_GIVE_ITEMS': '42', 'RC_QA_CAPTURE_EVERY': '45',
                           'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
                           'RC_PLAY_SCRIPT': '20:press TRIANGLE,45:press CIRCLE,110:press CIRCLE,180:press CIRCLE,205-400:rstick 0.64 0'}, {1}),
+    'oozla-wrench-repeat': (1, {'RC_SCENES': '0', 'RC_GIVE_ITEMS': '10',
+                                'RC_QA_CAPTURE_EVERY': '45', 'RC_MOBY_TRACE': '47', 'RC_MOBY_TRACE_EVERY': '3',
+                                'RC_PLAY_SCRIPT': '70-420:press R1,76:press SQUARE,210:press SQUARE,315:press SQUARE'}, {1}),
 }
 MILESTONES = {
     'aranos-travel': [
@@ -54,6 +57,11 @@ MILESTONES = {
              match=dict(event='actor', level=1, moby_class='0x0b1a', pvar_50=2, target_seq=11)),
         dict(label='scientist dives away',
              match=dict(event='actor', level=1, moby_class='0x0b1a', pvar_50=2, drawn=1, seq=3, state=2), distinct='frame'),
+    ],
+    'oozla-wrench-repeat': [
+        dict(label=f'wrench throw {throw} {phase}', match=dict(event='actor', level=1, moby_class='0x0047', state=state))
+        for throw in range(1, 4)
+        for phase, state in (('launches', 10), ('returns', 11), ('reaches the hand', 0))
     ],
 }
 
