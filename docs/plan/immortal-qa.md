@@ -391,3 +391,21 @@ decoded records. Disc-backed tests check records, counts, masks and
 surface height at all five sites. The corrected Notak entry passes the
 600-tick replay on both revisions with exact and elapsed timing. See
 `work/handheld/qa-continuous-routes/notak-water-fixed-*/`.
+
+## Latest sweep and handheld queue
+
+Local entry checks covered all 27 level slots on both NTSC-U revisions.
+The v1.01 Notak rerun passed the full 4,200-tick entry after the fix. All
+five liquid-grid levels passed that budget on both revisions. The 16
+targeted v2.00 replays passed and captured 578 images with zero image
+flags. The Aranos prison replay includes one planned recovery. See the
+`entry-*`, `notak-v101-full`, `water-sites-*` and `final-branches-*`
+reports under `work/handheld/qa-continuous-routes/`.
+
+The ARM image from `f7fb0f45` passed the pinned MuOS ABI and Cortex-A53
+loader checks. The running MuOS watcher has the 43 entry and route cases
+queued at 640×480, followed by the unvisited checkpoint sweep. It starts
+when the enrolled handheld is reachable and idle. No native case had
+started at promotion. See `work/handheld/qa-arm-water-grid/`,
+`work/handheld/qa-device-water-grid/suite.json` and
+`work/handheld/qa-handheld-water-grid-queue.log`.
