@@ -151,7 +151,17 @@ impl Survey {
         active: bool, scripted: bool) -> PadInput
     {
         self.ticks += 1;
-        if self.ticks > self.budget || !active { return PadInput::neutral(); }
+        if self.ticks > self.budget { return PadInput::neutral(); }
+        if !active {
+            // Puzzle screens have their own pad handler. Only a recorded pad
+            // step should continue while traversal and exploration are paused.
+            if !scripted && play.game.scenes.mode == rc_game::moby::classes::electrolyzer::MODE {
+                if let Some(route) = &mut self.route {
+                    return route.pad(&play.hero, forward, play.game.level, self.ticks, false);
+                }
+            }
+            return PadInput::neutral();
+        }
         if let Some(input) = self.vendor_pad(play, scripted) { return input; }
         let (hero, game, ship) = (&play.hero, &play.game, play.qa_ship());
         let flight = ship.is_some() || rc_game::travel::space_level(game.level);
@@ -199,7 +209,7 @@ impl Survey {
             }
             return PadInput::neutral();
         }
-        if let Some(route) = &mut self.route { return route.pad(hero, forward, game.level, self.ticks); }
+        if let Some(route) = &mut self.route { return route.pad(hero, forward, game.level, self.ticks, true); }
         let look = self.active % LOOK_TICKS >= LOOK_TICKS - 34;
         if look {
             self.probe_from = None;
