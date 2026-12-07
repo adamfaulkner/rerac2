@@ -129,3 +129,8 @@ gameplay tick. Grelbin checkpoints 99, 101, 102 and 103 stood on their expected
 surfaces in the focused replays. The regular teleporter replays also reached
 checkpoints 99 and 101 through controller input. See
 `work/handheld/qa-grelbin-checkpoints/validation.md`.
+
+Tabora's mission controller selects the desert for checkpoints 157–159 once
+Ratchet has his first wrench upgrade. Those checkpoint cases seed the upgraded
+wrench row in disposable QA state. Both extracted disc revisions retained the
+desert section and completed the three focused replays without a recovery.
