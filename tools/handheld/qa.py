@@ -59,6 +59,12 @@ BRANCHES = {
                                 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '520',
                                 'RC_MOBY_TRACE': '47', 'RC_MOBY_TRACE_EVERY': '3',
                                 'RC_PLAY_SCRIPT': '70-420:press R1,76:press SQUARE,210:press SQUARE,315:press SQUARE'}, {1}),
+    'todano-ship-ramp': (12, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '338.68,118.21,136.05,-0.52',
+        'RC_QA_TICKS': '140', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_PLAY_SCRIPT': '0-7:stick 0 -1,8-34:stick 0 0',
+        'RC_QA_ROUTE': 'walk 339.98 118.05 136.46',
+    }, {12}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
                                  'RC_QA_WAYPOINTS': '263.5,197.6,13',
@@ -103,6 +109,10 @@ MILESTONES = {
         dict(label=f'wrench throw {throw} {phase}', match=dict(event='actor', level=1, moby_class='0x0047', state=state))
         for throw in range(1, 4)
         for phase, state in (('launches', 10), ('returns', 11), ('reaches the hand', 0))
+    ],
+    'todano-ship-ramp': [
+        dict(label='ship-ramp ledge climb', match=dict(event='ledge_climb', level=12)),
+        dict(label='grounded on the ship ramp', match=dict(event='route_step', level=12, index=0)),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),
@@ -255,6 +265,8 @@ def inspect_case(folder, returncode, log):
     filenames = {path.name for path in frames.glob('*.png')}
     failures = []
     review = []
+    scripted = 'RC_PLAY_SCRIPT' in case['env']
+    guided = 'RC_QA_ROUTE' in case['env']
     played = {event['level'] for event in progress}
     fault = next((line.strip() for line in lines if LOG_FAILURE.search(line)), None)
     if returncode or not end:
@@ -265,17 +277,19 @@ def inspect_case(folder, returncode, log):
         failures.append('expected level entry missing')
     if end and any(level not in played for level in required):
         failures.append('playable mode was never reached')
-    elif end and end.get('cells', 0) < 4 and 'RC_PLAY_SCRIPT' not in case['env']:
+    elif end and end.get('cells', 0) < 4 and not (scripted or guided):
         review.append('limited coverage')
     if end.get('recoveries'):
         review.append('fell or encountered a fatal hazard')
     if end.get('stalls'):
         review.append('movement stalled')
     reached, missing = assess_milestones(case.get('milestones', []), events)
-    if missing and 'RC_PLAY_SCRIPT' in case['env']:
+    if missing and (scripted or guided):
         failures.append(f'replay did not reach {missing[0]}')
     elif missing:
         review.append(f'route stopped before {missing[0]}')
+    elif guided and end and (not end.get('route_total') or end.get('route_steps') != end['route_total']):
+        failures.append('guided route did not reach every step')
     if not filenames:
         failures.append('no captured frames')
     elif set(event['image'] for event in views) - filenames:
