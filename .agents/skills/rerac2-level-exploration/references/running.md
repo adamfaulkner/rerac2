@@ -19,7 +19,7 @@ RERAC2_QA_HANDHELD=1 .devcontainer/with-validation-display.sh \
 python3 -B tools/handheld/qa.py report work/qa/local
 ```
 
-The default ceiling is 5,400 game ticks per case. Scripted replays use their
+The default ceiling is 6,500 game ticks per case. Scripted replays use their
 own shorter ceilings based on their last input and milestone. Use
 `--levels 0-1,5,22,25 --ticks 1280` without `--branches` for a short entry pilot. Run disc revisions
 into different output directories. The exact-tick survey batches four simulation ticks per
@@ -69,14 +69,15 @@ ordered milestones. Use actual play events for the milestones. The Oozla
 ambush case checks two different visible struggle poses, then the scientist's
 reaction and dive. The swamp rescue checks treading water, the approach and
 the dive, crosses the floating platforms and north shelf, and reaches the
-flower bank through checkpoint 259. The Dynamo case starts from the
-checkpoint's respawn lily and checks the raised platforms, facility
-checkpoint, pickup trigger and inventory acquisition. The wrench replay holds R1
+flower bank through checkpoint 259. It defeats the flower, crosses the
+platforms, activates checkpoint 258 and earns the Dynamo. Use the shorter
+Dynamo replay to isolate the encounter from the checkpoint's respawn lily.
+The wrench replay holds R1
 throughout three presses of Square and checks every launch, return and catch.
-The Maktar replay walks from the normal entry to the dock and rides the
-lift. The Endako replay earns the Swingshot in the scene, hooks the anchor,
-and lands on the far roof. The Boldan replay starts with the Gravity Boots
-and follows the magnetic walkway through its rotation and down the wall.
+The Maktar replays ride the dock lift and enter the first arena wave through
+the welcome scene. The Endako replay earns the Swingshot in the scene, hooks
+the anchor, and lands on the far roof. The Boldan replays traverse the
+magnetic walkway and check the camera from a steady pose after its rotation.
 The Grelbin replays verify
 grounding and double-jumps after the south teleporter and on the cave stairs.
 The Aranos branch requires active gameplay after the arrival on Oozla.
@@ -106,6 +107,9 @@ Collect a gameplay frame on each side of a suspected freeze or disappearance,
 and keep the case, game log, result, and device receipt together. The case budget
 ends the exploration even if an interaction needs more inputs. Report the
 unreached route or objective so the next run can start there.
+Gameplay views include Ratchet's local up vector and the camera height along
+that vector. Use a milestone's `minimum` fields to check a numerical lower
+bound on a matching event, such as positive camera height on a magnetic wall.
 Use `report --check` for automated runs. A failed assertion or a case from
 the recorded plan without a result makes the command fail. The report keeps
 visual leads and incomplete exploratory routes available for review.

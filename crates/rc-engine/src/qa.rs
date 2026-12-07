@@ -6,7 +6,7 @@ use bevy::{app::MainScheduleOrder, ecs::schedule::ScheduleLabel, prelude::*,
 use rc_formats::collision::Collision;
 use rc_game::{
     collision::{coll_line, QueryFlags},
-    hero::{physics::V3, Hero},
+    hero::{physics::{dot, sub, V3}, Hero},
     moby::MobyWorld,
     pad::{button, PadInput},
 };
@@ -92,6 +92,8 @@ struct FrameState {
     level_tick: u64,
     state: i32,
     pos: V3,
+    up: V3,
+    magnetic: bool,
     hp: i32,
 }
 
@@ -102,6 +104,8 @@ impl FrameState {
             level_tick: play.ticks,
             state: play.hero.state,
             pos: position(ship.map_or(play.hero.pos, |s| s.pos)),
+            up: position(rc_game::gravity::up(&play.hero, play.hero.pos)),
+            magnetic: play.hero.surf.boots != 0,
             hp: ship.map_or(play.hero.hp, |s| s.hull),
         }
     }
@@ -333,13 +337,15 @@ fn publish(
             .unwrap_or_else(|| FrameState::read(&play));
         let eye = position(game_camera::game_eye(camera).to_array());
         let forward = position(game_camera::game_rows(camera)[0].to_array());
+        let eye_height = dot(sub(eye, frame.pos), frame.up);
+        let magnetic = frame.magnetic;
         let ship = play.qa_ship().is_some() || rc_game::travel::space_level(level);
         let triggers = qa.pending.drain(..).map(|t| {
             format!("{{\"event\":\"{}\",\"level\":{},\"tick\":{}}}", t.kind, t.level, t.tick)
         }).collect::<Vec<_>>().join(",");
         let file = format!("level-{level:02}-tick-{tick:06}.png");
-        println!("RC_QA {{\"event\":\"view\",\"tick\":{tick},\"level\":{level},\"level_tick\":{},\"pos\":{:?},\"eye\":{eye:?},\"forward\":{forward:?},\"hp\":{},\"state\":{},\"mode\":{},\"ship\":{ship},\"variant\":{},\"triggers\":[{triggers}],\"image\":\"{file}\"}}",
-            frame.level_tick, frame.pos, frame.hp, frame.state, game.scenes.mode, game.variant);
+        println!("RC_QA {{\"event\":\"view\",\"tick\":{tick},\"level\":{level},\"level_tick\":{},\"pos\":{:?},\"eye\":{eye:?},\"forward\":{forward:?},\"up\":{:?},\"eye_height\":{eye_height},\"magnetic\":{magnetic},\"hp\":{},\"state\":{},\"mode\":{},\"ship\":{ship},\"variant\":{},\"triggers\":[{triggers}],\"image\":\"{file}\"}}",
+            frame.level_tick, frame.pos, frame.up, frame.hp, frame.state, game.scenes.mode, game.variant);
         if let Some(dir) = &qa.capture_dir {
             let path = dir.join(file);
             let images = qa.images.clone();

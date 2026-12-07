@@ -16,10 +16,10 @@ ROOT = HERE.parents[1]
 EVENT = 'RC_QA '
 LEVELS = range(27)
 
-# Grounded footsteps from the scientist’s bank through the lily pads and eastern bridges.
+# The scientist’s bank through both bridge chains, the flower fight, and the Dynamo.
 OOZLA_SWAMP_ROUTE = """
     walk 234.5 475.3 109.03;
-    jump 239.85 478.5 109.05 1.4;
+    jump 239.85 478.5 109.05 1.85;
     walk 241.38 478.75 109.0;
     jump 245.85 481.15 109.15 1.5;
     walk 247.55 481.59 108.96;
@@ -60,7 +60,7 @@ OOZLA_SWAMP_ROUTE = """
     walk 298.5 518.7 109;
     walk 297 520 109;
     jump 292.4 522.1 108.7 1.45;
-    walk 291.58 522.55 108.60;
+    walk 291.46 522.66 108.60;
     jump 286.8 523.85 108.6 1.65;
     walk 285.8 523.35 108.7;
     jump 280.4 524.27 108.6 1.45;
@@ -68,7 +68,26 @@ OOZLA_SWAMP_ROUTE = """
     jump 276.75 531.0 108.6 1.4;
     walk 276.65 532.0 108.7;
     jump 276.9 537.3 109 1.55;
-    walk 276.8 540 109
+    walk 276.8 540 109;
+    walk 278.5 540.55 109;
+    walk 280.93 544.77 109;
+    pad 0-9:stick 0 -0.65,12-832:press CIRCLE,912:stick 0 0;
+    walk 280.91 546.32 109;
+    jump 280.8 551.85 108.8 1.55;
+    walk 281.30 552.49 108.8;
+    jump 285.15 555.75 108.8 1.55;
+    walk 285.95 556.65 108.88;
+    jump 290.12 560.4 109 1.55;
+    walk 295.0 560.35 109;
+    pad 0-115:press CIRCLE,125:stick 0 0;
+    walk 298.5 560.5 109;
+    pad 0-115:press CIRCLE,125:stick 0 0;
+    walk 304.35 563.05 109;
+    walk 310.15 565.0 109;
+    jump 315.0 566.1 110.0 1.5;
+    walk 317.2 569.2 110;
+    walk 318.3 571.9 110;
+    pad 0-27:stick 0 -0.65,300:stick 0 0
 """
 
 # Each level starts from its authored entry. Additional branches use normal pad
@@ -78,11 +97,11 @@ BRANCHES = {
                           'RC_PLAY_SCRIPT': '80-145:stick 0 -1'}, {0, 1}),
     'oozla-swamp': (1, {
         'RC_SCENES': '0', 'RC_HERO_AT': '233,467,109.03125,1.5707964',
-        'RC_PLAY_SCRIPT': '113-208:stick 0 -1,121-127:press CROSS,137-143:press CROSS',
+        'RC_PLAY_SCRIPT': '113-208:stick 0 -1,121-127:press CROSS,137-143:press CROSS,180-315:press CIRCLE',
         'RC_QA_WAYPOINTS': '233,473.8,109.03125',
         'RC_QA_ROUTE': OOZLA_SWAMP_ROUTE,
-        'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '4200',
-        'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
+        'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '6500',
+        'RC_MOBY_TRACE': '0b1a,0b07,0a95', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
     }, {1}),
     'oozla-dynamo': (1, {
         'RC_SCENES': '0', 'RC_HERO_AT': '276.56473,531.43036,109.04689,1.5707964',
@@ -121,6 +140,12 @@ BRANCHES = {
             walk 452.4 415.5 120.0; walk 452.4 419.5 120.0
         """,
     }, {2}),
+    'maktar-arena-entry': (2, {
+        'RC_HERO_AT': '486.32333,698.3526,122.77,-1.02',
+        'RC_PLAY_SCRIPT': '25-111:stick 0 -1,117-122:press TRIANGLE',
+        'RC_QA_TICKS': '2360', 'RC_QA_CAPTURE_EVERY': '36',
+        'RC_MOBY_TRACE': '0b59,09ca', 'RC_MOBY_TRACE_EVERY': '3',
+    }, {2}),
     'endako-swingshot': (3, {
         'RC_SCENES': '0', 'RC_HERO_AT': '413.0203,242.74306,160.31555,-2.0408523',
         'RC_QA_TICKS': '570', 'RC_QA_CAPTURE_EVERY': '12',
@@ -141,6 +166,12 @@ BRANCHES = {
         'RC_QA_ROUTE': 'pad 0-240:stick 0 -1,270:stick 0 0',
         'RC_QA_WAYPOINTS': '325.25,304.07,165', 'RC_QA_CAPTURE_EVERY': '12',
         'RC_MOBY_TRACE': '0d65', 'RC_MOBY_TRACE_EVERY': '3',
+    }, {13}),
+    'boldan-wall-camera': (13, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '322.5,304.9,178.2,0',
+        'RC_GIVE_ITEMS': '19,10', 'RC_QA_TICKS': '210',
+        'RC_PLAY_SCRIPT': '0-48:stick 0 -1,208:stick 0 0',
+        'RC_QA_CAPTURE_EVERY': '4', 'RC_MOBY_TRACE': '0d65', 'RC_MOBY_TRACE_EVERY': '3',
     }, {13}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
@@ -169,6 +200,17 @@ MILESTONES = {
         dict(label='checkpoint lily reached', match=dict(event='route_step', index=47, level=1)),
         dict(label='swamp checkpoint activated', match=dict(event='progress', checkpoint=259, level=1)),
         dict(label='flower bank reached', match=dict(event='route_step', index=50, level=1)),
+        dict(label='flower defeated and first platform rises',
+             match=dict(event='actor', level=1, index=495, moby_class='0x0b07', state=2)),
+        dict(label='second platform rises',
+             match=dict(event='actor', level=1, index=496, moby_class='0x0b07', state=2)),
+        dict(label='grounded on the first raised platform', match=dict(event='route_step', index=55, level=1)),
+        dict(label='grounded on the second raised platform', match=dict(event='route_step', index=57, level=1)),
+        dict(label='facility bank reached', match=dict(event='route_step', index=59, level=1)),
+        dict(label='Dynamo checkpoint activated', match=dict(event='progress', checkpoint=258, level=1)),
+        dict(label='grounded on the facility floor', match=dict(event='route_step', index=66, level=1)),
+        dict(label='Dynamo pickup scene triggered', match=dict(event='actor', level=1, moby_class='0x0a95', state=2)),
+        dict(label='Dynamo acquired', match=dict(event='item', item=36, level=1)),
     ],
     'oozla-dynamo': [
         dict(label='first flower platform reached', match=dict(event='waypoint', index=0, level=1)),
@@ -198,6 +240,13 @@ MILESTONES = {
         dict(label='lift carries Ratchet to the upper floor', match=dict(event='route_step', level=2, index=14)),
         dict(label='grounded on the upper dock', match=dict(event='route_step', level=2, index=15)),
     ],
+    'maktar-arena-entry': [
+        dict(label='arena terrain section loaded', match=dict(event='progress', level=2, variant=1)),
+        dict(label='arena checkpoint active', match=dict(event='checkpoint', level=2)),
+        dict(label='arena opens its first combat wave', match=dict(event='actor', level=2, moby_class='0x0b59', state=8)),
+        dict(label='Ratchet controllable inside the arena', match=dict(event='view', level=2, variant=1, mode=0, state=0)),
+        dict(label='first gladiators enter the arena floor', match=dict(event='actor', level=2, moby_class='0x09ca', state=3)),
+    ],
     'endako-swingshot': [
         dict(label='roof checkpoint activated', match=dict(event='progress', level=3, checkpoint=222)),
         dict(label='Swingshot awarded by the scene', match=dict(event='item', level=3, item=13)),
@@ -215,6 +264,13 @@ MILESTONES = {
         dict(label='walkway finishes rotating',
              match=dict(event='actor', level=13, index=571, moby_class='0x0d65', state=7)),
         dict(label='Ratchet traverses the upright section', match=dict(event='waypoint', level=13, index=0)),
+    ],
+    'boldan-wall-camera': [
+        dict(label='walkway finishes rotating',
+             match=dict(event='actor', level=13, index=571, moby_class='0x0d65', state=7)),
+        dict(label='camera is in front of the magnetic wall after rotation',
+             match=dict(event='view', level=13, mode=0, magnetic=True),
+             minimum=dict(tick=160, eye_height=1.0)),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),
@@ -244,8 +300,8 @@ LOG_FAILURE = re.compile(r'panicked at|Validation Error|GL_INVALID_|[Dd]evice (?
                          r'|chunk switch: .* (?:has no chunk|not read)')
 ACTOR_TRACE = re.compile(
     r'^moby trace tick (?P<tick>\d+): #(?P<index>\d+) class (?P<moby_class>0x[0-9a-f]+) '
-    r'state (?P<state>\d+) sub \d+ .*? drawn (?P<drawn>\d+) .*? seq (?P<seq>\d+)/(?P<target_seq>\d+) '
-    r'f (?P<frame>\d+)/\d+(?P<tail>.*)$')
+    r'state (?P<state>\d+) sub \d+ .*? drawn (?P<drawn>\d+)(?P<tail>.*)$')
+ACTOR_ANIMATION = re.compile(r' seq (?P<seq>\d+)/(?P<target_seq>\d+) f (?P<frame>\d+)/\d+\b')
 PVAR_TRACE = re.compile(r' \+0x([0-9a-f]+)=(-?\d+)(?=\s|$)')
 
 
@@ -307,7 +363,10 @@ def read_events(lines):
             yield event
         elif level is not None and (match := ACTOR_TRACE.match(line)):
             values = match.groupdict()
-            pvars = {f'pvar_{offset}': int(value) for offset, value in PVAR_TRACE.findall(values.pop('tail'))}
+            tail = values.pop('tail')
+            if anim := ACTOR_ANIMATION.search(tail):
+                values.update(anim.groupdict())
+            pvars = {f'pvar_{offset}': int(value) for offset, value in PVAR_TRACE.findall(tail)}
             moby_class = values.pop('moby_class')
             yield dict(event='actor', level=level, moby_class=moby_class,
                        **{key: int(value) for key, value in values.items()}, **pvars)
@@ -318,9 +377,12 @@ def assess_milestones(expected, events):
     reached = []
     for milestone in expected:
         distinct = milestone.get('distinct')
+        minimum = milestone.get('minimum', {})
         first = None
         for event in pending:
             if not all(event.get(key) == value for key, value in milestone['match'].items()):
+                continue
+            if any(event.get(key, -math.inf) < value for key, value in minimum.items()):
                 continue
             if distinct:
                 if first is None:
@@ -588,7 +650,7 @@ def main():
         if command != 'report':
             mode.add_argument('--levels', default='0-26')
             mode.add_argument('--case', action='append', help='repeat a named case from the selected levels or checkpoint areas')
-            mode.add_argument('--ticks', type=int, default=5400)
+            mode.add_argument('--ticks', type=int, default=6500)
             mode.add_argument('--branches', action='store_true')
             mode.add_argument('--gameplay-only', action='store_true', help='skip story scenes in level-entry cases')
             mode.add_argument('--checkpoints-from', type=lambda p: Path(p).resolve(strict=True),
