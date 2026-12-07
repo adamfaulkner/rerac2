@@ -115,6 +115,7 @@ def stationary_runs(samples):
     run = []
     for sample in samples:
         usable = (sample.get('mode') == 0 and sample.get('ship') is False
+                  and not sample.get('screen_transition', False)
                   and isinstance(sample.get('image'), str)
                   and all(isinstance(sample.get(key), int) for key in ('tick', 'level_tick', 'level', 'variant'))
                   and pose_vector(sample.get('eye')) and pose_vector(sample.get('forward'))

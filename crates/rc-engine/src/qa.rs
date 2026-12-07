@@ -342,12 +342,13 @@ fn publish(
         let forward = position(game_camera::game_rows(camera)[0].to_array());
         let eye_height = dot(sub(eye, frame.pos), frame.up);
         let magnetic = frame.magnetic;
+        let screen_transition = play.qa_screen_transition();
         let ship = play.qa_ship().is_some() || rc_game::travel::space_level(level);
         let triggers = qa.pending.drain(..).map(|t| {
             format!("{{\"event\":\"{}\",\"level\":{},\"tick\":{}}}", t.kind, t.level, t.tick)
         }).collect::<Vec<_>>().join(",");
         let file = format!("level-{level:02}-tick-{tick:06}.png");
-        println!("RC_QA {{\"event\":\"view\",\"tick\":{tick},\"level\":{level},\"level_tick\":{},\"pos\":{:?},\"eye\":{eye:?},\"forward\":{forward:?},\"up\":{:?},\"eye_height\":{eye_height},\"magnetic\":{magnetic},\"hp\":{},\"state\":{},\"mode\":{},\"ship\":{ship},\"variant\":{},\"triggers\":[{triggers}],\"image\":\"{file}\"}}",
+        println!("RC_QA {{\"event\":\"view\",\"tick\":{tick},\"level\":{level},\"level_tick\":{},\"pos\":{:?},\"eye\":{eye:?},\"forward\":{forward:?},\"up\":{:?},\"eye_height\":{eye_height},\"magnetic\":{magnetic},\"screen_transition\":{screen_transition},\"hp\":{},\"state\":{},\"mode\":{},\"ship\":{ship},\"variant\":{},\"triggers\":[{triggers}],\"image\":\"{file}\"}}",
             frame.level_tick, frame.pos, frame.up, frame.hp, frame.state, game.scenes.mode, game.variant);
         if let Some(dir) = &qa.capture_dir {
             let path = dir.join(file);
