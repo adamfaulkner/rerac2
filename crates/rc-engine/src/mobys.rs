@@ -828,9 +828,45 @@ fn liquid_tables(gameplay: &[u8]) -> Option<rc_game::water::grid::Tables> {
     let read = |a: u32, n: usize| o.read(a, n).map(<[u8]>::to_vec);
     // The level's first light set's A direction (`0x1c7440 + 0x10`, the bank's set 0).
     let light = rc_formats::tfrag_light::parse_light_bank(gameplay).ok().and_then(|b| b.key_lights().first().copied()).map_or([0.0, 0.0], |d| [d[0], d[1]]);
-    let t = rc_game::water::grid::read_tables(level, &read, light);
+    let t = rc_game::water::grid::read_tables(level, crate::disc_source::boot_revision(), &read, light);
     if t.is_none() { eprintln!("liquid grid: level {level}'s tables were not read"); }
     t
+}
+
+#[cfg(test)]
+mod liquid_tests {
+    use rc_formats::disc::boot::BootElf;
+    use rc_formats::level_overlay::LevelOverlay;
+    use rc_game::water::grid;
+
+    #[test]
+    fn water_grids_load_records_groups_and_masks_for_the_disc_revision() {
+        let root = rc_formats::test_data::root();
+        let Ok(elf) = std::fs::read(root.join("SCUS_972.68")) else { return };
+        let revision = BootElf::parse(&elf).unwrap().revision;
+        let expected: [(u32, usize, u32, &[i32], [u16; 2]); 5] = [
+            (4, 10, 0x4353_0000, &[1, 1, 1, 1, 1, 3], [0xffff, 0]),
+            (6, 48, 0x43f4_0000, &[7, 6, 8, 8, 4, 10, 4, 1], [0x88cf, 0xffff]),
+            (8, 7, 0x43f7_8000, &[4, 2, 1], [0xffff, 0xffff]),
+            (18, 18, 0x43d1_08b4, &[2, 1, 8, 7], [0xffff, 0xfc00]),
+            (20, 6, 0x445d_92f2, &[6], [0xffff, 0xffff]),
+        ];
+        for (level, count, first_x, groups, masks) in expected {
+            let overlay = LevelOverlay::parse(&crate::level_wad::overlay(&root, level).unwrap()).unwrap();
+            let read = |addr, len| overlay.read(addr, len).map(<[u8]>::to_vec);
+            let tables = grid::read_tables(level as i32, revision, &read, [0.0; 2]).unwrap();
+            assert_eq!(tables.records.len(), count, "level {level}");
+            assert_eq!(tables.records[0].centre[0].to_bits(), first_x, "level {level}");
+            assert_eq!(tables.records[0].tex, [0x3f, 0x40], "level {level}");
+            assert_eq!(tables.groups, groups, "level {level}");
+            assert_eq!(tables.masks.len(), count, "level {level}");
+            assert_eq!([tables.masks[0], tables.masks[count - 1]], masks, "level {level}");
+            let mut grid = grid::Grid::default();
+            grid.init(&tables);
+            let [x, y, z] = tables.records[0].centre;
+            assert_eq!(grid.surface([x - 6.0, y - 6.0, z]), Some(z), "level {level}");
+        }
+    }
 }
 
 /// Todano's mesh water's meshes (rc_game::water::mesh::read_tables) on its level; None otherwise.
