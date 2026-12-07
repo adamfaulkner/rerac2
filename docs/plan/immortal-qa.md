@@ -343,11 +343,23 @@ All 27 v2.00 entries passed the 4,200-tick rerun with 784 frames. See
   released the first gladiators onto the floor after the welcome scene.
   The previous v1.01 build entered the combat state without spawning them.
   See `work/handheld/qa-maktar-route/arena-wave-revision-fixed-*/`.
-  The Joba replay enters from the arena desk, checks all eight rounds
-  in the challenge, and observes the first fighter on the arena floor.
+  The Joba replay enters from the arena desk and observes the first
+  fighter on the arena floor.
   See `work/handheld/qa-continuous-routes/joba-official-v101/`.
 - After the Boldan walkway rotated, the old camera sat 4.69 world units
   behind its surface in a stable pose. The corrected camera sat 2.00 units
   on Ratchet's side at the same point. Ordinary and sphere-gravity traces
   were identical in the paired controls. See
   `work/handheld/qa-ground-stable-triage/magnetic-camera.md`.
+
+The Museum's noncollidable weapon exhibit blocked the ordinary follow
+camera at a reproducible idle pose. A camera-only query now uses the
+exhibit's authored triangles. The corrected replay passes the camera
+distance assertion on both discs. The old v2.00 build fails it at the
+same position. The perpendicular view remains a matching control. See
+`work/handheld/qa-continuous-routes/museum-*/`.
+
+Joba's first-wave replay originally flagged two fully covered frames.
+The capture now records the authored fade and wipe separately from the
+gameplay mode. The replay passes with both frames retained in the evidence
+and zero image flags. See `work/handheld/qa-continuous-routes/joba-fade-v101/`.

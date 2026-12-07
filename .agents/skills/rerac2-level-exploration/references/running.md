@@ -75,8 +75,8 @@ Dynamo replay to isolate the encounter from the checkpoint's respawn lily.
 The wrench replay holds R1
 throughout three presses of Square and checks every launch, return and catch.
 The Maktar replays ride the dock lift and enter the first arena wave through
-the welcome scene. The Joba replay verifies its eight-wave challenge and the
-first active fighter. The Endako replay earns the Swingshot in the scene, hooks
+the welcome scene. The Joba replay observes the first active fighter.
+The Endako replay earns the Swingshot in the scene, hooks
 the anchor, and lands on the far roof. The Boldan replays traverse the
 magnetic walkway and check the camera from a steady pose after its rotation.
 The Grelbin replays verify
@@ -110,9 +110,11 @@ Collect a gameplay frame on each side of a suspected freeze or disappearance,
 and keep the case, game log, result, and device receipt together. The case budget
 ends the exploration even if an interaction needs more inputs. Report the
 unreached route or objective so the next run can start there.
-Gameplay views include Ratchet's local up vector and the camera height along
-that vector. Use a milestone's `minimum` fields to check a numerical lower
-bound on a matching event, such as positive camera height on a magnetic wall.
+Gameplay views record Ratchet's local up, the camera height and distance, and
+whether a fade or wipe covers the screen. Use `minimum` and `maximum` to
+bound values on a matching milestone. The Boldan replay checks positive
+height above the rotating wall. The Museum replay checks that the camera
+pulls in when it would otherwise sit behind the exhibit.
 Use `report --check` for automated runs. A failed assertion or a case from
 the recorded plan without a result makes the command fail. The report keeps
 visual leads and incomplete exploratory routes available for review.

@@ -1471,6 +1471,14 @@ impl Play {
     #[cfg(feature = "qa")]
     pub(crate) fn qa_ship(&self) -> Option<&rc_game::ship::Flight> { self.ship.as_ref() }
 
+    #[cfg(feature = "qa")]
+    pub(crate) fn qa_screen_transition(&self) -> bool {
+        let game = &self.game;
+        self.death_fade.is_some() || game.held_fade.is_some()
+            || game.fade_black > 0.0 || game.fade_white > 0.0 || game.scenes.fade > 0.0
+            || game.arena_wipe.is_some_and(|height| height > 0)
+    }
+
     fn finish_placed(&mut self, occl: Option<&mut MobyOcclusion>, anim: Option<&mut MobyAnim>) {
         if !std::mem::take(&mut self.placed_pending) { return; }
         if let (Some(mobys), Some(occl)) = (&self.mobys, occl) {

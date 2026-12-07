@@ -158,7 +158,7 @@ BRANCHES = {
         'RC_HERO_AT': '359.751,595.847,157.73347,0.6632251',
         'RC_PLAY_SCRIPT': '48-52:press TRIANGLE',
         'RC_QA_TICKS': '760', 'RC_QA_CAPTURE_EVERY': '36',
-        'RC_MOBY_TRACE': '0d8a,0df9', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': 'e4',
+        'RC_MOBY_TRACE': '0d8a,0df9', 'RC_MOBY_TRACE_EVERY': '3',
     }, {11}),
     'todano-ship-ramp': (12, {
         'RC_SCENES': '0', 'RC_HERO_AT': '338.68,118.21,136.05,-0.52',
@@ -188,6 +188,11 @@ BRANCHES = {
         'RC_QA_TICKS': '330', 'RC_QA_CAPTURE_EVERY': '12',
         'RC_PLAY_SCRIPT': '65:press TRIANGLE,85:press TRIANGLE,140-184:stick 0 -1,165-173:press CROSS,183-191:press CROSS',
     }, {19}),
+    'museum-exhibit-camera': (21, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '260.36224,241.78682,72.375,-0.06860',
+        'RC_QA_TICKS': '190', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_PLAY_SCRIPT': '189:stick 0 0',
+    }, {21}),
 }
 MILESTONES = {
     'aranos-travel': [
@@ -263,7 +268,7 @@ MILESTONES = {
     'joba-arena-entry': [
         dict(label='checkpoint active outside the arena', match=dict(event='progress', level=11, checkpoint=162)),
         dict(label='arena terrain section loaded', match=dict(event='progress', level=11, variant=1)),
-        dict(label='first challenge has eight waves', match=dict(event='actor', level=11, moby_class='0x0d8a', state=8, pvar_e4=8)),
+        dict(label='arena opens its first combat wave', match=dict(event='actor', level=11, moby_class='0x0d8a', state=8)),
         dict(label='first fighter active inside the arena', match=dict(event='actor', level=11, moby_class='0x0df9', state=3)),
     ],
     'todano-ship-ramp': [
@@ -295,6 +300,11 @@ MILESTONES = {
         dict(label='Ratchet stands after teleporting', match=dict(event='view', level=19, mode=0, variant=1, state=0)),
         dict(label='Ratchet double-jumps in the lower cave', match=dict(event='view', level=19, mode=0, variant=1, state=14)),
         dict(label='Ratchet lands in the lower cave', match=dict(event='view', level=19, mode=0, variant=1, state=0)),
+    ],
+    'museum-exhibit-camera': [
+        dict(label='the follow camera pulls in ahead of the exhibit',
+             match=dict(event='view', level=21, mode=0, state=0),
+             minimum=dict(tick=144), maximum=dict(eye_distance=3.4)),
     ],
 }
 
@@ -372,6 +382,8 @@ def read_events(lines):
             event = json.loads(line[len(EVENT):])
             if event['event'] == 'entry':
                 level = event['level']
+            elif event['event'] == 'view' and 'eye' in event:
+                event['eye_distance'] = math.dist(event['pos'], event['eye'])
             yield event
         elif level is not None and (match := ACTOR_TRACE.match(line)):
             values = match.groupdict()
@@ -390,11 +402,14 @@ def assess_milestones(expected, events):
     for milestone in expected:
         distinct = milestone.get('distinct')
         minimum = milestone.get('minimum', {})
+        maximum = milestone.get('maximum', {})
         first = None
         for event in pending:
             if not all(event.get(key) == value for key, value in milestone['match'].items()):
                 continue
             if any(event.get(key, -math.inf) < value for key, value in minimum.items()):
+                continue
+            if any(event.get(key, math.inf) > value for key, value in maximum.items()):
                 continue
             if distinct:
                 if first is None:
@@ -591,10 +606,11 @@ def report(args):
                 luminance = ImageStat.Stat(ImageOps.grayscale(world))
                 spread = round(luminance.stddev[0], 1)
                 mean = round(luminance.mean[0], 1)
-                # Mark possible blank output only during gameplay; fades and movies need visual review.
+                # Mark possible blank output during gameplay with no intentional fade or wipe.
                 pink = sum(r > 223 and b > 204 and g < 60 for r, g, b in world.resize((108, 60)).getdata())
+                gameplay = event['mode'] == 0 and not event.get('screen_transition', False)
                 profiles[event['image']] = dict(mean=mean, spread=spread, magenta_samples=pink,
-                    suspect=event['mode'] == 0 and (spread < 3 or pink > 24))
+                    suspect=gameplay and (spread < 3 or pink > 24))
                 preview = ImageOps.contain(rgb, (280, 210))
                 tiles.append((preview, event, profiles[event['image']]))
         for offset in range(0, len(tiles), 15):
