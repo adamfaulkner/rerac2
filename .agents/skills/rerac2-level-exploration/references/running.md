@@ -19,8 +19,8 @@ RERAC2_QA_HANDHELD=1 .devcontainer/with-validation-display.sh \
 python3 -B tools/handheld/qa.py report work/qa/local
 ```
 
-The default ceiling is 6,500 game ticks per case. Scripted replays use their
-own shorter ceilings based on their last input and milestone. Use
+Level-entry cases default to 6,500 game ticks. Scripted replays have their
+own budgets based on input and milestone timing. Pass `--ticks` to cap them. Use
 `--levels 0-1,5,22,25 --ticks 1280` without `--branches` for a short entry pilot. Run disc revisions
 into different output directories. The exact-tick survey batches four simulation ticks per
 rendered frame. Use `--ticks-per-frame 1` to isolate the timing of a visual
@@ -94,6 +94,10 @@ first lift, climbs the ladder, fights across the bridge and rides the
 second lift to the Protopet room checkpoint. Its report
 requires the illuminated rungs in two independent approach captures.
 The Aranos travel replay requires active gameplay after the arrival on Oozla.
+Tabora starts at the authored arrival with the carried Heli-Pack and Lancer.
+The replay crosses the canyon to the upper platforms. Its longer budget
+includes the opening scenes. The local frame-exact comparison through the
+wrench award is recorded in `work/handheld/qa-tabora-route/`.
 Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
 Set `RC_QA_CAPTURE_FROM` to start periodic captures at the relevant game
