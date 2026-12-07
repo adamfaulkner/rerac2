@@ -681,7 +681,9 @@ impl Hero {
         } else {
             (add(self.pos, [0.0, 0.0, up]), add(self.pos, [0.0, 0.0, -48.0]))
         };
-        let mut hit = env.line(a, b, 2);
+        // The probe can extend outside the collision grid even above a legal floor.
+        let line = |a, b, flags| crate::collision::clip_line_to_world(a, b).and_then(|(a, b)| env.line(a, b, flags));
+        let mut hit = line(a, b, 2);
         if let Some(o) = hit {
             // `0x2e2410`: the footstep class of the hit (on a moby 0; on level 7's 1).
             self.footstep = if o.moby.is_some() { u8::from(env.level == 7) } else { o.sound_class() as u8 };
@@ -691,18 +693,18 @@ impl Hero {
                     // `0x31d7a0`: the liquid grid's rippled height there, else the water plane's, else the face's.
                     self.surf.water_z = env.liquid.and_then(|g| g.surface(o.point)).unwrap_or(o.point[2]);
                     if self.pos[2] < self.surf.water_z && self.water.under < 1 { self.water.under = 1; }
-                    hit = env.line(a, b, 0x24);
+                    hit = line(a, b, 0x24);
                     if let Some(o) = &hit { self.footstep = o.sound_class() as u8; }
                 }
                 0xd => {
                     self.surf.water_z = o.point[2];
                     a[2] = o.point[2] - 0.01;
-                    hit = env.line(a, b, 4);
+                    hit = line(a, b, 4);
                 }
                 3 => {
                     self.surf.sand_z = o.point[2];
                     a[2] = o.point[2] - 0.01;
-                    hit = env.line(a, b, 4);
+                    hit = line(a, b, 4);
                 }
                 // A pit (a death liquid: Tabora's lava streams, the falls of levels 13, 14 and 16) is no ground: Ratchet
                 // sinks into it until the surface step's 0x78 / 0x74 takes him (crate::hero::surface).
@@ -891,3 +893,46 @@ impl Hero {
 
 /// `0x1a7dc0`: the run speed, units per second (L00 .lit).
 pub const RUN_SPEED: f32 = 5.95;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rc_formats::disc::level::LevelWad;
+
+    #[test]
+    fn ground_probe_clip_keeps_the_direction_of_a_tilted_ray() {
+        use crate::collision::clip_line_to_world;
+        assert_eq!(
+            clip_line_to_world([-1.0, 1.0, 20.0], [3.0, 5.0, -20.0]),
+            Some(([0.0, 2.0, 10.0], [1.0, 3.0, 0.0])),
+        );
+        assert!(clip_line_to_world([-1.0, 1.0, 20.0], [-1.0, 5.0, 1.0]).is_none());
+    }
+
+    #[test]
+    fn ground_probe_finds_grelbin_floor_above_grid_bottom() {
+        let path = rc_formats::test_data::root().join("G/LEVEL19.WAD");
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(e) => panic!("read Grelbin: {e}"),
+        };
+        let coll = LevelWad::parse(&bytes).unwrap().chunk(1).unwrap().unwrap().collision;
+        let mut hero = Hero::spawn([272.31973, 187.98674, 11.9], 0.0);
+        let env = Env {
+            coll: &coll, pad: &PadState::default(), cam_yaw: 0.0, cam_pos: [0.0; 3],
+            cam_rows: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], mirror: false,
+            scene: None, hero_moby: None, actors: &crate::moby::MobyWorld::default(),
+            target_camera: [0.0; 3], target_cache: std::cell::OnceCell::new(), hit: None, death_z: Some(6.0),
+            clank: false, pack: -1, boots: false, charge_boots: false, grind_boots: false,
+            rails: &[], level: 19, arena_on: false, cheats: [0; crate::cheats::LEN], liquid: None,
+        };
+        let [x, y, z] = hero.pos;
+        assert!(env.line([x, y, z + 1.0], [x, y, z - 48.0], 2).is_none());
+
+        hero.ground_probe(&env);
+
+        assert!(hero.grounded(), "ground probe reported height {}", hero.height);
+        assert!((hero.ground_z - 11.890625).abs() < 0.001);
+    }
+}

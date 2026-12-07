@@ -228,6 +228,34 @@ fn in_world(a: V3, b: V3) -> bool {
     (0..3).all(|k| !neg(sub(min(a[k], b[k]), 0)) && neg(sub(max(a[k], b[k]), K1024)))
 }
 
+/// Restrict a segment to the collision grid while keeping its direction. Gameplay probes can use this
+/// before calling the line kernel, which requires both endpoints inside the grid.
+pub(crate) fn clip_line_to_world(a: [f32; 3], b: [f32; 3]) -> Option<([f32; 3], [f32; 3])> {
+    const MAX: f32 = f32::from_bits(K1024 - 1);
+    let bounds = 0.0..=MAX;
+    let a_inside = a.iter().all(|v| bounds.contains(v));
+    let b_inside = b.iter().all(|v| bounds.contains(v));
+    if a_inside && b_inside { return Some((a, b)); }
+    if a.iter().chain(&b).any(|v| !v.is_finite()) { return None; }
+
+    let mut start = 0.0_f32;
+    let mut end = 1.0_f32;
+    let delta: [f32; 3] = std::array::from_fn(|i| b[i] - a[i]);
+    for i in 0..3 {
+        if bounds.contains(&a[i]) && bounds.contains(&b[i]) { continue; }
+        if delta[i] == 0.0 { return None; }
+        let min = -a[i] / delta[i];
+        let max = (MAX - a[i]) / delta[i];
+        start = start.max(min.min(max));
+        end = end.min(min.max(max));
+    }
+    if start >= end { return None; }
+
+    // Floating-point rounding at the crossing can place a coordinate just outside the grid.
+    let at = |t: f32| std::array::from_fn(|i| (a[i] + delta[i] * t).clamp(0.0, MAX));
+    Some((if a_inside { a } else { at(start) }, if b_inside { b } else { at(end) }))
+}
+
 /// The DDA cell list of the line kernel (0x2119b0..0x211b38), `(t bits, cell)` in walk order,
 /// without the `t = 1.0` terminator. `None` for a zero-length segment: when both endpoints are in
 /// the same cell *and* truncate to the same x1024 integer point, the kernel returns "no hit"
