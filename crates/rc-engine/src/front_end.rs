@@ -441,6 +441,8 @@ fn tick(
     mut commands: Commands,
     mut gfx: ResMut<crate::graphics::GraphicsSettings>,
     mut display: ResMut<crate::display::DisplaySettings>,
+    presentation: Res<crate::presentation::PresentedScene>,
+    level_generation: Res<crate::level_switch::LevelGeneration>,
 ) {
     let r = &mut *fe;
     if r.done { return; }
@@ -455,6 +457,7 @@ fn tick(
         }
         return;
     }
+    if !presentation.front_end_ready(*level_generation) { return; }
     let held = match &r.script {
         Some(s) => s.at(r.ticks).buttons,
         None => crate::input_map::sample(&keys, &mouse, &motion, gamepads.iter().next()).buttons,

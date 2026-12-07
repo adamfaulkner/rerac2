@@ -74,6 +74,7 @@ mod mobys;
 mod overlay_mobys;
 mod play;
 mod play_map;
+mod presentation;
 mod puzzle_view;
 mod vendor_play;
 mod clock;
