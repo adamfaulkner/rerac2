@@ -190,11 +190,15 @@ omission varied across repeats. See
 
 The swamp replay now continues from the scientist to the floating bridge
 and far island. All five ordered assertions passed with zero recoveries on
-both disc revisions in exact-tick and elapsed-clock runs. The lily-pad
-route from the far island to the facility remains a coverage gap because
-small camera and landing differences made the longer timed input brittle.
-See `work/handheld/qa-swamp-route/runner-exact-v200/` and
-`work/handheld/qa-swamp-route/runner-elapsed-v101/`.
+both disc revisions in exact-tick and elapsed-clock runs. A second replay
+starts at lily checkpoint 259 and covers the flower encounter, both raised
+platforms, the facility checkpoint and Dynamo acquisition. Both clocks
+passed on both disc revisions, and the elapsed-clock case passed with the
+committed ground-probe fix. The link from the far island to checkpoint 259
+remains uncovered because small camera and landing differences made the
+longer timed input brittle. See
+`work/handheld/qa-swamp-route/runner-exact-v200/` and
+`work/handheld/qa-swamp-route/dynamo-runner-ground-stable-v200/`.
 
 A trial steering strategy remembered directions that stalled. Across the
 same 94 starts, it recorded 138 stalls versus 229 in the existing controller,

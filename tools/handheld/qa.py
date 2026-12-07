@@ -33,9 +33,24 @@ BRANCHES = {
         'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '710',
         'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
     }, {1}),
-    'oozla-dynamo': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '314.78143,566.14777,109.99849,1.08',
-                          'RC_PLAY_SCRIPT': '90-230:stick 0 -1',
-                          'RC_QA_WAYPOINTS': '318.0,572.7,110', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '550'}, {1}),
+    'oozla-dynamo': (1, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '276.56473,531.43036,109.04689,1.5707964',
+        'RC_PLAY_SCRIPT': (
+            # Jump from the lily pad, let the flower introduction finish, and fire from the bank.
+            '25-165:stick 0 -1,42-48:press CROSS,59-65:press CROSS,'
+            '410-490:stick 0 -1,480-1300:press CIRCLE,'
+            # Cross the two platforms raised by the flower's defeat and land on the facility bank.
+            '1360-1383:rstick -1 0,1405-1492:stick 0 -1,1430-1436:press CROSS,1447-1453:press CROSS,'
+            '1550-1587:rstick 1 0,1607-1683:stick 0 -1,1623-1629:press CROSS,1640-1646:press CROSS,'
+            '1705-1790:stick 0 -1,1723-1729:press CROSS,1740-1746:press CROSS,'
+            # Jump onto the facility floor, then walk into the pickup cuboid.
+            '1824-1846:rstick 1 0,1870-2145:stick 0 -1,2082-2088:press CROSS,2099-2105:press CROSS,'
+            '2166-2205:rstick -1 0,2224-2360:stick 0 -1'
+        ),
+        'RC_QA_WAYPOINTS': '280.71506,551.0212,108.82;285.2077,555.8036,108.82;290,560.5,109',
+        'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_TICKS': '2600',
+        'RC_MOBY_TRACE': '0a95', 'RC_MOBY_TRACE_EVERY': '3',
+    }, {1}),
     'oozla-ambush': (1, {'RC_SCENES': '0', 'RC_HERO_AT': '263,502,109,0.61', 'RC_GIVE_ITEMS': '42',
                           'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '550',
                           'RC_MOBY_TRACE': '0b1a', 'RC_MOBY_TRACE_EVERY': '3', 'RC_MOBY_PV': '50',
@@ -68,7 +83,12 @@ MILESTONES = {
         dict(label='far swamp island reached', match=dict(event='waypoint', index=2, level=1)),
     ],
     'oozla-dynamo': [
-        dict(label='Dynamo approach', match=dict(event='waypoint', index=0, level=1)),
+        dict(label='first flower platform reached', match=dict(event='waypoint', index=0, level=1)),
+        dict(label='second flower platform reached', match=dict(event='waypoint', index=1, level=1)),
+        dict(label='facility bank reached', match=dict(event='waypoint', index=2, level=1)),
+        dict(label='Dynamo checkpoint activated', match=dict(event='progress', checkpoint=258, level=1)),
+        dict(label='Dynamo approach triggers the pickup',
+             match=dict(event='actor', moby_class='0x0a95', state=2, level=1)),
         dict(label='Dynamo acquired', match=dict(event='item', item=36, level=1)),
     ],
     'oozla-ambush': [
