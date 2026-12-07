@@ -76,3 +76,17 @@ sweep starts from the idle MuOS menu using the recipe in the exploration skill.
   initial draws before revealing the scene and starting gameplay. The title
   accepted Start and Aranos-to-Oozla resumed play after landing. See
   `work/handheld/qa-first-frames/`.
+
+The post-fix sweep in `work/handheld/qa-final-v200/` completed all 30 cases,
+captured 430 images and passed the automated assertions. The level-entry cases
+activated 20 of the 114 authored checkpoints they found. The Oozla scientist
+was visibly moving before the fight and animated through his dive. The swamp
+exit remains an uncovered waypoint. A separate gameplay replay of Tabora
+reached 25 cells and activated one checkpoint after skipping its opening
+scenes. See `work/handheld/qa-final-tabora/`.
+
+The ARM QA image in `work/handheld/qa-arm-render-ready/` passed the firmware
+ABI audit and Cortex-A53 version and missing-data checks. The native queue
+uses a 5,400-tick entry survey, then visits unobserved checkpoint areas with
+900-tick cases. The queue was awaiting a reachable idle MuOS menu when the
+local recheck finished. See `work/handheld/qa-handheld-queue.log`.

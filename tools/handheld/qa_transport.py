@@ -14,6 +14,10 @@ from qa import HERE, begin_case, check_checkpoint_source, file_digest, finish_ca
 
 def handheld(args):
     args.output.mkdir(parents=True, exist_ok=True)
+    digest = file_digest(args.image)
+    build_receipt = args.output / 'device-build.json'
+    if build_receipt.exists() and json.loads(build_receipt.read_text())['sha256'] != digest:
+        raise RuntimeError(f'{args.output} already contains evidence from a different QA image.')
     ssh = [str(args.ssh_command), args.host]
 
     def remote(*command, input_file=None, output_file=None, timeout=45):
@@ -57,10 +61,9 @@ def handheld(args):
             with path.open('rb') as f:
                 remote('tee', f'{stage}/{name}', input_file=f, output_file=subprocess.DEVNULL, timeout=180)
         boot = ('/usr/bin/python3', '-B', f'{stage}/qa_device.py', stage)
-        digest = file_digest(args.image)
         data_identity = json.loads(remote(*boot, 'mount', digest))
         check_checkpoint_source(args.checkpoints_from, data_identity['data_manifest_sha256'])
-        write_identity(args.output / 'device-build.json', {'image': str(args.image), 'sha256': digest} | data_identity)
+        write_identity(build_receipt, {'image': str(args.image), 'sha256': digest} | data_identity)
         for name, level, extra, required in pending:
             folder = begin_case(args.output, name, level, extra, required, args.ticks, 'handheld')
             try:
