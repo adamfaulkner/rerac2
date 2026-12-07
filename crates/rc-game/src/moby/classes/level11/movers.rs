@@ -555,15 +555,10 @@ pub fn update_0a1f(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
 /// the speed 0 at each end): **2** down from rest (1/1876 a tick², no brake to speak of), its class sound 1, **3** up to
 /// −75°, **4** down to −90°, sound 1, **5** up to −85°, **6** down to −90°, sound 1, **7** (done).
 ///
-/// The target's hook is the hero's: at the pull's transition 0x8a → 0x8b (L11 `0x2e0898`) he hooks his pull target
-/// (`0x33d5a8(target, 1)`), which crate::hero::swing does not; this update stands in for it (Ratchet in 0x8b with its
-/// target his pull target hooks it).
+/// Ratchet hooks the target on the pull's transition 0x8a → 0x8b (crate::hero::items::item_pass).
 pub fn update_0c7c(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     use crate::hero::physics::ease;
     let child = linked(w, id, 0);
-    if let Some(c) = child {
-        if ctx.hero.state == 0x8b && ctx.hero.swing.pull.as_ref().is_some_and(|p| p.id == c) { w.mobys[c].once |= 4; }
-    }
     let half = std::f32::consts::FRAC_PI_2;
     // (target, accel, brake, most, the end's test, the next state, its sound 1).
     let leg = |w: &mut MobyWorld, ctx: &mut Ctx, t: u32, a: u32, b: u32, max: u32, down: bool, next: u8| {

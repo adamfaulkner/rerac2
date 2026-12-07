@@ -521,6 +521,16 @@ pub fn item_pass(world: &mut MobyWorld, ctx: &mut Ctx) {
     crate::moby::lock_on::update(world, ctx);
     // What a body's way back left for the world (crate::hero::body::after).
     crate::hero::body::after(world, ctx);
+    // L11 `0x2e0898`: when the Swingshot's pull enters 0x8b, hook its target (`0x33d5a8(target, 1)`).
+    // The item pass runs right after the hero transition, with access to the mutable moby table.
+    let hero = &ctx.hero;
+    if hero.prev_state == 0x8a && hero.state == 0x8b && hero.timer == 0 {
+        if let Some(target) = hero.swing.pull.and_then(|node| world.mobys.get_mut(node.id))
+            .filter(|m| m.o_class == 0x099d && m.state < 0x80)
+        {
+            target.once |= 4;
+        }
+    }
     // `0x2a6dd0`'s head: the hand item's glow queue emptied (crate::fx::HeroGlow).
     world.hero_glows.clear();
     hand_pass(world, ctx);
