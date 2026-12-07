@@ -194,10 +194,10 @@ both disc revisions in exact-tick and elapsed-clock runs. A second replay
 starts at lily checkpoint 259 and covers the flower encounter, both raised
 platforms, the facility checkpoint and Dynamo acquisition. Both clocks
 passed on both disc revisions, and the elapsed-clock case passed with the
-committed ground-probe fix. The link from the far island to checkpoint 259
-remains uncovered because small camera and landing differences made the
-longer timed input brittle. The waypoint controller reached the takeoff
-area and also missed the first lily in a focused replay. See
+committed ground-probe fix. The original tests left a gap from the far
+island to checkpoint 259 because camera and landing differences made the
+timed input brittle. The waypoint controller reached the takeoff area
+and also missed the first lily in a focused replay. See
 `work/handheld/qa-swamp-route/runner-exact-v200/` and
 `work/handheld/qa-swamp-route/dynamo-runner-ground-stable-v200/` and
 `work/handheld/qa-oozla-guided-lilies/trial-v200/`.
@@ -258,3 +258,14 @@ landing, since the tilting bridge can momentarily lose foot contact
 during takeoff. The bridge controller uses each platform's recorded
 takeoff and landing positions. See
 `work/handheld/qa-swamp-route/route-east-findings.txt`.
+
+The current `oozla-swamp` case follows the scientist's rescue with a
+continuous guided run through the first floating bridge, the eastern
+bridge chain and north shelf, and the lily pads. It lands on checkpoint
+259's respawn lily, activates the checkpoint on the next jump, and
+reaches the flower bank. All 51 guided steps and 10 case assertions
+passed on v1.01 and v2.00 with both clocks, with zero recoveries in all
+four runs. The separate Dynamo case starts at the same respawn lily and
+continues through the flower encounter and pickup. See
+`work/handheld/qa-guided-platforms/official-oozla-v200-exact/` and
+`work/handheld/qa-guided-platforms/oozla-rescue-to-checkpoint.png`.
