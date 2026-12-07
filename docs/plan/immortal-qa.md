@@ -134,3 +134,25 @@ Tabora's mission controller selects the desert for checkpoints 157–159 once
 Ratchet has his first wrench upgrade. Those checkpoint cases seed the upgraded
 wrench row in disposable QA state. Both extracted disc revisions retained the
 desert section and completed the three focused replays without a recovery.
+
+The rerun in `work/handheld/qa-routes-and-entries-v200/` completed all 27 level
+entries and four authored routes with 487 captures and zero automated failures.
+The four route assertions also passed against v1.01 in
+`work/handheld/qa-retuned-branches-v101/`. Longer probes took the Endako,
+Tabora and Boldan checkpoint scenes through their return to gameplay. The
+Aranos revisit recovery probe reproduced the falls with properly labeled
+frames and usable gameplay images.
+
+The final follow-up in `work/handheld/qa-all-checkpoints-variants-v200/`
+completed 94 checkpoint starts with 634 captures and zero automated
+failures. Of the five visual flags, one shows Ratchet swimming in deep
+water and four show the Grelbin camera following fatal falls after
+Ratchet left a ledge. Adjacent frames show the checkpoint area again
+after recovery. Three checkpoint probes spent most of their 900 ticks
+in scenes, and Grelbin checkpoint 104 stalled at a metal divider.
+These starts provide partial route coverage.
+
+The updated image at `work/handheld/qa-arm-chunk-aware/engine.squashfs` passed
+the firmware ABI and Cortex-A53 runtime checks. The queue in
+`work/handheld/qa-handheld-chunk-aware-queue.log` waits for idle MuOS, then
+runs the entry and checkpoint suites with the native clock.
