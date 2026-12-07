@@ -52,8 +52,9 @@ controls before a longer sweep.
 The suite surveys all 27 WAD entries, the Aranos-to-Oozla trip, and three
 Oozla branches. After an entry survey, run a fresh `local` or `handheld` pass
 with `--checkpoints-from <entry-run>`. This uses the same game data and starts
-short exploratory cases at unvisited authored checkpoint locations. These cases
-cover the area around each checkpoint. The entry survey and authored routes
+short exploratory cases at unvisited authored checkpoint locations. The QA
+engine loads the checkpoint's authored terrain section before gameplay. These
+cases cover the area around each checkpoint. The entry survey and authored routes
 provide evidence of which checkpoints Ratchet reached through his controls.
 For a focused replay, pass `--case <name>` from the report in a fresh directory,
 using the same `--checkpoints-from` input if the case starts at a checkpoint.

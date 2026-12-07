@@ -121,3 +121,11 @@ needs coverage. The longer Endako and Tabora replays confirmed gameplay after
 their authored scenes. See `work/handheld/qa-retuned-oozla-v200/`,
 `work/handheld/qa-endako-scene-checkpoint/` and
 `work/handheld/qa-tabora-scene-checkpoint/`.
+
+Grelbin checkpoint starts in other terrain sections looked like fall loops when
+the survey used the starting section's collision. QA checkpoint starts now use
+the level's authored variant planes and load that section before the first
+gameplay tick. Grelbin checkpoints 99, 101, 102 and 103 stood on their expected
+surfaces in the focused replays. The regular teleporter replays also reached
+checkpoints 99 and 101 through controller input. See
+`work/handheld/qa-grelbin-checkpoints/validation.md`.

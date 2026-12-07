@@ -563,6 +563,12 @@ fn tick(
             let (at, rot) = ([v[0], v[1], v[2]], [0.0, 0.0, v[3]]);
             p.hero.teleport(at, rot);
             p.game.checkpoint = Some((at, rot));
+            #[cfg(feature = "qa")]
+            if survey.is_some() {
+                let chunk = m.level.variant_at(at);
+                p.game.switch_chunk(chunk);
+                p.game.checkpoint_chunk = chunk;
+            }
             p.camera = FollowCamera::new(&cam_input(&p.hero, lv.collision.as_ref(), [0.0; 2]));
             commands.insert_resource(PlayView { view: camera_view(&p.camera, p.camera.pos, p.camera.rows), tan_half_fov: play_camera::GAME_TAN_HALF_FOV, far: p.game.view_far * 1024.0 });
         }
@@ -608,6 +614,9 @@ fn tick(
         p.placed_pending = true;
         presentation.prepare_world();
     }
+    // A QA seed can start in a different chunk. Update must install its collision before the first fixed tick.
+    #[cfg(feature = "qa")]
+    if survey.is_some() && p.ticks == 0 && p.game.chunk_request.is_some() { return; }
     if !presentation.gameplay_ready() { return; }
     // `0x2fa968`: the NPC busy word cleared each frame (its holders set it again every tick they want the HUD off:
     // rc_game::moby::talk::busy).

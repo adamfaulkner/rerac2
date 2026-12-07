@@ -58,12 +58,15 @@ impl LevelData {
         }
     }
 
-    /// `0x321a78(p)`: the region of `p` is the level's loaded variant (`0x1c92c0`): the region is the last plane `p` is
-    /// on the front of (`0x2f0048`: `(p − point)·normal ≥ 0`), counted from 1, 0 before them all.
-    pub fn in_variant(&self, p: V3, variant: i32) -> bool {
-        let region = self.variant_planes.iter().rposition(|(o, n)| 0.0 <= (p[0] - o[0]) * n[0] + (p[1] - o[1]) * n[1] + (p[2] - o[2]) * n[2]).map_or(0, |k| k + 1);
-        region as i32 == variant
+    /// The region of `p` is the last plane it is on the front of (`0x2f0048`: `(p − point)·normal ≥ 0`),
+    /// counted from 1, or 0 before them all.
+    pub fn variant_at(&self, p: V3) -> i32 {
+        self.variant_planes.iter().rposition(|(o, n)| 0.0 <= (p[0] - o[0]) * n[0] + (p[1] - o[1]) * n[1] + (p[2] - o[2]) * n[2])
+            .map_or(0, |k| (k + 1) as i32)
     }
+
+    /// `0x321a78(p)`: whether the region of `p` is the level's loaded variant (`0x1c92c0`).
+    pub fn in_variant(&self, p: V3, variant: i32) -> bool { self.variant_at(p) == variant }
 
     /// The chunk gate some of the chunked levels' objects start their updates with, on the level load's chunk root
     /// (L09 `0x1c9f00`, L08 `0x1ca080`; the decomp's `D_L09_001C9F80`): its plane count `+0xc` and planes 0's and 1's
