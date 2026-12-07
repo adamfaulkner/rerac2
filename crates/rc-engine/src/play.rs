@@ -2923,15 +2923,17 @@ fn draw_hud(
         quads.extend(rc_game::hud::quads(&draws, &hud.data.assets().sprites, &hud.data.assets().glyphs, &icon, rc_game::gui::MENU_TAN));
         quads.extend(screen_text);
         let a = hud.data.assets();
-        // The action prompt's text (rc_game::prompt) and the vendor's menu (rc_game::vendor): the level's texts, else
-        // the front end's strings.
+        // The prompts and arena UI use the port's canonical IDs. Other draws can take raw IDs from disc records.
         {
+            let revision = crate::disc_source::boot_revision();
+            let canonical = |id: u32| rc_formats::strings::canonical_text(&p.texts, id as i32, revision)
+                .unwrap_or_else(|| a.strings.get(id)).to_vec();
             let texts = |id: u32| rc_formats::strings::find_index(&p.texts, id as i32).map(|i| p.texts[i].text.clone()).unwrap_or_else(|| a.strings.get(id).to_vec());
-            p.game.prompt.draw(&texts, &a.glyphs_2, &mut quads);
+            p.game.prompt.draw(&canonical, &a.glyphs_2, &mut quads);
             // The arena's challenge HUD: its panels (GUI sprites) under its counters (fonts 1, 2 and 3).
             if let (Some(h), Some(&(font_3, _))) = (p.game.arena_hud.as_ref(), hud.fx.get(&rc_game::moby::classes::arena::FONT_3)) {
                 let (mut draws, mut text) = (Vec::new(), Vec::new());
-                rc_game::moby::classes::arena::draw_hud(h, &texts, [(&a.glyphs, 1), (&a.glyphs_2, 2), (&a.glyphs_3, font_3)], &mut draws, &mut text);
+                rc_game::moby::classes::arena::draw_hud(h, &canonical, [(&a.glyphs, 1), (&a.glyphs_2, 2), (&a.glyphs_3, font_3)], &mut draws, &mut text);
                 quads.extend(rc_game::hud::quads(&draws, &a.sprites, &a.glyphs, &icon, rc_game::gui::MENU_TAN));
                 quads.extend(text);
             }
@@ -2939,8 +2941,8 @@ fn draw_hud(
             if let Some(&(font_3, _)) = hud.fx.get(&rc_game::moby::classes::arena::FONT_3) {
                 let fonts = [(&a.glyphs, 1), (&a.glyphs_2, 2), (&a.glyphs_3, font_3)];
                 let (mut draws, mut text) = (Vec::new(), Vec::new());
-                if let Some(m) = p.game.arena_menu.as_ref() { rc_game::moby::classes::arena::draw_menu(m, &texts, fonts, &mut draws, &mut text); }
-                if let Some(r) = p.game.arena_results.as_ref() { rc_game::moby::classes::arena::draw_results(r, &texts, fonts, &mut draws, &mut text); }
+                if let Some(m) = p.game.arena_menu.as_ref() { rc_game::moby::classes::arena::draw_menu(m, &canonical, fonts, &mut draws, &mut text); }
+                if let Some(r) = p.game.arena_results.as_ref() { rc_game::moby::classes::arena::draw_results(r, &canonical, fonts, &mut draws, &mut text); }
                 quads.extend(rc_game::hud::quads(&draws, &a.sprites, &a.glyphs, &icon, rc_game::gui::MENU_TAN));
                 quads.extend(text);
             }
