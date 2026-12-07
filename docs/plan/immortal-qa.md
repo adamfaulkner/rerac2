@@ -233,10 +233,8 @@ recorded 1,821 active gameplay ticks, 17 route cells and one activated
 checkpoint. See `work/handheld/qa-ground-tabora-5400/`.
 
 The ARM image in `work/handheld/qa-arm-ground-stable/` passed the pinned
-MuOS firmware ABI checks and Cortex-A53 loader tests. The service recorded
-in `work/handheld/qa-handheld-ground-stable-queue.log` uses this image and
-the current route plan. It waits for reachable, idle MuOS, runs with
-disposable settings and saves, and records each return to the menu.
+MuOS firmware ABI checks and Cortex-A53 loader tests. Its waiting service
+is recorded in `work/handheld/qa-handheld-ground-stable-queue.log`.
 
 ## Ledge and platform control
 
@@ -248,7 +246,13 @@ supplies one. The entry rerun climbed at tick 226 and reached 24 route
 cells, up from five. The focused ship-ramp case passed on both disc
 revisions with exact and elapsed clocks. See
 `work/handheld/qa-ground-stable-triage/findings.md` and
-`work/handheld/qa-guided-platforms/todano-climb/`.
+`work/handheld/qa-guided-platforms/todano-climb/`. A paired scripted
+control matched the sampled hero and camera state with the prior build.
+The focused regression failed on the prior binary while Ratchet still
+hung from the ramp. The two later recoveries in the longer Todano
+survey occurred after Ratchet ran off the authored deck edges. See
+`work/handheld/qa-guided-platforms/todano-negative/` and
+`work/handheld/qa-ground-stable-triage/level-12-final-falls-deck.tsv`.
 
 Timed, camera-relative sticks varied enough to miss the first Oozla
 lily on repeated runs. Guided route steps now aim using the current
@@ -269,3 +273,21 @@ four runs. The separate Dynamo case starts at the same respawn lily and
 continues through the flower encounter and pickup. See
 `work/handheld/qa-guided-platforms/official-oozla-v200-exact/` and
 `work/handheld/qa-guided-platforms/oozla-rescue-to-checkpoint.png`.
+
+The guided build passed all 27 v2.00 entry checks and eight route cases.
+Tabora also reached active play with its longer opening-scene budget.
+See `work/handheld/qa-guided-platforms/full-entries-v200/`,
+`work/handheld/qa-guided-platforms/other-branches-v200/` and
+`work/handheld/qa-guided-platforms/tabora-v200/`.
+
+The repeat survey completed all 94 checkpoint starts with 622 captures
+and zero automated failures. Its one flagged image matches the known
+deep-water swimming frame. The Endako, Tabora and Boldan scene-limited
+starts and Grelbin checkpoint 104 still provided partial route coverage.
+See `work/handheld/qa-guided-platforms/full-checkpoints-v200/`.
+
+The ARM image in `work/handheld/qa-arm-guided/` passed the pinned MuOS
+ABI checks and Cortex-A53 loader tests. Its service waits for reachable,
+idle MuOS and then runs all 35 entry and route cases before surveying
+unvisited checkpoint areas. No device case had started at the last
+check. See `work/handheld/qa-handheld-guided-queue.log`.
