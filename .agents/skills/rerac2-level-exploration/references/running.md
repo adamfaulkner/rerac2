@@ -63,6 +63,7 @@ route file. The case records the expanded route.
 | `wait LABEL TICKS playable LEVEL` | Confirm gameplay has started or resumed on that level. |
 | `travel LABEL TICKS playable LEVEL` | Choose an unlocked destination with the galaxy map controls and wait until gameplay begins there. Open the galaxy map first. |
 | `engage LABEL TICKS playable LEVEL` | Fly and fight using normal ship controls until gameplay starts at the destination. |
+| `race LABEL TICKS actor CLASS PVAR_INDEX STATE` | Drive a mounted hoverbike with normal steering, throttle and boost until the named race state is reached. |
 | `fight LABEL TICKS CLASSES item ID` | Approach and attack active enemies with the held weapon or wrench throw until the reward is granted. Join the hexadecimal enemy classes with `+`. |
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |
 | `grab-ledge LABEL TICKS hanging X Y Z RADIUS` | Aim the jump toward the ledge using the current camera and wait for Ratchet to grab it. |
@@ -113,6 +114,12 @@ the reached step count. Atomically rename the next fragment to `<count>.txt`
 in the feed directory. An empty fragment ends the run. Use a fresh feed
 directory and set `--timeout` for the whole authoring session. The game log
 records each accepted fragment, and the report requires the end marker.
+
+Use `--journey-retry` while authoring a route that takes time to replay. If a
+step blocks, the game pauses and records `route_retry_waiting` with the step
+index and attempt number. Atomically rename a new fragment to
+`<index>.retry-<attempt>.txt` to replace the pending route. The replay keeps
+its original failure evidence. Run the corrected route again to verify it.
 
 Use separate build targets for comparisons across source trees. If a
 container mounts different checkouts at the same path and reuses its Cargo

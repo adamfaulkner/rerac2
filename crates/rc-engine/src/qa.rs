@@ -52,6 +52,8 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         anyhow::ensure!(stop_on_route_end && route.is_some() && dir.is_dir(),
             "A route feed needs a journey and a directory for its continuations");
     }
+    let route_retry = std::env::var("RC_QA_ROUTE_RETRY").as_deref() == Ok("1");
+    anyhow::ensure!(!route_retry || route_feed.is_some(), "Route retries need a journey feed");
     let objectives = if std::env::var("RC_QA_OBJECTIVES").as_deref() == Ok("1") {
         Some(objectives::Objectives::load()?)
     } else { None };
@@ -63,6 +65,7 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         waypoints, waypoint: 0, last_progress: None, checkpoint: None, stuck_probe: false,
         owned_items: Vec::new(),
         return_from_vendor: false, route, stop_on_route_end, route_feed, route_waiting: false,
+        route_retry, retry_number: 1,
         feed_check_at: Instant::now(), objectives,
     }).add_systems(CaptureFrame, publish);
     // Camera updates and level swaps must finish before we describe the frame Bevy will extract.
@@ -102,6 +105,8 @@ pub(crate) struct Survey {
     stop_on_route_end: bool,
     route_feed: Option<PathBuf>,
     route_waiting: bool,
+    route_retry: bool,
+    retry_number: u32,
     feed_check_at: Instant,
     objectives: Option<objectives::Objectives>,
 }
@@ -153,8 +158,13 @@ impl Survey {
         if !self.route_waiting || Instant::now() < self.feed_check_at { return; }
         self.feed_check_at = Instant::now() + Duration::from_millis(200);
         let (Some(route), Some(dir)) = (&mut self.route, &self.route_feed) else { return; };
-        let (reached, _) = route.progress();
-        let file = dir.join(format!("{reached}.txt"));
+        let (reached, total) = route.progress();
+        let retry = reached < total;
+        let file = if retry {
+            dir.join(format!("{reached}.retry-{}.txt", self.retry_number))
+        } else {
+            dir.join(format!("{reached}.txt"))
+        };
         let source = match std::fs::read_to_string(&file) {
             Ok(source) => source,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
@@ -174,8 +184,15 @@ impl Survey {
             self.budget = self.ticks;
             println!("RC_QA {{\"event\":\"route_feed_complete\",\"tick\":{},\"index\":{reached}}}", self.ticks);
         } else if source.bytes().all(|byte| byte == b' ' || byte.is_ascii_graphic()) {
-            match route.append(&source) {
-                Ok(()) => println!("RC_QA {{\"event\":\"route_append\",\"tick\":{},\"index\":{reached},\"route\":{source:?}}}", self.ticks),
+            let added = if retry { route.replace_pending(&source) } else { route.append(&source) };
+            match added {
+                Ok(()) => {
+                    let event = if retry {
+                        self.retry_number += 1;
+                        "route_retry"
+                    } else { "route_append" };
+                    println!("RC_QA {{\"event\":\"{event}\",\"tick\":{},\"index\":{reached},\"route\":{source:?}}}", self.ticks);
+                }
                 Err(error) => self.bad_route_feed(&error),
             }
         } else {
@@ -321,6 +338,10 @@ impl Survey {
                 self.route_waiting = true;
                 println!("RC_QA {{\"event\":\"route_waiting\",\"level\":{},\"tick\":{},\"index\":{reached}}}", play.game.level, self.ticks);
                 Some("route_waiting")
+            } else if reached < total && self.route_retry {
+                self.route_waiting = true;
+                println!("RC_QA {{\"event\":\"route_retry_waiting\",\"level\":{},\"tick\":{},\"index\":{reached},\"attempt\":{}}}", play.game.level, self.ticks, self.retry_number);
+                None
             } else {
                 self.budget = self.ticks;
                 (reached == total).then_some("route_complete")
