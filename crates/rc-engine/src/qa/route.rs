@@ -225,8 +225,8 @@ impl Route {
             let supported = hero.grounded() && !(hero.surf.sand || hero.surf.hot || hero.surf.pit || hero.surf.deep);
             let ready = match step {
                 Step::Wait { .. } => true,
-                Step::Menu(_) => menu,
-                Step::Pad(_) => traversing || puzzle,
+                Step::Menu(script) => menu || !script.has_remaining(self.pad_tick),
+                Step::Pad(script) => traversing || puzzle || !script.has_remaining(self.pad_tick),
                 _ => traversing,
             };
             if !ready { return neutral; }
