@@ -239,6 +239,12 @@ BRANCHES = {
         'RC_QA_TICKS': '2360', 'RC_QA_CAPTURE_FROM': '2196', 'RC_QA_CAPTURE_EVERY': '2',
         'RC_MOBY_TRACE': '0b59,09ca', 'RC_MOBY_TRACE_EVERY': '3',
     }, {2}),
+    'maktar-first-arena': (2, {
+        'RC_HERO_AT': '486.32333,698.3526,122.77,-1.02',
+        'RC_QA_TICKS': '32800', 'RC_QA_CAPTURE_EVERY': '72', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '0b59,09ca,0b22,0c3b,0c3e', 'RC_MOBY_TRACE_EVERY': '55',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-first-arena.txt'),
+    }, {2}),
     'endako-swingshot': (3, {
         'RC_SCENES': '0', 'RC_HERO_AT': '413.0203,242.74306,160.31555,-2.0408523',
         'RC_QA_TICKS': '1850', 'RC_QA_CAPTURE_EVERY': '12',
@@ -613,7 +619,10 @@ def plan_cases(args):
         if level not in LEVELS or not re.fullmatch(r'[a-z0-9-]+', journey.stem):
             raise SystemExit('Set one starting level and use a journey filename with lowercase letters, digits and hyphens.')
         route = read_route(journey)
-        destinations = re.findall(r'(?:^|;)\s*(?:wait|engage|electrolyze)\s+\S+\s+\d+\s+playable\s+(\d+)\s*(?=;|$)', route)
+        destinations = re.findall(
+            r'(?:^|;)\s*(?:(?:wait|engage|electrolyze)\s+\S+\s+\d+|fight\s+\S+\s+\d+\s+\S+)'
+            r'\s+playable\s+(\d+)\s*(?=;|$)', route,
+        )
         required = {level, *map(int, destinations)}
         if not route or required - set(LEVELS):
             raise SystemExit(f'Invalid journey path {journey}')

@@ -21,6 +21,7 @@ enum WaitInput {
     Neutral,
     Flight,
     Electrolyzer,
+    Fight(Vec<i16>),
 }
 
 #[derive(Debug)]
@@ -160,15 +161,19 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "engage" | "electrolyze"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "engage" | "electrolyze" | "fight"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
                 anyhow::ensure!(budget > 0, "Route wait needs a positive tick budget");
-                let input = match *action {
-                    "engage" => WaitInput::Flight,
-                    "electrolyze" => WaitInput::Electrolyzer,
-                    _ => WaitInput::Neutral,
+                let (input, condition) = match (*action, condition) {
+                    ("engage", _) => (WaitInput::Flight, condition),
+                    ("electrolyze", _) => (WaitInput::Electrolyzer, condition),
+                    ("fight", [classes, witness @ ..]) => {
+                        let classes = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
+                        (WaitInput::Fight(classes), witness)
+                    }
+                    _ => (WaitInput::Neutral, condition),
                 };
                 return Ok(Step::Wait { label: (*label).to_owned(), budget, condition: Condition::parse(condition)?, input });
             }
@@ -256,6 +261,7 @@ impl Route {
                             return match input {
                                 WaitInput::Flight if traversing => flight_combat(play),
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
+                                WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
                                 _ => neutral,
                             };
                         }
@@ -401,6 +407,35 @@ fn electrolyzer_input(play: &Play) -> PadInput {
     PadInput::neutral().press(flip)
 }
 
+fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
+    let Some(mobys) = &play.mobys else { return PadInput::neutral(); };
+    let hero = &play.hero;
+    let target = mobys.world.mobys.iter()
+        .filter(|m| m.state < 0x80 && m.mode & mode::TARGET != 0 && classes.contains(&m.o_class))
+        .filter_map(|m| {
+            let offset = sub(m.pos, hero.pos);
+            let range = len(offset);
+            (range < 36.0 && offset[2].abs() < 6.0).then_some((m.pos, range, unit([offset[0], offset[1], 0.0])))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let Some((target, range, direction)) = target else { return PadInput::neutral(); };
+    let aimed = dot(direction, hero.rows[0]) >= 0.91;
+    let has_shot = hero.items.held_row().is_some_and(|row| row.ammo) && hero.items.ammo_left;
+    let reach = if has_shot { 15.0 } else { 7.5 };
+    if range > reach || !aimed {
+        return steer(hero.pos, target, camera, if range > reach { 1.0 } else { 0.45 });
+    }
+    if has_shot {
+        PadInput::neutral().press(button::CIRCLE)
+    } else {
+        let mut input = PadInput::neutral().press(button::R1);
+        if hero.items.thrown == 0 && play.pad.held & button::SQUARE == 0 {
+            input = input.press(button::SQUARE);
+        }
+        input
+    }
+}
+
 fn flight_combat(play: &Play) -> PadInput {
     let (Some(ship), Some(mobys)) = (play.qa_ship(), play.mobys.as_ref()) else {
         return PadInput::neutral();
@@ -451,6 +486,10 @@ mod tests {
         assert!(Route::parse("engage arrive 0 playable 2").is_err());
         assert!(Route::parse("wait first-lock 120 dynamo-lock 0cb5 635").is_ok());
         assert!(Route::parse("electrolyze bridge-ready 4000 flag 3").is_ok());
+        let fight = Route::parse("fight arena-win 10000 09ca+0b22 item 38").unwrap();
+        assert!(matches!(&fight.steps[0], Step::Wait { input: WaitInput::Fight(classes), condition: Condition::Item(38), .. }
+            if classes == &[0x09ca, 0x0b22]));
+        assert!(Route::parse("fight arena-win 10000 09ca+xyz item 38").is_err());
         assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
     }
 

@@ -55,6 +55,7 @@ the same loadout.
 | `pad SCRIPT`, `menu SCRIPT` | Run the controller script in play or in a menu respectively. |
 | `wait LABEL TICKS playable LEVEL` | Confirm gameplay has started or resumed on that level. |
 | `engage LABEL TICKS playable LEVEL` | Fly and fight using normal ship controls until gameplay starts at the destination. |
+| `fight LABEL TICKS CLASSES item ID` | Approach and attack active enemies with the held weapon or wrench throw until the reward is granted. Join the hexadecimal enemy classes with `+`. |
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |
 | `wait LABEL TICKS location X Y Z RADIUS` | Confirm that Ratchet is grounded at a destination reached by the interaction. |
 | `wait LABEL TICKS item ID`, `planet ID`, `flag ID`, `scene ID`, or `travel-menu` | Observe the outcome in game state. Integer IDs here are decimal. |
