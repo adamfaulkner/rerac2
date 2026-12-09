@@ -272,6 +272,12 @@ BRANCHES = {
         'RC_GIVE_ITEMS': '42,46',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-east-security.txt'),
     }, {2}),
+    'maktar-jamming-shuttle': (2, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '639.9984,416.3013,114.75,-1.5707963',
+        'RC_GIVE_ITEMS': '10,42,46', 'RC_QA_TICKS': '7600', 'RC_QA_CAPTURE_EVERY': '80',
+        'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-board-jamming-array.txt'),
+    }, {2, 26}),
     'maktar-arena-entry': (2, {
         'RC_HERO_AT': '486.32333,698.3526,122.77,-1.02',
         'RC_PLAY_SCRIPT': '25-111:stick 0 -1,117-122:press TRIANGLE',
