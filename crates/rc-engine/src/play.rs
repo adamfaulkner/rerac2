@@ -463,6 +463,8 @@ fn tick(
 
     // The front end's layer is up: the game waits (as R&C1's tick does under its front end).
     if presentation.front_end_active() { return; }
+    #[cfg(feature = "qa")]
+    if survey.as_deref().is_some_and(crate::qa::Survey::waiting_for_route) { return; }
     // The Sound page's volumes (rc_game::menus::opt, the card's save data; `RC_AUDIO_MUSIC` / `RC_AUDIO_SFX` win).
     if let (Some(out), Some(c)) = (audio.as_deref_mut(), card.as_deref()) {
         out.sync_options(&c.save);

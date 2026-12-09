@@ -102,6 +102,13 @@ Keep a separate run directory for each executable and clock.
 Run frame-exact while authoring, then repeat with the elapsed clock. Local
 runs record executable and extracted data hashes in `local-build.json`.
 
+While authoring a long local journey, `--journey-feed DIRECTORY` pauses the
+simulation at the end of each fragment. The `route_waiting` event records
+the reached step count. Atomically rename the next fragment to `<count>.txt`
+in the feed directory. An empty fragment ends the run. Use a fresh feed
+directory and set `--timeout` for the whole authoring session. The game log
+records each accepted fragment, and the report requires the end marker.
+
 Use separate build targets for comparisons across source trees. If a
 container mounts different checkouts at the same path and reuses its Cargo
 target directory, force a rebuild of the crates whose source changed before

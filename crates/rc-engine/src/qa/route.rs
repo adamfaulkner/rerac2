@@ -283,6 +283,12 @@ impl Route {
 
     pub(super) fn progress(&self) -> (usize, usize) { (self.reached, self.steps.len()) }
 
+    pub(super) fn append(&mut self, source: &str) -> anyhow::Result<()> {
+        let continuation = Self::parse(source)?;
+        self.steps.extend(continuation.steps);
+        Ok(())
+    }
+
     pub(super) fn finished(&self) -> bool { self.failed || self.reached == self.steps.len() }
 
     pub(super) fn controls_ledge(&self) -> bool {

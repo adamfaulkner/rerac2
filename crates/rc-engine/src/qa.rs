@@ -47,6 +47,11 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
     anyhow::ensure!(first_sample > 0, "QA first capture tick must be positive");
     let route = std::env::var("RC_QA_ROUTE").ok().map(|s| Route::parse(&s)).transpose()?;
     let stop_on_route_end = std::env::var("RC_QA_JOURNEY").as_deref() == Ok("1");
+    let route_feed = std::env::var_os("RC_QA_ROUTE_FEED").map(PathBuf::from);
+    if let Some(dir) = &route_feed {
+        anyhow::ensure!(stop_on_route_end && route.is_some() && dir.is_dir(),
+            "A route feed needs a journey and a directory for its continuations");
+    }
     let objectives = if std::env::var("RC_QA_OBJECTIVES").as_deref() == Ok("1") {
         Some(objectives::Objectives::load()?)
     } else { None };
@@ -57,7 +62,8 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: first_sample, interval, done_at: None,
         waypoints, waypoint: 0, last_progress: None, checkpoint: None, stuck_probe: false,
         owned_items: Vec::new(),
-        return_from_vendor: false, route, stop_on_route_end, objectives,
+        return_from_vendor: false, route, stop_on_route_end, route_feed, route_waiting: false,
+        feed_check_at: Instant::now(), objectives,
     }).add_systems(CaptureFrame, publish);
     // Camera updates and level swaps must finish before we describe the frame Bevy will extract.
     app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, CaptureFrame);
@@ -94,6 +100,9 @@ pub(crate) struct Survey {
     return_from_vendor: bool,
     route: Option<Route>,
     stop_on_route_end: bool,
+    route_feed: Option<PathBuf>,
+    route_waiting: bool,
+    feed_check_at: Instant,
     objectives: Option<objectives::Objectives>,
 }
 
@@ -133,6 +142,48 @@ fn position(v: V3) -> V3 {
 
 impl Survey {
     pub(crate) fn has_route(&self) -> bool { self.route.is_some() }
+
+    pub(crate) fn waiting_for_route(&self) -> bool { self.route_waiting }
+
+    fn read_route_feed(&mut self) {
+        if !self.route_waiting || Instant::now() < self.feed_check_at { return; }
+        self.feed_check_at = Instant::now() + Duration::from_millis(200);
+        let (Some(route), Some(dir)) = (&mut self.route, &self.route_feed) else { return; };
+        let (reached, _) = route.progress();
+        let file = dir.join(format!("{reached}.txt"));
+        let source = match std::fs::read_to_string(&file) {
+            Ok(source) => source,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
+            Err(err) => {
+                eprintln!("QA route feed {}: {err}", file.display());
+                route.abort();
+                self.budget = self.ticks;
+                self.route_waiting = false;
+                return;
+            }
+        };
+        // Use the same comment and separator rules as the journey runner.
+        let source = source.lines().map(|line| line.split('#').next().unwrap_or_default())
+            .flat_map(str::split_ascii_whitespace).collect::<Vec<_>>().join(" ");
+        self.route_waiting = false;
+        if source.trim_matches(|ch: char| ch == ';' || ch.is_ascii_whitespace()).is_empty() {
+            self.budget = self.ticks;
+            println!("RC_QA {{\"event\":\"route_feed_complete\",\"tick\":{},\"index\":{reached}}}", self.ticks);
+        } else if source.bytes().all(|byte| byte == b' ' || byte.is_ascii_graphic()) {
+            match route.append(&source) {
+                Ok(()) => println!("RC_QA {{\"event\":\"route_append\",\"tick\":{},\"index\":{reached},\"route\":{source:?}}}", self.ticks),
+                Err(error) => self.bad_route_feed(&error),
+            }
+        } else {
+            self.bad_route_feed(&anyhow::anyhow!("Route steps must use printable ASCII"));
+        }
+    }
+
+    fn bad_route_feed(&mut self, error: &anyhow::Error) {
+        eprintln!("QA route feed: {error}");
+        self.budget = self.ticks;
+        self.pending.push(Trigger { kind: "route_feed_error", level: self.level, tick: self.ticks });
+    }
 
     pub(crate) fn wupash_victory(&mut self) {
         if let Some(objectives) = &mut self.objectives { objectives.wupash_victory(); }
@@ -261,9 +312,17 @@ impl Survey {
             self.pending.push(Trigger { kind, level: play.game.level, tick: self.ticks });
         }
         if self.stop_on_route_end && route.finished() && self.ticks < self.budget {
-            self.budget = self.ticks;
-            if route.progress().0 == route.progress().1 {
-                self.pending.push(Trigger { kind: "route_complete", level: play.game.level, tick: self.ticks });
+            let (reached, total) = route.progress();
+            let kind = if reached == total && self.route_feed.is_some() {
+                self.route_waiting = true;
+                println!("RC_QA {{\"event\":\"route_waiting\",\"level\":{},\"tick\":{},\"index\":{reached}}}", play.game.level, self.ticks);
+                Some("route_waiting")
+            } else {
+                self.budget = self.ticks;
+                (reached == total).then_some("route_complete")
+            };
+            if let Some(kind) = kind {
+                self.pending.push(Trigger { kind, level: play.game.level, tick: self.ticks });
             }
         }
         Some(input)
@@ -358,6 +417,7 @@ fn publish(
     mut commands: Commands, mut qa: ResMut<Survey>, mut exit: MessageWriter<AppExit>,
     play: Option<Res<Play>>, camera: Query<&Transform, With<FlyCam>>,
 ) {
+    qa.read_route_feed();
     let surveyed = qa.ticks.min(qa.budget);
     let periodic = surveyed >= qa.next_sample;
     let due = qa.done_at.is_none() && (periodic || !qa.pending.is_empty());
