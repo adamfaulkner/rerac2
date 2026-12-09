@@ -1,0 +1,4 @@
+# Engage pilots the ship with normal stick, laser, and missile inputs until
+# its witness passes. The Wupash fight must end and Maktar must be playable.
+wait wupash-starts 600 playable 25;
+engage wupash-defeated 16000 playable 2

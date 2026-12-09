@@ -1,7 +1,7 @@
 //! Grounded route steps driven through the same pad and physics as ordinary play.
 
 use crate::{input_map::{button_named, Script}, play::Play};
-use rc_game::{hero::physics::{dist, dot, len, sub, sub_rot, V3}, moby::mode, pad::{button, PadInput}, travel::Phase};
+use rc_game::{hero::physics::{dist, dot, len, sub, sub_rot, V3}, moby::{classes::space, mode}, pad::{button, PadInput}, travel::Phase};
 
 const WALK_STALL_TICKS: u16 = 720;
 
@@ -12,7 +12,7 @@ enum Step {
     Face(f32),
     Pad(Script),
     Menu(Script),
-    Wait { label: String, budget: u64, condition: Condition },
+    Wait { label: String, budget: u64, condition: Condition, engage: bool },
 }
 
 #[derive(Debug)]
@@ -138,12 +138,12 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let ["wait", label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "engage"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
                 anyhow::ensure!(budget > 0, "Route wait needs a positive tick budget");
-                return Ok(Step::Wait { label: (*label).to_owned(), budget, condition: Condition::parse(condition)? });
+                return Ok(Step::Wait { label: (*label).to_owned(), budget, condition: Condition::parse(condition)?, engage: *action == "engage" });
             }
             if let ["face", yaw] = words.as_slice() {
                 let yaw: f32 = yaw.parse()?;
@@ -199,7 +199,7 @@ impl Route {
         let menu = play.game.travel.phase == Phase::Menu || play.game.arena_menu.is_some()
             || play.vendor.menu.as_ref().is_some_and(|menu| menu.sub == 1);
         while let Some(step) = self.steps.get(self.reached).filter(|_| !self.failed) {
-            let pos = super::position(hero.pos);
+            let pos = super::position(play.qa_ship().map_or(hero.pos, |ship| ship.pos));
             let supported = hero.grounded() && !(hero.surf.sand || hero.surf.hot || hero.surf.pit || hero.surf.deep);
             let ready = match step {
                 Step::Wait { .. } => true,
@@ -209,13 +209,15 @@ impl Route {
             };
             if !ready { return neutral; }
             match *step {
-                Step::Wait { ref label, budget, ref condition } => {
+                Step::Wait { ref label, budget, ref condition, engage } => {
                     let start = *self.wait_started.get_or_insert(tick);
                     if !condition.met(play, traversing) {
                         if tick - start >= budget {
                             println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"{label}\",\"pos\":{pos:?}}}", self.reached);
                             self.abort();
                             self.mark = Some("route_blocked");
+                        } else if engage && traversing {
+                            return flight_combat(play);
                         }
                         return neutral;
                     }
@@ -303,6 +305,41 @@ fn steer(from: V3, goal: V3, forward: V3, pace: f32) -> PadInput {
     PadInput::neutral().stick(-left * pace, -ahead * pace)
 }
 
+fn flight_combat(play: &Play) -> PadInput {
+    let (Some(ship), Some(mobys)) = (play.qa_ship(), play.mobys.as_ref()) else {
+        return PadInput::neutral();
+    };
+    if ship.mode != 0 { return PadInput::neutral(); }
+    let [forward, left, up] = ship.rows;
+    let target = mobys.world.mobys.iter().filter_map(|m| {
+        if !matches!(m.o_class, space::FIGHTER | space::GUNSHIP)
+            || m.state >= 0x80 || m.draw_dist == 0 || m.mode & mode::NO_UPDATE != 0
+        {
+            return None;
+        }
+        let offset = sub(m.pos, ship.pos);
+        let distance = len(offset);
+        if distance < 2.0 { return None; }
+        let alignment = dot(forward, offset) / distance;
+        Some((offset, distance, distance + 90.0 * (1.0 - alignment)))
+    }).min_by(|a, b| a.2.total_cmp(&b.2));
+    let Some((offset, distance, _)) = target else { return PadInput::neutral(); };
+    let ahead = dot(offset, forward);
+    let across = dot(offset, left);
+    let above = dot(offset, up);
+    let yaw = across.atan2(ahead);
+    let pitch = above.atan2(ahead.hypot(across));
+    let lx = -(yaw.abs() * 2.0).sqrt().min(1.0).copysign(yaw);
+    // Flight strips the first 0.3 of the vertical stick's range.
+    let ly = if pitch.abs() < 0.005 { 0.0 } else { (0.3 + 0.7 * (pitch.abs() * 1.5).sqrt().min(1.0)).copysign(pitch) };
+    let mut pad = PadInput::neutral().stick(lx, ly);
+    if yaw.abs() < 0.12 && pitch.abs() < 0.12 {
+        pad = pad.press(button::CROSS);
+        if distance < 45.0 { pad = pad.press(button::CIRCLE); }
+    }
+    pad
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,10 +347,12 @@ mod tests {
     #[test]
     fn route_witnesses_require_a_bounded_wait() {
         let route = Route::parse(
-            "wait landing 180 location 450 420 120 0.8; wait arrive 1200 playable 2; menu 10:press CROSS",
+            "wait landing 180 location 450 420 120 0.8; engage arrive 16000 playable 2; menu 10:press CROSS",
         ).unwrap();
         assert_eq!(route.progress(), (0, 3));
+        assert!(matches!(route.steps[1], Step::Wait { engage: true, condition: Condition::Playable(2), .. }));
         assert!(Route::parse("wait landing 0 location 450 420 120 0.8").is_err());
+        assert!(Route::parse("engage arrive 0 playable 2").is_err());
         assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
     }
 
