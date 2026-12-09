@@ -1,0 +1,33 @@
+# Begin a new game and play through the first encounter with the Protopet.
+walk 247 202.9 50.25;
+walk 247 202.9 100;
+walk 246.97 208.79 100.08;
+walk 247 231 100;
+pad 0-132:press CIRCLE,135-193:stick 0 -1,170-181:press CROSS,189-199:press CROSS,194-245:stick 0 -1,260:stick 0 0;
+walk 247 242 105.50;
+walk 247 247 105.5;
+walk 237 246.7 105.5;
+walk 232 247 105.5;
+pad 0-24:press TRIANGLE,8-21:stick 0.73 -0.73,40-48:press CIRCLE,96-101:press CIRCLE,154:stick 0 0;
+walk 227 247 105.5;
+walk 217 247 105.5;
+pad 20-26:press CIRCLE,75:stick 0 0;
+walk 209 247 105.5;
+walk 198 247 106;
+walk 186 247 106;
+walk 186 264 106;
+pad 8-14:press CIRCLE,60-66:press CIRCLE,117:stick 0 0;
+walk 186 272 106;
+pad 0-6:press CIRCLE,54-60:press CIRCLE,111:stick 0 0;
+walk 186 285 106;
+walk 186 299 106;
+walk 186 312 106.4;
+walk 186 312 126;
+walk 190 316 126;
+walk 198 324 126;
+pad 0-6:press CIRCLE,85:stick 0 0;
+walk 203 326 126;
+walk 202.99 334.94 126;
+wait protopet-encounter 1200 scene 34;
+wait control-returns 1800 playable 0;
+walk 203 339 126

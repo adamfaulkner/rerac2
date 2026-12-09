@@ -2046,7 +2046,7 @@ fn travel_scene_ended(p: &mut Play, lv: &mut crate::level_load::LoadedLevel) {
             // The missions tables (`0x281560`, Aranos's overlay) for the planet page.
             if p.game.travel.menu.missions.is_empty() {
                 match crate::level_wad::overlay(&crate::level_load::extracted_root(), 0) {
-                    Ok(ov) => p.game.travel.menu.missions = rc_game::travel::missions::read_tables(&|a, n| crate::level_wad::overlay_read(&ov, a, n)),
+                    Ok(ov) => p.game.travel.menu.missions = rc_game::travel::missions::read_tables(crate::disc_source::boot_revision(), &|a, n| crate::level_wad::overlay_read(&ov, a, n)),
                     Err(e) => eprintln!("travel: no missions tables ({e:#})"),
                 }
             }

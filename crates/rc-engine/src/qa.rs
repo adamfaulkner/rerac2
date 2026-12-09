@@ -13,6 +13,7 @@ use rc_game::{
 use std::{collections::HashMap, path::PathBuf, sync::{Arc, atomic::{AtomicUsize, Ordering}},
     time::{Duration, Instant}};
 
+mod objectives;
 mod route;
 use route::Route;
 
@@ -45,6 +46,10 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         .transpose()?.unwrap_or(36);
     anyhow::ensure!(first_sample > 0, "QA first capture tick must be positive");
     let route = std::env::var("RC_QA_ROUTE").ok().map(|s| Route::parse(&s)).transpose()?;
+    let stop_on_route_end = std::env::var("RC_QA_JOURNEY").as_deref() == Ok("1");
+    let objectives = if std::env::var("RC_QA_OBJECTIVES").as_deref() == Ok("1") {
+        Some(objectives::Objectives::load()?)
+    } else { None };
     app.insert_resource(Survey {
         ticks: 0, budget: ticks, level: -1, active: 0, recoveries: 0, stalls: 0,
         visited: HashMap::new(), hazards: HashMap::new(), probe_from: None, heading: 0.0, jump_at: None,
@@ -52,7 +57,7 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         images: Arc::new(AtomicUsize::new(0)), shots: 0, next_sample: first_sample, interval, done_at: None,
         waypoints, waypoint: 0, last_progress: None, checkpoint: None, stuck_probe: false,
         owned_items: Vec::new(),
-        return_from_vendor: false, route,
+        return_from_vendor: false, route, stop_on_route_end, objectives,
     }).add_systems(CaptureFrame, publish);
     // Camera updates and level swaps must finish before we describe the frame Bevy will extract.
     app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, CaptureFrame);
@@ -88,6 +93,8 @@ pub(crate) struct Survey {
     owned_items: Vec<u8>,
     return_from_vendor: bool,
     route: Option<Route>,
+    stop_on_route_end: bool,
+    objectives: Option<objectives::Objectives>,
 }
 
 #[derive(Clone, Copy)]
@@ -152,17 +159,13 @@ impl Survey {
     {
         self.ticks += 1;
         if self.ticks > self.budget { return PadInput::neutral(); }
+        if let Some(objectives) = &mut self.objectives { objectives.observe(&play.game, self.ticks); }
         if !active {
-            // Puzzle screens have their own pad handler. Only a recorded pad
-            // step should continue while traversal and exploration are paused.
-            if !scripted && play.game.scenes.mode == rc_game::moby::classes::electrolyzer::MODE {
-                if let Some(route) = &mut self.route {
-                    return route.pad(&play.hero, forward, play.game.level, self.ticks, false);
-                }
-            }
-            return PadInput::neutral();
+            return if scripted { PadInput::neutral() } else { self.route_input(play, forward, false).unwrap_or_default() };
         }
-        if let Some(input) = self.vendor_pad(play, scripted) { return input; }
+        if !self.route.as_ref().is_some_and(Route::controls_menu) {
+            if let Some(input) = self.vendor_pad(play, scripted) { return input; }
+        }
         let (hero, game, ship) = (&play.hero, &play.game, play.qa_ship());
         let flight = ship.is_some() || rc_game::travel::space_level(game.level);
         let pos = position(ship.map_or(hero.pos, |s| s.pos));
@@ -197,7 +200,7 @@ impl Survey {
             self.probe_from = None;
         }
         if scripted { return PadInput::neutral(); }
-        if flight { return flight_pad(self.active); }
+        if flight && self.route.is_none() { return flight_pad(self.active); }
         // A ledge hang waits for a fresh Cross press. Keep the stick neutral so a
         // backwards jump cannot pull Ratchet off the ledge.
         if matches!(hero.state, 0x17..=0x1b) && !self.route.as_ref().is_some_and(Route::using_pad_script) {
@@ -209,7 +212,7 @@ impl Survey {
             }
             return PadInput::neutral();
         }
-        if let Some(route) = &mut self.route { return route.pad(hero, forward, game.level, self.ticks, true); }
+        if let Some(input) = self.route_input(play, forward, true) { return input; }
         let look = self.active % LOOK_TICKS >= LOOK_TICKS - 34;
         if look {
             self.probe_from = None;
@@ -242,6 +245,21 @@ impl Survey {
             input = input.press(button::CIRCLE);
         }
         input
+    }
+
+    fn route_input(&mut self, play: &Play, forward: V3, traversing: bool) -> Option<PadInput> {
+        let route = self.route.as_mut()?;
+        let input = route.pad(play, forward, self.ticks, traversing);
+        if let Some(kind) = route.take_mark() {
+            self.pending.push(Trigger { kind, level: play.game.level, tick: self.ticks });
+        }
+        if self.stop_on_route_end && route.finished() && self.ticks < self.budget {
+            self.budget = self.ticks;
+            if route.progress().0 == route.progress().1 {
+                self.pending.push(Trigger { kind: "route_complete", level: play.game.level, tick: self.ticks });
+            }
+        }
+        Some(input)
     }
 
     fn vendor_pad(&mut self, play: &Play, scripted: bool) -> Option<PadInput> {

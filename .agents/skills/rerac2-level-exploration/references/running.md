@@ -26,6 +26,65 @@ into different output directories. The exact-tick survey batches four simulation
 rendered frame. Use `--ticks-per-frame 1` to isolate the timing of a visual
 finding. The handheld runs on the real game clock.
 
+## Campaign journey
+
+Base the main path and branches on the original game's objectives and route.
+Read the disc's mission catalogue in every run so a missing route, disabled
+feature, or undiscovered objective stays visible. On a new level, read an
+original walkthrough for the route to each goal. Use the authored geometry and
+actor placements to translate the route to controller inputs. Exercise each
+branch until the outcome is usable in play. For example, let a lift arrive
+and walk off it, or launch the bot, verify the upper doors open, and walk
+through them. Keep captures of the approach, interaction, and exit for visual
+review.
+
+A journey file in `tools/handheld/qa_routes/` contains semicolon-separated
+steps with optional `#` comments. It runs in one process with normal scenes,
+travel, checkpoints, and inventory. Start at Aranos for continuous campaign
+evidence. An isolated later start may supply the loadout brought to that level.
+Reuse such a leg in the journey once the preceding leg reaches its entry with
+the same loadout.
+
+| Step | Behavior |
+| --- | --- |
+| `walk x y z [hold CIRCLE]`, `jump x y z [radius]`, `face yaw` | Drive the normal stick and buttons. Angles use radians. |
+| `pad SCRIPT`, `menu SCRIPT` | Run the controller script in play or in a menu respectively. |
+| `wait LABEL TICKS playable LEVEL` | Confirm gameplay has started or resumed on that level. |
+| `wait LABEL TICKS location X Y Z RADIUS` | Confirm that Ratchet is grounded at a destination reached by the interaction. |
+| `wait LABEL TICKS item ID`, `planet ID`, `flag ID`, `scene ID`, or `travel-menu` | Observe the outcome in game state. Integer IDs here are decimal. |
+| `wait LABEL TICKS actor HEX_CLASS PVAR_INDEX STATE` | Observe one authored actor when no mission flag covers the gate. Use the placement's parameter index. |
+
+Use the game's expected outcome to select the witness before running the route.
+At named gates the controller takes a capture, and a timeout records the first
+missing outcome with the level, tick, coordinates, and screenshot. If it stops,
+replay the smallest preceding section and compare the input and evidence
+against a known working build or the original game. This distinguishes a
+controller route error from a game regression. Run the complete journey again
+after correcting either.
+
+```sh
+RERAC2_QA_HANDHELD=1 .devcontainer/with-validation-display.sh \
+  python3 -B tools/handheld/qa.py local work/qa/maktar \
+    --data work/render-validation/data-v200 --levels 2 --branches \
+    --case maktar-west-dock --case maktar-east-security --objectives --frame-exact
+python3 -B tools/handheld/qa.py report work/qa/maktar --check
+python3 -B tools/handheld/qa.py report work/qa/maktar --objectives --check
+```
+
+The first check verifies the two requested routes. The second audits all
+objectives and returns failure while any lacks a completion witness in the
+same successful campaign from Aranos. `objective-coverage.json` lists the
+evidence from continuous and isolated runs, pending route steps, and
+unreached objectives. A starting inventory or checkpoint supplies context
+for a local replay. The audit credits transitions witnessed in play.
+
+For a route with normal interplanetary travel, replace the level and case
+selection with `--journey path/to/route.txt --ticks BUDGET`. To pilot an
+isolated leg, add `--levels LEVEL` and, if needed, `--carried-items IDS`.
+Keep a separate run directory for each executable, data revision, and clock.
+Run frame-exact while authoring, then repeat with the elapsed clock. Local
+runs record executable and extracted data hashes in `local-build.json`.
+
 ## Handheld
 
 Build the engine with the existing pinned ARM container and

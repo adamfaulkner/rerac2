@@ -1,0 +1,56 @@
+# From the ship, drag the pillar, open the first door, and demolish the wall.
+walk 500 325 116.65;
+walk 500 330 114.50;
+walk 500 337 111.15;
+walk 500 346 109.90;
+walk 514 355 110;
+walk 528 364 110;
+walk 544 369.3 110;
+walk 560 370 110;
+walk 568 374 110;
+face 1.5707964;
+pad 0-29:press CIRCLE;
+walk 568 371 109.5 hold CIRCLE;
+walk 561 370 109.5 hold CIRCLE;
+pad 25:stick 0 0;
+walk 568 374 109.5;
+walk 568 381 110;
+walk 568 390 109;
+walk 558.7 391.8 109;
+face 1.5707964;
+pad 15-80:press CIRCLE;
+walk 562.5 398 109 hold CIRCLE;
+walk 567.8 403.8 109 hold CIRCLE;
+walk 568 404.5 109 hold CIRCLE;
+pad 0-85:press CIRCLE;
+wait first-security-pad 340 actor 0a61 529 3;
+pad 70:stick 0 0;
+wait first-security-door 170 actor 0aab 558 3;
+walk 568 411 109;
+walk 568 423 109
+;
+walk 568 438 109;
+walk 566 446 109;
+walk 564 452 109;
+face 0;
+walk 616 452 109 hold CIRCLE;
+pad 110:stick 0 0;
+walk 628 452 109;
+# Approach the launcher. The bot follows the path through the cleared room.
+walk 635 452 109;
+walk 640 455.5 109;
+face -1.5707964;
+pad 2124:stick 0 0;
+pad 0-40:press CIRCLE;
+walk 640 465.95 109 hold CIRCLE;
+wait inspector-in-cup 240 actor 09bc 341 6;
+pad 45:stick 0 0;
+wait upper-door-left-opens 560 actor 0aab 559 3;
+wait upper-door-right-opens 100 actor 0aac 562 3;
+walk 643 456 109;
+walk 643 446 109;
+walk 640 438 109;
+walk 640 434.6 109;
+walk 640 430.3 114.23 hold CROSS;
+walk 640 421 114.39;
+walk 640 416 114.75

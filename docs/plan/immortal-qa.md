@@ -513,3 +513,65 @@ and 3,038 captures across the entry, scripted and checkpoint reports.
 See `work/handheld/qa-device-museum-fix-checkpoints/summary.json` for the
 checkpoint cases and `work/handheld/qa-device-museum-fix-routes/summary.json`
 for the scripted replays.
+
+## Progression audit
+
+The original sweep measured level loads, movement, checkpoint coverage and a
+short list of supplied milestones. A test could finish at the top of the
+Maktar west lift without boarding the taxi. The east route through the
+InspectorBot's second door had no controller replay. The native QA receipt
+identified the staged executable. The last installed executable receipt
+belonged to an older revision without the west lift controller.
+
+Use original walkthroughs to plan the journey from the ship to each objective,
+and use the disc mission table to keep an independent list of objectives the
+journey still needs to reach. The [Maktar walkthrough](https://lisashea.com/gaming/w/rc2/rc2walk_4.html)
+describes two different trips from the ship. The west route continues across
+the lift and taxi toward the arena. The east route leads through the security
+doors toward the Jamming Array. Each step in either route uses ordinary
+movement, controller interactions, or a wait for observed gameplay state.
+Validate an interaction at the destination it makes usable. Save images from
+both sides of the interaction so a working collision route can also be checked
+for missing geometry.
+
+A continuous journey starts from Aranos with the original equipment, accepts
+scenes and menus, and retains earned items and story flags between levels.
+The runner can also test individual legs at their original level entry. This
+uses disposable carried equipment where the story calls for it. Pair new gate
+conditions with the older build to verify that the same replay exposes a
+regression. When a route stops, record the first unmet gate and compare its
+input, location, actor state and images with the reference before classifying
+it as a game bug.
+
+The campaign report reads the mission table for the loaded disc revision. It
+records completions observed during play and identifies unfinished rows and
+rows awaiting a usable completion condition. A sequence of passing entry,
+checkpoint and isolated route cases leaves campaign coverage open. The audit
+passes when one uninterrupted journey from Aranos witnesses all catalogue
+objectives. See the [running recipe](../../.agents/skills/rerac2-level-exploration/references/running.md#campaign-journey)
+for commands and the route grammar.
+
+The v1.01 and v2.00 local Maktar replays passed the same 640×480 route checks.
+The west route ran all 25 steps and reached the far taxi dock. The east route
+ran all 53 steps, including the two security pads, both upper doors, and the
+walk from the ladder through the upper doorway. There were no recoveries.
+The Maktar east case supplies the Tractor Beam normally brought from Oozla.
+
+The control uses the same controller and restores the older lift and
+slingshot behavior. It timed out at the lift's upper landing with Ratchet
+still on the lower dock and at the upper security door with the bot still in
+midair. The reports record the first failing gates and their images. The
+v2.00 results are under `work/handheld/qa-maktar-progression-dec09/` in
+`control-v200/` and `maktar-verified-v200/`. The v1.01 run is in
+`commit-v101/`.
+
+The clean Aranos opening journey passes 32 controller steps and records the
+Protopet encounter as a completed objective. The campaign audit still reports
+67 observable objectives unreached and seven rows awaiting a completion
+witness. The isolated Aranos-to-Oozla replay confirms normal level travel
+from the exit approach. See `aranos-opening-v200/` and
+`cross-section-current-v200/` in the same evidence directory.
+
+The production candidate in `arm-update/` passes the pinned MuOS ABI and
+Cortex-A53 loader checks. Against the last recorded installed candidate's
+manifest, only the executable needs replacement.
