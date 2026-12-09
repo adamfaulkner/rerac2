@@ -1,0 +1,13 @@
+# From the second energy bridge, walk up the ramp and board the ship.
+walk 500 364.7 110;
+walk 496.7 361.0 109.95;
+walk 498.4 353.5 109.9;
+walk 500 345 109.9;
+walk 500 338 110.80;
+walk 500 331 114;
+walk 500 324.0 116.6;
+walk 500 319.63 116.65;
+walk 503.4 316.7 116.65;
+walk 506.0 314.2 116.65;
+pad 0:press TRIANGLE;
+wait maktar-travel-menu 1450 travel-menu

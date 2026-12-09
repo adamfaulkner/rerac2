@@ -1,0 +1,13 @@
+# From the ship, take the left-hand path and open the first Electrolyzer door.
+walk 300.10 230.1 128;
+walk 299.55 233.6 127.25;
+walk 296.5 237.15 126;
+walk 293.95 238.75 126;
+walk 289.8 238.65 126 hold CIRCLE;
+walk 285.0 237.95 126 hold CIRCLE;
+walk 281.45 237.6 126;
+walk 278.6 238.15 126.75;
+walk 276.2 238.85 127.23;
+pad 0-6:press TRIANGLE,45:stick 0 0;
+electrolyze endako-first-door 4400 actor 0896 282 5;
+wait endako-control-restored 300 playable 3
