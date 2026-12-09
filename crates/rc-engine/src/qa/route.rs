@@ -31,6 +31,7 @@ enum Condition {
 enum ActorWitness {
     State(u8),
     Ahead(f32),
+    DynamoLocked,
 }
 
 impl Condition {
@@ -51,6 +52,11 @@ impl Condition {
                     anyhow::ensure!(range.is_finite() && range > 0.0, "Route target needs a positive finite range");
                     ActorWitness::Ahead(range)
                 },
+            },
+            ["dynamo-lock", class, placement] => Self::Actor {
+                class: i16::from_str_radix(class.trim_start_matches("0x"), 16)?,
+                placement: placement.parse()?,
+                witness: ActorWitness::DynamoLocked,
             },
             ["location", x, y, z, radius] => {
                 let centre: V3 = [x.parse()?, y.parse()?, z.parse()?];
@@ -82,6 +88,12 @@ impl Condition {
                             traversing && m.mode & mode::TARGET != 0 && distance <= range
                                 && dot(toward, play.hero.rows[0]) >= 0.8 * distance
                         }
+                        ActorWitness::DynamoLocked => traversing && play.hero.items.hand
+                            .and_then(|hand| mobys.world.mobys.get(hand)).is_some_and(|dynamo| {
+                                // The ready gadget keeps its target as a one-based actor index.
+                                dynamo.o_class == rc_game::hero::items::DYNAMO_CLASS && dynamo.state == 1
+                                    && dynamo.pv_i(0x18) == m.index as i32 + 1
+                            }),
                     }
                 })
             }),
@@ -404,6 +416,7 @@ mod tests {
         assert!(matches!(route.steps[1], Step::Wait { engage: true, condition: Condition::Playable(2), .. }));
         assert!(Route::parse("wait landing 0 location 450 420 120 0.8").is_err());
         assert!(Route::parse("engage arrive 0 playable 2").is_err());
+        assert!(Route::parse("wait first-lock 120 dynamo-lock 0cb5 635").is_ok());
         assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
     }
 
