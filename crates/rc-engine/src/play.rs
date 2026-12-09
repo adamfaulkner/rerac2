@@ -1286,6 +1286,10 @@ fn tick(
                 p.game.go_to_level(p.game.level, false);
             }
             if f.done && p.game.next_level.is_none() {
+                #[cfg(feature = "qa")]
+                if p.game.level == rc_game::travel::WUPASH && f.waves > 0 {
+                    if let Some(qa) = survey.as_mut() { qa.wupash_victory(); }
+                }
                 // `0x1a7c09` = 1 (Wupash's byte of `0x1a7bf0`): the galactic map's way to Maktar (`0x33c0c0`) no longer
                 // goes through the fight.
                 if let Some(v) = p.game.visited.get_mut(25) { *v = 1; }
