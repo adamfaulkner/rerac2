@@ -7,12 +7,12 @@
 //! 2·result`, the result of the entry's own function `+0x1c` on `+0x20`, 0 here), `+0x24` the state, `+0x26` the
 //! result. **A condition** (`0x30fc98(kind, arg)`): 0 always; 1 planet `arg` unlocked (`0x1a7bd0`); 2 item `arg` had
 //! (`0x1a7b00`); 3 item `arg` ever had (`0x1a7b38`); 4 / 5 the item record `0x139a34 + 0x10·arg`'s word ≥ 1 / ≥ 2;
-//! 6 the flag byte `0x1395b8[arg]`; 7 the function `arg`; 8 the byte `0x19b278 + 4·(arg >> 16) + (arg & 0xffff)`;
+//! 6 the flag byte `0x1395b8[arg]`; 7 a mission-specific function; 8 the byte `0x19b278 + 4·(arg >> 16) + (arg & 0xffff)`;
 //! 9 scene `arg` seen (`0x139768`); 10 `0x37c3f8(level)`. **A state** (`0x30faf8`): 0 hidden, 1 open (the first
 //! condition met), 2 done (both). **The list**: the entries not flagged 2 with a state, a done one left out when
 //! flagged 1, its text 0x31b9 ("Completed") when done; the widget's row is per level (`+0x30 + 4·level`).
 //!
-//! Not ported: kinds 7 and 10 (never met), the entries' own
+//! The remaining menu work includes kind 10, the other kind 7 conditions, the entries' own
 //! functions (`+0x1c`: the result 0), the `+0x12 + result` list (`0x70000100`: nothing reads it on the ship's pages),
 //! the rows' text wrapping (`0x2eaf70`: one line each), the selection's glow (`0x2e9ae0`).
 
@@ -44,6 +44,9 @@ pub const TABLES: u32 = 0x0028_1560;
 pub const ENTRY: usize = 0x28;
 /// 0x31b9: "Completed".
 pub const DONE_TEXT: u32 = 0x31b9;
+const VISIT_CLANK_APARTMENT: i32 = 0x0030_ff58;
+const EXPLORE_DOBBO_FACILITY: i32 = 0x0030_ff98;
+const EXPLORE_TODANO_FACILITY: i32 = 0x0030_ffc8;
 /// The widget (`0x353fb0`): the title 0x2c5b at its rect, the rows from 0x14 below at 16 a line, the check box at
 /// x + 9 (`0x3542c0`: 10 × 10, the mark icon 0xe99d frame 1 at (−13, −18), 30 × 30), the text at x + 16.
 pub const TITLE_TEXT: u32 = 0x2c5b;
@@ -82,16 +85,29 @@ pub fn read_tables(revision: BootRevision, read: &dyn Fn(u32, usize) -> Option<V
 /// `0x30fc98(kind, arg)` on the game's state (module docs).
 pub fn condition(g: &Flags, kind: i16, arg: i32) -> bool {
     let byte = |v: &[u8], i: i32| usize::try_from(i).ok().and_then(|i| v.get(i)).is_some_and(|&b| b != 0);
+    let seen = |i: i32| usize::try_from(i).ok().and_then(|i| g.scenes_seen.get(i)).copied().unwrap_or(false);
     match kind {
         0 => true,
         1 => byte(g.planets, arg),
         2 | 3 => byte(g.items, arg),
         4 | 5 => usize::try_from(arg).ok().and_then(|i| g.talk.get(i)).is_some_and(|r| (kind - 3) as i32 <= r.word),
         6 => byte(g.story, arg),
+        7 => match arg {
+            VISIT_CLANK_APARTMENT => byte(g.story, 9) && byte(g.items, 0x0d) && byte(g.items, 0x14),
+            EXPLORE_DOBBO_FACILITY => seen(0x5f) && byte(g.story, 0x1d),
+            EXPLORE_TODANO_FACILITY => byte(g.planets, 13) && byte(g.items, 0x10),
+            _ => false,
+        },
         8 => byte(g.platinum, 4 * (arg >> 16) + (arg & 0xffff)),
-        9 => usize::try_from(arg).ok().and_then(|i| g.scenes_seen.get(i)).copied().unwrap_or(false),
+        9 => seen(arg),
         _ => false,
     }
+}
+
+/// Whether the menu can evaluate the authored condition.
+pub fn supports_condition(kind: i16, arg: i32) -> bool {
+    matches!(kind, 0..=6 | 8 | 9) || (kind == 7
+        && matches!(arg, VISIT_CLANK_APARTMENT | EXPLORE_DOBBO_FACILITY | EXPLORE_TODANO_FACILITY))
 }
 
 /// `0x30faf8`'s state of a mission on `level`.
@@ -135,5 +151,28 @@ mod tests {
         assert_eq!(rows(&Flags::of(&g), 1, &t), vec![(0x115b, false), (0x1157, false)]);
         g.items[0x24] = 1;
         assert_eq!(rows(&Flags::of(&g), 1, &t), vec![(0x115b, false), (DONE_TEXT, true), (0x1159, false)]);
+    }
+
+    #[test]
+    fn authored_custom_missions_require_all_progress_flags() {
+        let mut g = GameState::default();
+        let checks = [
+            Mission { text: 0x116e, show: (0, 0), done: (7, 0x0030_ff58), flags: 0, texts: [0; 4] },
+            Mission { text: 0x1194, show: (0, 0), done: (7, 0x0030_ff98), flags: 0, texts: [0; 4] },
+            Mission { text: 0x11ab, show: (0, 0), done: (7, 0x0030_ffc8), flags: 0, texts: [0; 4] },
+        ];
+        let read = |game: &GameState| {
+            std::array::from_fn::<_, 3, _>(|i| state(&Flags::of(game), [3, 9, 12][i], &checks[i]))
+        };
+        assert_eq!(read(&g), [1; 3]);
+        g.flags[9] = 1;
+        g.items[0x0d] = 1;
+        g.scenes_seen[0x5f] = true;
+        g.planets[13] = 1;
+        assert_eq!(read(&g), [1; 3]);
+        g.items[0x14] = 1;
+        g.flags[0x1d] = 1;
+        g.items[0x10] = 1;
+        assert_eq!(read(&g), [2; 3]);
     }
 }
