@@ -232,6 +232,11 @@ BRANCHES = {
         'RC_QA_TICKS': '2000', 'RC_QA_CAPTURE_EVERY': '14', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'oozla-snapper-staircase.txt'),
     }, {1}),
+    'oozla-tractor-return': (1, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '293.15546,350.9211,108.890625,2.659', 'RC_GIVE_ITEMS': '46',
+        'RC_QA_TICKS': '4400', 'RC_QA_CAPTURE_EVERY': '20', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'oozla-tractor-return.txt'),
+    }, {1}),
     'maktar-dock-lift': (2, {
         'RC_QA_TICKS': '1550', 'RC_QA_CAPTURE_EVERY': '36',
         'RC_QA_ROUTE': """
