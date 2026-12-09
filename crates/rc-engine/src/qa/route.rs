@@ -614,12 +614,14 @@ fn electrolyzer_input(play: &Play) -> PadInput {
 fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     let Some(mobys) = &play.mobys else { return PadInput::neutral(); };
     let hero = &play.hero;
+    let on_sphere = hero.gravity.mode == 2;
     let target = mobys.world.mobys.iter()
         .filter(|m| m.state < 0x80 && m.mode & mode::TARGET != 0 && classes.contains(&m.o_class))
         .filter_map(|m| {
             let offset = sub(m.pos, hero.pos);
             let range = len(offset);
-            (range < 36.0 && offset[2].abs() < 6.0).then_some((m.pos, range, unit([offset[0], offset[1], 0.0])))
+            let lateral = if on_sphere { hero.flat(offset) } else { [offset[0], offset[1], 0.0] };
+            (range < 36.0 && len(sub(offset, lateral)) < 6.0).then_some((m.pos, range, unit(lateral)))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1));
     let Some((target, range, direction)) = target else { return PadInput::neutral(); };
@@ -627,7 +629,12 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     let has_shot = hero.items.held_row().is_some_and(|row| row.ammo) && hero.items.ammo_left;
     let reach = if has_shot { 15.0 } else { 7.5 };
     if range > reach || !aimed {
-        return steer(hero.pos, target, camera, if range > reach { 1.0 } else { 0.45 });
+        let pace = if range > reach { 1.0 } else { 0.45 };
+        return if on_sphere {
+            steer_on_sphere(play, hero.pos, target, pace)
+        } else {
+            steer(hero.pos, target, camera, pace)
+        };
     }
     if has_shot {
         PadInput::neutral().press(button::CIRCLE)
