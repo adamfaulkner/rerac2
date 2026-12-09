@@ -9,7 +9,7 @@ const JUMP_LIMIT_TICKS: u64 = 600;
 #[derive(Debug)]
 enum Step {
     Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16>, on_sphere: bool },
-    Jump { goal: V3, radius: f32, timing: JumpTiming },
+    Jump { goal: V3, radius: f32, timing: JumpTiming, on_sphere: bool },
     Face(f32),
     Pad(Script),
     Menu(Script),
@@ -269,8 +269,10 @@ impl Route {
                     };
                     Ok(Step::Walk { goal, buttons: 0, obstacles, slalom, on_sphere: false })
                 }
-                ("jump", []) => Ok(Step::Jump { goal, radius: 0.9, timing: JumpTiming::Double }),
-                ("jump", [radius] | [radius, "high" | "single"]) => {
+                ("jump" | "jump-sphere", []) => Ok(Step::Jump {
+                    goal, radius: 0.9, timing: JumpTiming::Double, on_sphere: *action == "jump-sphere",
+                }),
+                ("jump" | "jump-sphere", [radius] | [radius, "high" | "single"]) => {
                     let radius: f32 = radius.parse()?;
                     anyhow::ensure!(radius.is_finite() && radius > 0.0, "Invalid landing radius: {step:?}");
                     let timing = match rest.get(1) {
@@ -278,7 +280,7 @@ impl Route {
                         Some(&"single") => JumpTiming::Single,
                         _ => JumpTiming::Double,
                     };
-                    Ok(Step::Jump { goal, radius, timing })
+                    Ok(Step::Jump { goal, radius, timing, on_sphere: *action == "jump-sphere" })
                 }
                 _ => anyhow::bail!("Invalid route step: {step:?}"),
             }
@@ -405,14 +407,14 @@ impl Route {
                             }
                         }
                         let input = if on_sphere && hero.gravity.mode == 2 {
-                            steer_on_sphere(play, steer_to, pace)
+                            steer_on_sphere(play, pos, steer_to, pace)
                         } else {
                             steer(pos, steer_to, forward, pace)
                         };
                         return input.press(buttons);
                     }
                 }
-                Step::Jump { goal, radius, timing } => {
+                Step::Jump { goal, radius, timing, on_sphere } => {
                     let jump = self.jump.get_or_insert(Jump { queued: tick, takeoff: None, airborne: false });
                     if tick - jump.queued >= JUMP_LIMIT_TICKS {
                         println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"jump-stalled\",\"pos\":{pos:?}}}", self.reached);
@@ -426,25 +428,34 @@ impl Route {
                     }
                     let duration = tick - *jump.takeoff.get_or_insert(tick);
                     jump.airborne |= hero.air_ticks > 2;
+                    let on_sphere = on_sphere && hero.gravity.mode == 2;
+                    let at_goal = |r| if on_sphere { dist(pos, goal) <= r } else { near(pos, goal, r) };
+                    let steer_to_goal = |from: V3, speed: f32| {
+                        if on_sphere {
+                            let pace = (len(hero.flat(sub(goal, from))) * speed).min(1.0);
+                            steer_on_sphere(play, from, goal, pace)
+                        } else {
+                            let pace = (super::horizontal(from, goal) * speed).min(1.0);
+                            steer(from, goal, forward, pace)
+                        }
+                    };
                     // A tilting platform can briefly lose contact during jump wind-up.
                     // Wait until the scripted Cross input has run before judging the touchdown.
                     if duration > timing.last_press() && jump.airborne && supported {
-                        if !near(pos, goal, radius.max(2.0)) {
+                        if !at_goal(radius.max(2.0)) {
                             println!("RC_QA {{\"event\":\"route_miss\",\"level\":{level},\"tick\":{tick},\"index\":{},\"pos\":{pos:?}}}", self.reached);
                             self.abort();
                             self.mark = Some("route_miss");
                             return neutral;
                         }
-                        if !near(pos, goal, radius) {
+                        if !at_goal(radius) {
                             // A safe edge landing can finish with a short walk to the target.
-                            let pace = (super::horizontal(pos, goal) * 1.5).min(1.0);
-                            return steer(pos, goal, forward, pace);
+                            return steer_to_goal(pos, 1.5);
                         }
                     } else {
                         // Re-aim on every tick and start braking before reaching the pad.
-                        let brake_at = [pos[0] + 7.0 * hero.vel[0], pos[1] + 7.0 * hero.vel[1], pos[2]];
-                        let pace = (super::horizontal(brake_at, goal) * 1.4).min(1.0);
-                        let input = steer(brake_at, goal, forward, pace);
+                        let brake_at = add(pos, scale(hero.vel, 7.0));
+                        let input = steer_to_goal(brake_at, 1.4);
                         return if timing.holds_cross(duration) { input.press(button::CROSS) } else { input };
                     }
                 }
@@ -470,13 +481,13 @@ fn steer(from: V3, goal: V3, forward: V3, pace: f32) -> PadInput {
     PadInput::neutral().stick(-left * pace, -ahead * pace)
 }
 
-fn steer_on_sphere(play: &Play, goal: V3, pace: f32) -> PadInput {
+fn steer_on_sphere(play: &Play, from: V3, goal: V3, pace: f32) -> PadInput {
     let hero = &play.hero;
     let neutral = PadInput::neutral();
     let rows = play.game.cameras.hero_view().map_or(play.camera.rows, |view| view.1);
     let left = hero.flat(rows[1]);
     let ahead = hero.flat(rows[0]);
-    let toward = hero.flat(sub(goal, hero.pos));
+    let toward = hero.flat(sub(goal, from));
     // Resolve the tangent direction into the camera axes projected onto the surface.
     let (ll, la, aa) = (dot(left, left), dot(left, ahead), dot(ahead, ahead));
     let (tl, ta) = (dot(toward, left), dot(toward, ahead));
@@ -683,6 +694,8 @@ mod tests {
         assert!(Route::parse("travel endako 4500 planet 3").is_err());
         let sphere = Route::parse("walk-sphere 500 170.1 498 hold CIRCLE").unwrap();
         assert!(matches!(sphere.steps[0], Step::Walk { on_sphere: true, buttons: button::CIRCLE, .. }));
+        let sphere_jump = Route::parse("jump-sphere 499.85 170.16 500.5 1.3").unwrap();
+        assert!(matches!(sphere_jump.steps[0], Step::Jump { on_sphere: true, timing: JumpTiming::Double, .. }));
         let crane = Route::parse("crane crate 800 crane-at 295 247.49 195.62 0.56").unwrap();
         assert!(matches!(crane.steps[0], Step::Wait { input: WaitInput::Crane,
             condition: Condition::Actor { class: CRANE_CLASS, placement: 295, witness: ActorWitness::CraneAt { .. } }, .. }));
