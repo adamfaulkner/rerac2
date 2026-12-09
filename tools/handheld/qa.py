@@ -655,13 +655,15 @@ def plan_cases(args):
             raise SystemExit('Set one starting level and use a journey filename with lowercase letters, digits and hyphens.')
         route = read_route(journey)
         destinations = re.findall(
-            r'(?:^|;)\s*(?:(?:wait|engage|electrolyze)\s+\S+\s+\d+|fight\s+\S+\s+\d+\s+\S+)'
+            r'(?:^|;)\s*(?:(?:wait|engage|travel|electrolyze)\s+\S+\s+\d+|fight\s+\S+\s+\d+\s+\S+)'
             r'\s+playable\s+(\d+)\s*(?=;|$)', route,
         )
         required = {level, *map(int, destinations)}
         if not route or required - set(LEVELS):
             raise SystemExit(f'Invalid journey path {journey}')
         extra = {'RC_QA_ROUTE': route, 'RC_QA_OBJECTIVES': '1', 'RC_QA_JOURNEY': '1'}
+        if feed := getattr(args, 'journey_feed', None):
+            extra['RC_QA_ROUTE_FEED'] = str(feed)
         if args.carried_items:
             if level == 0:
                 raise SystemExit('The opening-level journey starts with the original loadout.')
@@ -794,6 +796,8 @@ def inspect_case(folder, returncode, log):
         review.append(f'route stopped before {missing[0]}')
     elif guided and end and (not end.get('route_total') or end.get('route_steps') != end['route_total']):
         failures.append('guided route did not reach every step')
+    if 'RC_QA_ROUTE_FEED' in case['env'] and not any(e['event'] == 'route_feed_complete' for e in events):
+        failures.append('the campaign route feed did not reach its end marker')
     if not filenames:
         failures.append('no captured frames')
     elif set(event['image'] for event in views) - filenames:
@@ -803,7 +807,9 @@ def inspect_case(folder, returncode, log):
                   review=review, capture_count=len(filenames), checkpoints=checkpoint_coverage(events, case['env']))
     if guided:
         result['route_gates'] = [event for event in events if event['event'] == 'route_gate']
-        steps = [step.strip() for step in case['env']['RC_QA_ROUTE'].strip().split(';')]
+        route_parts = [case['env']['RC_QA_ROUTE']]
+        route_parts.extend(event['route'] for event in events if event['event'] == 'route_append')
+        steps = [step.strip() for part in route_parts for step in part.split(';') if step.strip()]
         last_step = next((event for event in reversed(events) if event['event'] == 'route_step'), None)
         index = end.get('route_steps', last_step['index'] + 1 if last_step else 0)
         if index < len(steps):
@@ -1040,6 +1046,8 @@ def main():
             mode.add_argument('--frame-exact', action='store_true')
             mode.add_argument('--ticks-per-frame', type=int, choices=range(1, 5), default=4)
             mode.add_argument('--journey', type=lambda p: Path(p).resolve(strict=True), help='drive one controller route across levels in a single game session')
+            mode.add_argument('--journey-feed', type=lambda p: Path(p).resolve(strict=True),
+                              help='wait for numbered route continuations in this directory while authoring a journey')
             mode.add_argument('--carried-items', help='supply the carried loadout for an isolated journey that starts after Aranos')
             mode.add_argument('--objectives', action='store_true', help='record authored mission completion evidence in each local case')
         if command == 'handheld':
@@ -1050,8 +1058,11 @@ def main():
             mode.add_argument('--handoff-source', type=lambda p: Path(p).resolve(strict=True), required=True)
             mode.add_argument('--wait-for-device', type=int, default=0, metavar='SECONDS')
     args = parser.parse_args()
-    if args.task == 'local' and args.carried_items and not args.journey:
-        parser.error('--carried-items requires --journey')
+    if args.task == 'local':
+        if args.carried_items and not args.journey:
+            parser.error('--carried-items requires --journey')
+        if args.journey_feed and (not args.journey or not args.journey_feed.is_dir()):
+            parser.error('--journey-feed requires --journey and an existing continuation directory')
     if args.task == 'handheld':
         from qa_transport import handheld
         handheld(args)
