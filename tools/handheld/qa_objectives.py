@@ -3,11 +3,12 @@
 import json
 
 
-def report_objectives(output):
+def report_objectives(output, required_levels):
     catalogue = None
     receipts = {}
     blocked = []
     completed_routes = {}
+    playable_levels = {}
     for path in sorted(output.glob('*/result.json')):
         result = json.loads(path.read_text())
         events = result.get('objectives', [])
@@ -26,6 +27,8 @@ def report_objectives(output):
         catalogue = found
         if 'pending_route' in result:
             blocked.append({'case': case['name'], **result['pending_route']})
+        if continuous:
+            playable_levels[case['name']] = {event['level'] for event in result['progress']}
         if continuous and not result['failures']:
             completed_routes[case['name']] = set()
         for event in events:
@@ -49,13 +52,19 @@ def report_objectives(output):
         else:
             status = 'unreached' if objective['observable'] else 'needs completion witness'
         rows.append(dict(objective, status=status, evidence=evidence))
-    complete = [case for case, seen in completed_routes.items() if catalogue.keys() <= seen]
+    required = set(required_levels)
+    complete = [case for case, seen in completed_routes.items()
+                if catalogue.keys() <= seen and required <= playable_levels[case]]
+    journeys = {case: {'playable_levels': sorted(played), 'missing_levels': sorted(required - played)}
+                for case, played in playable_levels.items()}
     (output / 'objective-coverage.json').write_text(json.dumps(
-        dict(objectives=rows, blocked=blocked, complete_campaigns=complete), indent=2) + '\n')
+        dict(objectives=rows, journeys=journeys, blocked=blocked, complete_campaigns=complete), indent=2) + '\n')
     for status in ('continuous', 'isolated', 'unreached', 'needs completion witness'):
         print(f'{sum(row["status"] == status for row in rows)} campaign objectives {status}')
     for step in blocked:
         print(f'{step["case"]} stopped at step {step["index"] + 1} ({step["action"]}) near {step["pos"]}')
+    for case, played in playable_levels.items():
+        print(f'{case} reached playable mode in {len(played & required)}/{len(required)} campaign locations')
     if not complete:
-        print('No single journey verified every campaign objective.')
+        print('No single journey verified every campaign objective and playable location.')
     return not complete
