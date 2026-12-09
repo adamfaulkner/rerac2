@@ -7,7 +7,9 @@ Use the rootless Podman environment in
 [local porting](../../../docs/workflows/local-porting.md). Use the verified
 NTSC-U v2.00 extraction from the disc used on the RG40XX H. Allow each
 capture process to exit before starting another capture or a timing run on
-the same GPU.
+the same GPU. For campaign problems, find a focused controller replay in the
+[level exploration skill](../rerac2-level-exploration/SKILL.md) and capture it
+under the fixed 640×480 handheld profile.
 
 1. Build with `podman exec rerac2-dev cargo dev-build --locked`. Keep the
    executable and its matching shaders together when freezing a reference.
@@ -21,8 +23,11 @@ the same GPU.
    materials with several scenes and exercise any affected graphics settings.
    Use `RC_GL_VERTEX_DATA_TEXTURES=1` to validate the zero-storage path on Mesa.
    Confirm that the engine reports zero requested storage buffers.
-4. Keep build and data provenance, exact commands and findings together under
-   `work/`. Commit the recipe and any durable findings. Keep local capture
-   files and disc content outside Git.
+4. Pair captures at the same rendered tick and camera pose. Use one
+   simulation tick per frame for short timing-sensitive replays and repeat
+   loading or presentation issues on the normal game clock. Record the source
+   revision plus executable and extraction manifest hashes with the commands
+   and full logs under `work/`. Commit the replay recipe and verified fix.
+   Keep local captures and disc content outside Git.
 5. Run Rust regressions through `cargo xtask test-*` and use
    `cargo check-all` for compile coverage.

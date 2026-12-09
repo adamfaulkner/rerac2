@@ -98,8 +98,9 @@ The first check verifies the two requested routes. The second audits all
 objectives and returns failure while any lacks a completion witness in the
 same successful campaign from Aranos. `objective-coverage.json` lists the
 evidence from continuous and isolated runs, pending route steps, and
-unreached objectives. A starting inventory or checkpoint supplies context
-for a local replay. The audit credits transitions witnessed in play.
+unreached objectives. Focused replays may model an earned loadout or start
+near an encounter. An objective is credited when it changes to complete
+during play. An objective already complete at boot supplies context only.
 
 For a route with normal interplanetary travel, replace the level and case
 selection with `--journey path/to/route.txt --ticks BUDGET`. To pilot an
@@ -111,15 +112,34 @@ runs record executable and extracted data hashes in `local-build.json`.
 While authoring a long local journey, `--journey-feed DIRECTORY` pauses the
 simulation at the end of each fragment. The `route_waiting` event records
 the reached step count. Atomically rename the next fragment to `<count>.txt`
-in the feed directory. An empty fragment ends the run. Use a fresh feed
-directory and set `--timeout` for the whole authoring session. The game log
-records each accepted fragment, and the report requires the end marker.
+in the feed directory. An empty fragment at the end closes the run. Use a
+fresh feed directory and set `--timeout` for the whole authoring session,
+including time spent paused for edits. Follow the running `game.log` while
+authoring. The report requires the end marker.
 
 Use `--journey-retry` while authoring a route that takes time to replay. If a
 step blocks, the game pauses and records `route_retry_waiting` with the step
 index and attempt number. Atomically rename a new fragment to
-`<index>.retry-<attempt>.txt` to replace the pending route. The replay keeps
-its original failure evidence. Run the corrected route again to verify it.
+`<index>.retry-<attempt>.txt` to replace the pending route from that index.
+The accepted prefix remains in place. Follow the attempt number from the log
+and renumber any future fragments after inserting or removing steps. The
+report records the live correction as a failure. Assemble the accepted steps
+and run them again from the original start to verify the route.
+
+At a blocked step, read `pending_route` after the run exits, or match the
+`route_blocked` or `route_miss` event to its captured view while the run is
+paused. For a moving actor, set `RC_MOBY_TRACE` to its hexadecimal class and
+`RC_MOBY_TRACE_EVERY` to the required cadence. Include its placement parameter
+index and the state or field that should change. Actor trace ticks reset at
+level entry. Match them to the view's `level_tick` before comparing them with
+the journey's global `tick`. Use collision from the same terrain section
+when figuring out a ledge, bridge, sphere or obstacle crossing.
+
+Choose completion witnesses that capture the player's outcome. A finish
+state confirms a race ended. First place or the awarded item confirms a win.
+A bridge state confirms activation. Add a grounded location beyond the bridge
+to prove the crossing. For an unlock followed by travel, record both the
+unlock and when the destination becomes playable.
 
 Use separate build targets for comparisons across source trees. If a
 container mounts different checkouts at the same path and reuses its Cargo
@@ -148,7 +168,9 @@ The runner reuses the installed PortMaster runtime and stages a separate QA
 engine in RAM. Device receipts record the executable identity and whether
 control returned to MuOS. Resume in the same directory to reuse completed
 cases. A short initial run on levels 0, 1 and 25 exercises ground and ship
-controls before a longer sweep.
+controls before a longer sweep. Stage named regression cases on hardware
+with `--branches --case NAME`. Keep local exact-clock journey results and
+hardware case receipts with their respective build identities.
 
 When the handheld is already connected through KDE's USB MTP support, use
 `kioclient ls mtp:/` to identify it and pass `--mtp-root mtp:/RG40XX-H/SD2`.
@@ -186,8 +208,9 @@ The wrench replay holds R1
 throughout three presses of Square and checks every launch, return and catch.
 The Maktar replays ride the dock lift and enter the first arena wave through
 the welcome scene. The Joba replay observes the first active fighter.
-The Barlow hoverbike replay solves the repair board, then Barlow and Joba
-both check track loading, the countdown and motion down the first straight.
+The Barlow hoverbike replay solves the repair board and drives all three
+laps to the native result screen. The Joba case checks track loading, its
+countdown and movement during the first lap.
 The Endako replay earns the Swingshot in the scene, crosses both anchors,
 lowers the rooftop drawbridge, and takes the transporter to the lower city.
 The Electrolyzer replay starts with the gadget earned on Maktar and checks
