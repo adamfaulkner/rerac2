@@ -5,10 +5,9 @@ The target is the H700's Cortex-A53 CPU and Mali-G31 GPU under muOS, with
 `1c455b32`, with the frozen binary and shaders in
 `work/render-validation/frozen-gles31-1c455b32/`. Mesa exercised the
 integer-texture path with zero shader storage buffers, the limit the first
-ReRAC port measured on Mali. Use NTSC-U v2.00 for the first ARM baseline
-because upstream's game data and reference work use it. Keep v1.01 in the
-disc regression tests. Both revisions passed the local format, save and
-effect-table checks. [Local verification](../workflows/local-porting.md)
+ReRAC port measured on Mali. Use only the NTSC-U v2.00 disc used on the
+RG40XX H for local reproduction and release validation.
+[Development reference](../workflows/game-data.md#development-reference)
 
 Use the [local H700 validation workflow](../workflows/h700-local.md) for ARM ABI
 and loader checks. Measure gameplay, presentation, thermals and native menu
@@ -93,8 +92,8 @@ scripted input receipts with the install artifact.
 
 ## 4. Promote a playable package
 
-Confirm the selected preset with audio, saves and repeated transitions on
-both disc revisions, a longer thermal run, and a render sweep across
+On NTSC-U v2.00, confirm audio, saves and repeated transitions with the
+selected preset. Run a longer thermal check and a render sweep across
 playable levels. Review captures for darkness, flicker, missing effects and
 HUD readability. Package the release only after those checks and a stable
 return to muOS. Keep per-run manifests, build commands, captures, raw

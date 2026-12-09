@@ -18,6 +18,16 @@ the two revisions, which share the same serial, then verifies the files against 
 SHA-1 table in `crates/rc-extract/data/`. The extractor copies `RC2.HDR`, the `G/*.WAD` files, the boot
 ELF and the remaining disc files as they appear on the disc.
 
+## Development reference
+
+Use only NTSC-U v2.00 of `SCUS_972.68` for game-data reference work, bug
+reproduction, and regression validation. This is the disc used on the
+RG40XX H. For local gameplay replays, reuse the verified extraction in
+`work/render-validation/data-v200`. Populate the development test tree
+`extracted/` from the same disc.
+The disc serial is shared by both revisions. Use the extractor's `identify`
+command to confirm the revision when selecting an ISO.
+
 ## The development data folder: `extracted/`
 
 Tests, `rc-trace` and `cargo dev` read `<repo>/extracted` (`RC_EXTRACTED` overrides it). **The one command to

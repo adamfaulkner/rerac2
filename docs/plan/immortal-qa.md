@@ -9,6 +9,9 @@ triggers, pickups and mission scripting still run. Every case uses fresh test
 state. The handheld runner stages its own executable in RAM and uses the
 already installed PortMaster runtime and game data.
 
+Use only the RG40XX H's NTSC-U v2.00 disc for new QA runs. The results below
+record earlier validation. [Development reference](../workflows/game-data.md#development-reference)
+
 ## Test coverage
 
 | Case | What to exercise | Evidence to require |
@@ -307,8 +310,8 @@ check. See `work/handheld/qa-handheld-guided-queue.log`.
 - Joba's first arena reward set the Gravity Boots inventory byte, while a
   duplicate movement flag stayed false and overwrote the byte on save.
   Movement now reads the inventory byte and loading can restore the prize
-  from the recorded first win. The save regression uses both extracted
-  templates. Boldan's focused replay crosses the rotating walkway with
+  from the recorded first win. The recorded save regression exercised both
+  extracted templates. Boldan's focused replay crosses the rotating walkway with
   the boots equipped. A paired run without them falls off.
   See `work/handheld/qa-ground-stable-triage/`.
 
@@ -375,8 +378,8 @@ away through the wall at the equivalent point. See
 
 The v1.01 arena prompt, round counter, challenge name, and checkpoint
 banner resolve their shared code-selected text IDs through the disc
-revision. Authored IDs still use raw lookup. The tests use both disc
-revisions and exercise the overlapping Heli-Pack and vendor message IDs.
+revision. Authored IDs still use raw lookup. Earlier tests exercised the
+overlapping Heli-Pack and vendor message IDs on both disc revisions.
 See `work/handheld/qa-maktar-route/arena-text-candidate-*/` and
 `work/handheld/qa-maktar-route/checkpoint-banner-fixed-*/`.
 

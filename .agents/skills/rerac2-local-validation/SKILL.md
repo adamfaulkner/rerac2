@@ -4,9 +4,10 @@ description: Build and compare native ReRAC2 rendering on an isolated local Linu
 ---
 
 Use the rootless Podman environment in
-[local porting](../../../docs/workflows/local-porting.md). Reuse verified
-extracted data. Allow each capture process to exit before starting another
-capture or a timing run on the same GPU.
+[local porting](../../../docs/workflows/local-porting.md). Use the verified
+NTSC-U v2.00 extraction from the disc used on the RG40XX H. Allow each
+capture process to exit before starting another capture or a timing run on
+the same GPU.
 
 1. Build with `podman exec rerac2-dev cargo dev-build --locked`. Keep the
    executable and its matching shaders together when freezing a reference.

@@ -9,6 +9,9 @@ directly. Each run uses disposable settings and saves.
 
 ## Local pilot
 
+Use the verified NTSC-U v2.00 extraction of the disc used on the RG40XX H
+for every QA replay and regression sweep.
+
 Use the dedicated Podman environment from the repository workflow. Build with
 `cargo dev-build --features rg40xxh,qa --locked`. Run inside the container:
 
@@ -21,10 +24,10 @@ python3 -B tools/handheld/qa.py report work/qa/local
 
 Level-entry cases default to 6,500 game ticks. Scripted replays have their
 own budgets based on input and milestone timing. Pass `--ticks` to cap them. Use
-`--levels 0-1,5,22,25 --ticks 1280` without `--branches` for a short entry pilot. Run disc revisions
-into different output directories. The exact-tick survey batches four simulation ticks per
-rendered frame. Use `--ticks-per-frame 1` to isolate the timing of a visual
-finding. The handheld runs on the real game clock.
+`--levels 0-1,5,22,25 --ticks 1280` without `--branches` for a short entry
+pilot. The exact-tick survey batches four simulation ticks per rendered
+frame. Use `--ticks-per-frame 1` to isolate the timing of a visual finding.
+The handheld runs on the real game clock.
 
 ## Campaign journey
 
@@ -86,7 +89,7 @@ for a local replay. The audit credits transitions witnessed in play.
 For a route with normal interplanetary travel, replace the level and case
 selection with `--journey path/to/route.txt --ticks BUDGET`. To pilot an
 isolated leg, add `--levels LEVEL` and, if needed, `--carried-items IDS`.
-Keep a separate run directory for each executable, data revision, and clock.
+Keep a separate run directory for each executable and clock.
 Run frame-exact while authoring, then repeat with the elapsed clock. Local
 runs record executable and extracted data hashes in `local-build.json`.
 
