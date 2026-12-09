@@ -159,7 +159,7 @@ impl Survey {
     {
         self.ticks += 1;
         if self.ticks > self.budget { return PadInput::neutral(); }
-        if let Some(objectives) = &mut self.objectives { objectives.observe(&play.game, self.ticks); }
+        if let Some(objectives) = &mut self.objectives { objectives.observe(&play.game, self.ticks, active); }
         if !active {
             return if scripted { PadInput::neutral() } else { self.route_input(play, forward, false).unwrap_or_default() };
         }

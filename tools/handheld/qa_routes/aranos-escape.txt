@@ -1,0 +1,89 @@
+# From the opening scene, cross the ship and escape to playable Oozla.
+
+# Fight through the lower ship and take the two lifts.
+walk 247 202.9 50.25;
+walk 247 202.9 100;
+walk 246.97 208.79 100.08;
+walk 247 231 100;
+pad 0-132:press CIRCLE,135-193:stick 0 -1,170-181:press CROSS,189-199:press CROSS,194-245:stick 0 -1,260:stick 0 0;
+walk 247 242 105.50;
+walk 247 247 105.5;
+walk 237 246.7 105.5;
+walk 232 247 105.5;
+pad 0-24:press TRIANGLE,8-21:stick 0.73 -0.73,40-48:press CIRCLE,96-101:press CIRCLE,154:stick 0 0;
+walk 227 247 105.5;
+walk 217 247 105.5;
+pad 20-26:press CIRCLE,75:stick 0 0;
+walk 209 247 105.5;
+walk 198 247 106;
+walk 186 247 106;
+walk 186 264 106;
+pad 8-14:press CIRCLE,60-66:press CIRCLE,117:stick 0 0;
+walk 186 272 106;
+pad 0-6:press CIRCLE,54-60:press CIRCLE,111:stick 0 0;
+walk 186 285 106;
+walk 186 299 106;
+walk 186 312 106.4;
+walk 186 312 126;
+walk 190 316 126;
+walk 198 324 126;
+pad 0-6:press CIRCLE,85:stick 0 0;
+walk 203 326 126;
+
+# Clear the containment room and jump into the chute.
+walk 202.99 334.94 126;
+walk 203 339 126;
+pad 0-24:press TRIANGLE,8-21:stick 0.73 -0.73,42-52:press CIRCLE,116-127:press CIRCLE,169:stick 0 0;
+walk 203.6 344 126;
+pad 0-88:press CIRCLE,155:stick 0 0;
+walk 204 351 126;
+face -1.5707964;
+pad 0-120:press CIRCLE,160:stick 0 0;
+walk 202.5 350 126;
+face 1.75;
+pad 0-6:press SQUARE,37-42:press SQUARE,75-81:press SQUARE,117-123:press SQUARE,151:stick 0 0;
+wait containment-door-opens 600 actor 0ac7 161 2;
+walk 196.8 350.0 126;
+jump 192.4 350.35 126.7 1.55;
+
+# Cross the outside deck, trigger the boarding scene, and ride the final lift.
+wait lands-outside 640 location 165 359.5 118.4 2.0;
+walk 167.67 360.67 118.48;
+walk 167 368.5 118.8;
+jump 170.4 371.5 120.4 1.5;
+walk 172.9 371.9 120.4;
+walk 174.7 374.0 120.4;
+walk 179 374.3 120.0;
+walk 190 374.0 120.0;
+walk 201 374 120.4;
+walk 202 374 120.5;
+
+# Clear the guards in the upper corridor and climb to the exit deck.
+walk 201 374 127.85;
+face 0.5;
+pad 0-5:press SQUARE,40-45:press SQUARE,80-85:press SQUARE,120-125:press SQUARE,160-165:press SQUARE,200-205:press SQUARE,240-245:press SQUARE,280-285:press SQUARE,320-325:press SQUARE,360-365:press SQUARE,400-405:press SQUARE,440-445:press SQUARE,480-485:press SQUARE,520-525:press SQUARE,560-565:press SQUARE,600-605:press SQUARE,660:stick 0 0;
+walk 208.4 377.4 128;
+walk 208.15 380.15 128;
+face 0.7854;
+pad 0-5:press SQUARE,40-45:press SQUARE,80-85:press SQUARE,120-125:press SQUARE,160-165:press SQUARE,200-205:press SQUARE,240-245:press SQUARE,280-285:press SQUARE,320-325:press SQUARE,369:stick 0 0;
+walk 217 388.8 128 hold CIRCLE;
+walk 219 390 128;
+walk 227 392 128;
+face 0.25;
+pad 0-5:press SQUARE,40-45:press SQUARE,80-85:press SQUARE,120-125:press SQUARE,160-165:press SQUARE,200-205:press SQUARE,240-245:press SQUARE,289:stick 0 0;
+walk 231 395 128;
+walk 236 399 127.75;
+walk 244 407 127.75;
+walk 251 414 127.75;
+walk 254 419 127.75;
+jump 257.15 422.15 128.75 1.5;
+jump 260 423 130 1.7;
+walk 264 430 129.86;
+
+# Trigger the escape and wait until Oozla returns control.
+walk 265 436 129.75;
+face 1.5707964;
+pad 0-5:press SQUARE,40-45:press SQUARE,80-85:press SQUARE,120-125:press SQUARE,160-165:press SQUARE,200-205:press SQUARE,240-245:press SQUARE,280-285:press SQUARE,329:stick 0 0;
+pad 0-29:stick 0 -0.95,47:stick 0 0;
+wait escape-scene 6000 scene 35;
+wait escape-to-oozla 6000 playable 1
