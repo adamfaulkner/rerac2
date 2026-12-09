@@ -38,15 +38,19 @@ walk 564 452 109;
 face 0;
 walk 616 452 109 hold CIRCLE;
 pad 110:stick 0 0;
-walk 628 452 109;
-# Approach the launcher. The bot follows the path through the cleared room.
-walk 635 452 109;
-walk 640 455.5 109;
-face -1.5707964;
-aim inspector-follows-to-launcher 2900 actor-ahead 09bc 341 5;
-pad 7:stick 0 0;
-pad 0-40:press CIRCLE;
-walk 640 465.95 109 hold CIRCLE;
+# Retrieve the inspector and pull it through the centre of the cleared doorway.
+walk 613.7 452.0 109;
+face 3.14;
+aim inspector-at-distance 3200 actor-ahead 09bc 341 10;
+pad 0-55:press CIRCLE;
+wait inspector-in-beam 120 actor 09bc 341 5;
+walk 616.25 453.25 109 hold CIRCLE;
+walk 618.7 453.64 109 hold CIRCLE;
+walk 621.5 452.76 109 hold CIRCLE;
+walk 629.0 452.0 109 hold CIRCLE;
+walk 636.7 452.2 109 hold CIRCLE;
+walk 640.0 455.5 109 hold CIRCLE;
+walk 640.0 465.95 109 hold CIRCLE;
 wait inspector-in-cup 240 actor 09bc 341 6;
 pad 45:stick 0 0;
 wait upper-door-left-opens 560 actor 0aab 559 3;
