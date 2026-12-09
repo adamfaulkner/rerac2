@@ -65,7 +65,7 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         waypoints, waypoint: 0, last_progress: None, checkpoint: None, stuck_probe: false,
         owned_items: Vec::new(),
         return_from_vendor: false, route, stop_on_route_end, route_feed, route_waiting: false,
-        route_retry, retry_number: 1,
+        route_retry, retry_number: 1, rejected_fragment: None,
         feed_check_at: Instant::now(), objectives,
     }).add_systems(CaptureFrame, publish);
     // Camera updates and level swaps must finish before we describe the frame Bevy will extract.
@@ -107,6 +107,7 @@ pub(crate) struct Survey {
     route_waiting: bool,
     route_retry: bool,
     retry_number: u32,
+    rejected_fragment: Option<String>,
     feed_check_at: Instant,
     objectives: Option<objectives::Objectives>,
 }
@@ -176,34 +177,45 @@ impl Survey {
                 return;
             }
         };
+        if self.rejected_fragment.as_ref() == Some(&source) { return; }
         // Use the same comment and separator rules as the journey runner.
-        let source = source.lines().map(|line| line.split('#').next().unwrap_or_default())
+        let fragment = source.lines().map(|line| line.split('#').next().unwrap_or_default())
             .flat_map(str::split_ascii_whitespace).collect::<Vec<_>>().join(" ");
-        self.route_waiting = false;
-        if source.trim_matches(|ch: char| ch == ';' || ch.is_ascii_whitespace()).is_empty() {
+        if fragment.trim_matches(|ch: char| ch == ';' || ch.is_ascii_whitespace()).is_empty() {
+            self.route_waiting = false;
             self.budget = self.ticks;
             println!("RC_QA {{\"event\":\"route_feed_complete\",\"tick\":{},\"index\":{reached}}}", self.ticks);
-        } else if source.bytes().all(|byte| byte == b' ' || byte.is_ascii_graphic()) {
-            let added = if retry { route.replace_pending(&source) } else { route.append(&source) };
-            match added {
-                Ok(()) => {
-                    let event = if retry {
-                        self.retry_number += 1;
-                        "route_retry"
-                    } else { "route_append" };
-                    println!("RC_QA {{\"event\":\"{event}\",\"tick\":{},\"index\":{reached},\"route\":{source:?}}}", self.ticks);
-                }
-                Err(error) => self.bad_route_feed(&error),
-            }
-        } else {
-            self.bad_route_feed(&anyhow::anyhow!("Route steps must use printable ASCII"));
+            return;
         }
-    }
-
-    fn bad_route_feed(&mut self, error: &anyhow::Error) {
-        eprintln!("QA route feed: {error}");
-        self.budget = self.ticks;
-        self.pending.push(Trigger { kind: "route_feed_error", level: self.level, tick: self.ticks });
+        let added = if !fragment.bytes().all(|byte| byte == b' ' || byte.is_ascii_graphic()) {
+            Err(anyhow::anyhow!("Route steps must use printable ASCII"))
+        } else if retry {
+            route.replace_pending(&fragment)
+        } else {
+            route.append(&fragment)
+        };
+        match added {
+            Ok(()) => {
+                self.route_waiting = false;
+                self.rejected_fragment = None;
+                let event = if retry {
+                    self.retry_number += 1;
+                    "route_retry"
+                } else { "route_append" };
+                println!("RC_QA {{\"event\":\"{event}\",\"tick\":{},\"index\":{reached},\"route\":{fragment:?}}}", self.ticks);
+            }
+            Err(error) => {
+                eprintln!("QA route feed {}: {error}", file.display());
+                if self.route_retry {
+                    self.rejected_fragment = Some(source);
+                    println!("RC_QA {{\"event\":\"route_feed_rejected\",\"tick\":{},\"index\":{reached}}}", self.ticks);
+                } else {
+                    self.route_waiting = false;
+                    self.budget = self.ticks;
+                    self.pending.push(Trigger { kind: "route_feed_error", level: self.level, tick: self.ticks });
+                }
+            }
+        }
     }
 
     pub(crate) fn wupash_victory(&mut self) {
