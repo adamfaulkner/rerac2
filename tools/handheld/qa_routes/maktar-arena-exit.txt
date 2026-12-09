@@ -1,0 +1,4 @@
+# Leave the victory screen for the first energy-bridge platform.
+wait arena-results 1200 actor 0b59 685 6;
+pad 0:press TRIANGLE;
+wait resort-restored 550 actor 0b59 685 1

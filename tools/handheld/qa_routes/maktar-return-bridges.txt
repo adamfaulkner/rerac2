@@ -1,0 +1,24 @@
+# From the arena return point, solve the first panel and cross the moving belt.
+walk 499.0 493.0 110;
+pad 0-6:press TRIANGLE,45:stick 0 0;
+electrolyze first-bridge-solved 5200 actor 0896 336 5;
+wait first-bridge-unfolded 2200 actor 0ab0 623 8;
+walk 500.0 488.4 110;
+walk 500.0 480.0 110;
+walk 500.0 458.0 110;
+walk 500.0 438.0 110;
+# The Endako message starts on the far platform.
+walk 500.0 433.1 110;
+wait endako-coordinates 6800 planet 3;
+wait return-from-endako-movie 900 playable 2;
+walk 498.4 430.5 110.05;
+pad 0-6:press TRIANGLE,45:stick 0 0;
+electrolyze second-bridge-solved 5200 actor 0896 337 5;
+wait both-energy-bridges 800 flag 3;
+wait second-bridge-unfolded 2200 actor 0ab0 610 8;
+walk 500 425 110;
+walk 500 418 110;
+walk 500 404 110;
+walk 500 388 110;
+walk 500 374 110;
+walk 500 366.4 110

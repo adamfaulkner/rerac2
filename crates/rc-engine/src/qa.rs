@@ -134,6 +134,10 @@ fn position(v: V3) -> V3 {
 impl Survey {
     pub(crate) fn has_route(&self) -> bool { self.route.is_some() }
 
+    pub(crate) fn wupash_victory(&mut self) {
+        if let Some(objectives) = &mut self.objectives { objectives.wupash_victory(); }
+    }
+
     pub(crate) fn enter_level(&mut self, level: i32, hero: &Hero, world: Option<&MobyWorld>) {
         if self.level == level || self.ticks >= self.budget { return; }
         println!("RC_QA {{\"event\":\"entry\",\"level\":{level},\"tick\":{}}}", self.ticks + 1);
@@ -159,7 +163,7 @@ impl Survey {
     {
         self.ticks += 1;
         if self.ticks > self.budget { return PadInput::neutral(); }
-        if let Some(objectives) = &mut self.objectives { objectives.observe(&play.game, self.ticks, active); }
+        if let Some(objectives) = &mut self.objectives { objectives.observe(play, self.ticks, active); }
         if !active {
             return if scripted { PadInput::neutral() } else { self.route_input(play, forward, false).unwrap_or_default() };
         }
