@@ -104,6 +104,7 @@ pub struct Flight {
     /// camera's place at the death (`0x1b3100`).
     pub hull: i32,
     pub shield: i32,
+    prevent_death: bool,
     dying: i32,
     /// The death is over: the fight starts again (`0x2c63f0`, the engine's).
     pub restart: bool,
@@ -252,6 +253,7 @@ impl Flight {
             fuel: k::FUEL,
             hull: 100,
             shield: k::SHIELD,
+            prevent_death: false,
             dying: 0,
             restart: false,
             ram_wait: 0,
@@ -305,6 +307,12 @@ impl Flight {
             dip: 0.0,
             dip_v: 0.0,
         }
+    }
+
+    /// Keeps the ship alive during a QA survey while preserving its collision response.
+    pub fn keep_alive_for_qa(&mut self) {
+        self.prevent_death = true;
+        self.hull = 100;
     }
 
     /// `0x434670`, mode 0; the ship's parts made on the first tick (0x0fbf's start) and moved with it.
@@ -367,7 +375,9 @@ impl Flight {
         let from_shield = n.min(self.shield);
         self.shield -= from_shield;
         self.hull -= n - from_shield;
-        if self.hull < 1 { self.die(w); }
+        if self.hull < 1 {
+            if self.prevent_death { self.hull = 1; } else { self.die(w); }
+        }
     }
 
     /// `0x434ad0`: mode 6, the ship and its parts gone, 60 ticks.
@@ -1501,7 +1511,7 @@ impl Flight {
                 }
                 _ => {
                     let nrm = unit(h.normal);
-                    if 0.75 < dot(nrm, w.mobys[ship].rows[0]).abs() {
+                    if !self.prevent_death && 0.75 < dot(nrm, w.mobys[ship].rows[0]).abs() {
                         self.die(w);
                         return;
                     }
@@ -1515,7 +1525,7 @@ impl Flight {
                     // `+0x90`: the contact, out along the face by 0.8 of the sphere (`$gp+0x272c` 0.25).
                     self.scrape = Some(add(h.point, scale(nrm, 0.25 * 0.8)));
                     // Pushed back to within 0.1 of where the tick started: pinned, the death.
-                    if crate::hero::physics::dist(from, w.mobys[ship].pos) < 0.1 { self.die(w); }
+                    if !self.prevent_death && crate::hero::physics::dist(from, w.mobys[ship].pos) < 0.1 { self.die(w); }
                 }
             }
             return;

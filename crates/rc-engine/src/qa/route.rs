@@ -712,13 +712,15 @@ fn race_input(play: &Play, camera: V3, collision: Option<&Collision>) -> PadInpu
 }
 
 fn flight_combat(play: &Play) -> PadInput {
+    use rc_game::moby::classes::level05::ships as feltzin;
+
     let (Some(ship), Some(mobys)) = (play.qa_ship(), play.mobys.as_ref()) else {
         return PadInput::neutral();
     };
     if ship.mode != 0 { return PadInput::neutral(); }
     let [forward, left, up] = ship.rows;
     let target = mobys.world.mobys.iter().filter_map(|m| {
-        if !matches!(m.o_class, space::FIGHTER | space::GUNSHIP)
+        if !matches!(m.o_class, space::FIGHTER | space::GUNSHIP | feltzin::CRUISER | feltzin::FLAMER | feltzin::FIGHTER)
             || m.state >= 0x80 || m.draw_dist == 0 || m.mode & mode::NO_UPDATE != 0
         {
             return None;
