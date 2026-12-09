@@ -1,0 +1,46 @@
+# Move the short pillar toward the cliff and settle it by the first landing.
+walk 284.0 351.8 109;
+walk 284.0 358.3 109;
+walk 275.9 358.7 109;
+walk 274.0 355.15 109;
+face -0.30;
+pad 0-55:press CIRCLE;
+walk 270.0 359.2 109 hold CIRCLE;
+pad 0-110:press CIRCLE,150:stick 0 0;
+walk 269.2 357.32 109.23;
+face 0.02;
+pad 0-175:press CIRCLE,200:stick 0 0;
+
+# Pull the tall pillar clear of the first and leave it within range of the ledge.
+walk 269.2 350.7 109.23;
+walk 275.2 347.7 108.90;
+face -0.82;
+pad 0-55:press CIRCLE;
+walk 272.15 349.85 108.9 hold CIRCLE;
+walk 272.55 356.0 108.9 hold CIRCLE;
+pad 0-175:press CIRCLE,195:stick 0 0;
+
+# Climb the pillars, use the breakable stack as a step, and reach the upper path.
+walk 271.8 355.07 108.89;
+jump 274.9 355.8 111.89 1.3 high;
+face -2.53;
+jump 269.86 352.75 114.75 1.6 high;
+jump 267.18 357.37 115.42 1.3 high;
+walk 266.05 358.55 115.45;
+jump 267.15 358.49 117.48 1.0 high;
+jump 269.8 362.05 119.55 1.35 high;
+
+# Cross the lookout, activate the return ladder, and descend to the ship clearing.
+walk 270.1 369 119;
+walk 270.1 377 119;
+walk 273.2 383.1 119.3;
+walk 273.15 387.0 119.7;
+walk 273.9 391.2 120.5;
+walk 272.15 393.15 120.55;
+walk 273.15 396.8 121.02;
+walk 274.37 399.25 121.07;
+wait ruins-pressure-plate 250 actor 0ca0 631 1;
+wait ruins-ladder-deployed 220 actor 0c58 617 3;
+walk 275.6 401.98 115.0;
+walk 283.7 403.05 115.0;
+walk 286.4 402.85 115.0
