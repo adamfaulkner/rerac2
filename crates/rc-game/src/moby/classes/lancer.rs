@@ -30,7 +30,7 @@
 //! pad's rumble (crate::rumble: the Lancer's short one each shot; the Heavy Lancer's held one, `+0x3c`, stopped when
 //! ○ lets go, the ammo is out or the use ends).
 //!
-//! Not ported: the stats (`0x18c8dc..`), the first-person aim (`0x18b320`).
+//! Not ported: the stats (`0x18c8dc..`). The Lancer's free first-person aim is set at shot spawn.
 
 use crate::hero::items::{row, LANCER};
 use crate::hero::physics::{add, len, scale, sub, V3};
