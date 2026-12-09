@@ -209,7 +209,7 @@ impl Survey {
         // A ledge hang waits for a fresh Cross press. Keep the stick neutral so a
         // backwards jump cannot pull Ratchet off the ledge.
         if matches!(hero.state, 0x17..=0x1b)
-            && self.route.as_ref().is_none_or(|route| !route.finished() && !route.using_pad_script())
+            && self.route.as_ref().is_none_or(|route| !route.finished() && !route.controls_ledge())
         {
             self.probe_from = None;
             self.jump_at = None;

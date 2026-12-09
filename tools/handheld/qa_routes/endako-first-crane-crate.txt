@@ -1,0 +1,9 @@
+# Position the first crane to put its crate below the exit ledge.
+crane first-crane-over-box 800 crane-at 295 247.49 195.62 0.56;
+pad 0-4:press SQUARE,80:stick 0 0;
+wait first-crate-carried 300 actor 0b85 474 2;
+crane first-crane-to-platform 1100 crane-at 295 238.88 208.42 0.65;
+pad 0-4:press SQUARE,80:stick 0 0;
+wait first-crate-down 300 actor 0b85 474 1;
+pad 0-4:press TRIANGLE,90:stick 0 0;
+wait first-crane-released 300 actor 0949 293 2

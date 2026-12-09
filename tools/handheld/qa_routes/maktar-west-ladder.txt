@@ -1,0 +1,20 @@
+# From the west taxi dock, shimmy left, climb the ladder, and follow the upper walkway.
+walk 615.9 713.95 106.09;
+walk 614.65 715.2 106.09;
+pad 0-16:stick -0.70 0.71,17-38:stick -0.55 0.83,0-6:press CROSS,17-23:press CROSS,70:stick 0 0;
+shimmy laterally-to-ladder 850 hanging 607.55 710.34 107.6 0.25;
+pad 0-8:press CROSS,0-50:stick 0.78 -0.63,52-58:press CROSS,60-105:stick 0.67 -0.74,106:stick 0 0;
+wait maktar-upper-ledge 300 location 606.84 711.22 114.0 0.6;
+walk 606.65 713.0 114;
+walk 606.7 715.0 114;
+walk 605.2 719.4 114;
+walk 601.4 722.3 114;
+walk 598.0 725.6 114;
+walk 594.4 729.0 114;
+walk 590.2 733.2 114;
+walk 586.2 735.9 114;
+walk 582.1 739.7 114;
+walk 578.0 743.3 114;
+walk 574.1 747.1 114;
+walk 569.3 750.0 114;
+wait wall-shaft-entry 180 location 568.7 750.3 114 1.5
