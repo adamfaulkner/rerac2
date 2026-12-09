@@ -339,6 +339,11 @@ BRANCHES = {
         'RC_MOBY_TRACE': '08ba,0d61,0ff8', 'RC_MOBY_TRACE_EVERY': '80',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-village-gate.txt'),
     }, {4}),
+    'barlow-western-path': (4, {
+        'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '60', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '08ba,0d61,0ff8', 'RC_MOBY_TRACE_EVERY': '60',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-western-path.txt'),
+    }, {4}),
     'barlow-hoverbike-entry': (4, {
         'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
         'RC_QA_TICKS': '1880', 'RC_QA_CAPTURE_EVERY': '12',
@@ -568,6 +573,12 @@ MILESTONES = {
         dict(label='all nine Electrolyzer paths completed',
              match=dict(event='actor', level=3, index=263, moby_class='0x0896', state=5, pvar_11c=9)),
         dict(label='field controls restored', match=dict(event='view', level=3, mode=0)),
+    ],
+    'barlow-western-path': [
+        dict(label='second Saur Beast falls',
+             match=dict(event='route_gate', level=4, label='second-saur-beast')),
+        dict(label='western path riders fall',
+             match=dict(event='route_gate', level=4, label='western-path-second-rider')),
     ],
     'barlow-hoverbike-entry': [
         dict(label='bike repair board opened', match=dict(event='view', level=4, mode=7)),
