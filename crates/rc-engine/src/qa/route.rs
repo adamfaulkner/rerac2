@@ -1,14 +1,14 @@
 //! Grounded route steps driven through the same pad and physics as ordinary play.
 
 use crate::{input_map::{button_named, Script}, play::Play};
-use rc_game::{hero::physics::{add, cross, dist, dot, len, scale, sub, sub_rot, unit, V3}, moby::{classes::space, mode}, pad::{button, PadInput}, travel::Phase};
+use rc_game::{hero::physics::{add, cross, dist, dot, len, scale, sub, sub_rot, unit, V3}, moby::{classes::space, mode}, pad::{button, PadInput}, travel::{self, Page, Phase}};
 
 const WALK_STALL_TICKS: u16 = 720;
 const JUMP_LIMIT_TICKS: u64 = 600;
 
 #[derive(Debug)]
 enum Step {
-    Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16> },
+    Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16>, on_sphere: bool },
     Jump { goal: V3, radius: f32, timing: JumpTiming },
     Face(f32),
     Pad(Script),
@@ -41,6 +41,7 @@ impl JumpTiming {
 enum WaitInput {
     Neutral,
     Flight,
+    Travel,
     Electrolyzer,
     Fight(Vec<i16>),
     GrabLedge,
@@ -202,13 +203,15 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "engage" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "engage" | "travel" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
                 anyhow::ensure!(budget > 0, "Route wait needs a positive tick budget");
                 let (input, condition) = match (*action, condition) {
                     ("engage", _) => (WaitInput::Flight, condition),
+                    ("travel", ["playable", ..]) => (WaitInput::Travel, condition),
+                    ("travel", _) => anyhow::bail!("Travel needs a playable destination"),
                     ("electrolyze", _) => (WaitInput::Electrolyzer, condition),
                     ("grab-ledge", ["hanging", ..]) => (WaitInput::GrabLedge, condition),
                     ("grab-ledge", _) => anyhow::bail!("A ledge grab needs a hanging location"),
@@ -242,13 +245,15 @@ impl Route {
             let goal = [x.parse::<f32>()?, y.parse()?, z.parse()?];
             anyhow::ensure!(goal.iter().all(|n| n.is_finite()), "Nonfinite route step: {step:?}");
             match (*action, rest) {
-                ("walk", []) => Ok(Step::Walk { goal, buttons: 0, obstacles: Vec::new(), slalom: None }),
-                ("walk", ["hold", names]) => {
+                ("walk" | "walk-sphere", []) => Ok(Step::Walk {
+                    goal, buttons: 0, obstacles: Vec::new(), slalom: None, on_sphere: *action == "walk-sphere",
+                }),
+                ("walk" | "walk-sphere", ["hold", names]) => {
                     let buttons = names.split('+').try_fold(0, |buttons, name| {
                         button_named(name).map(|button| buttons | button)
                             .ok_or_else(|| anyhow::anyhow!("Unknown held button {name:?}"))
                     })?;
-                    Ok(Step::Walk { goal, buttons, obstacles: Vec::new(), slalom: None })
+                    Ok(Step::Walk { goal, buttons, obstacles: Vec::new(), slalom: None, on_sphere: *action == "walk-sphere" })
                 }
                 ("walk", ["vault", classes, options @ ..]) => {
                     let obstacles = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
@@ -257,7 +262,7 @@ impl Route {
                         ["slalom", class] => Some(i16::from_str_radix(class, 16)?),
                         _ => anyhow::bail!("Invalid route vault options: {step:?}"),
                     };
-                    Ok(Step::Walk { goal, buttons: 0, obstacles, slalom })
+                    Ok(Step::Walk { goal, buttons: 0, obstacles, slalom, on_sphere: false })
                 }
                 ("jump", []) => Ok(Step::Jump { goal, radius: 0.9, timing: JumpTiming::Double }),
                 ("jump", [radius] | [radius, "high" | "single"]) => {
@@ -320,6 +325,7 @@ impl Route {
                         } else {
                             return match input {
                                 WaitInput::Flight if traversing => flight_combat(play),
+                                WaitInput::Travel => travel_input(play, condition),
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
                                 WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
                                 WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
@@ -358,9 +364,10 @@ impl Route {
                         return steer(pos, [pos[0] + yaw.cos(), pos[1] + yaw.sin(), pos[2]], forward, 0.45);
                     }
                 }
-                Step::Walk { goal, mut buttons, ref obstacles, slalom } => {
-                    if !supported || !near(pos, goal, 0.35) {
-                        let distance = dist(pos, goal);
+                Step::Walk { goal, mut buttons, ref obstacles, slalom, on_sphere } => {
+                    let distance = dist(pos, goal);
+                    let at_destination = if on_sphere { distance <= 0.55 } else { near(pos, goal, 0.35) };
+                    if !supported || !at_destination {
                         let progress = self.walk_progress.get_or_insert(WalkProgress { closest: distance, stalled_ticks: 0 });
                         if progress.stalled(distance) {
                             println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"walk-stalled\",\"pos\":{pos:?}}}", self.reached);
@@ -370,7 +377,8 @@ impl Route {
                         }
                         // Keep a running approach when the next step is a jump.
                         let run_up = matches!(self.steps.get(self.reached + 1), Some(Step::Jump { .. }));
-                        let pace = if run_up { 1.0 } else { (super::horizontal(pos, goal) * 1.5).min(1.0) };
+                        let remaining = if on_sphere { distance } else { super::horizontal(pos, goal) };
+                        let pace = if run_up { 1.0 } else { (remaining * 1.5).min(1.0) };
                         let mut steer_to = goal;
                         if !obstacles.is_empty() {
                             let (lane, vault) = obstacle_course(play, goal, obstacles, slalom);
@@ -385,7 +393,12 @@ impl Route {
                                 buttons |= button::CROSS;
                             }
                         }
-                        return steer(pos, steer_to, forward, pace).press(buttons);
+                        let input = if on_sphere && hero.gravity.mode == 2 {
+                            steer_on_sphere(play, steer_to, pace)
+                        } else {
+                            steer(pos, steer_to, forward, pace)
+                        };
+                        return input.press(buttons);
                     }
                 }
                 Step::Jump { goal, radius, timing } => {
@@ -444,6 +457,50 @@ fn steer(from: V3, goal: V3, forward: V3, pace: f32) -> PadInput {
     let yaw = forward[1].atan2(forward[0]);
     let (left, ahead) = (heading - yaw).sin_cos();
     PadInput::neutral().stick(-left * pace, -ahead * pace)
+}
+
+fn steer_on_sphere(play: &Play, goal: V3, pace: f32) -> PadInput {
+    let hero = &play.hero;
+    let neutral = PadInput::neutral();
+    let rows = play.game.cameras.hero_view().map_or(play.camera.rows, |view| view.1);
+    let left = hero.flat(rows[1]);
+    let ahead = hero.flat(rows[0]);
+    let toward = hero.flat(sub(goal, hero.pos));
+    // Resolve the tangent direction into the camera axes projected onto the surface.
+    let (ll, la, aa) = (dot(left, left), dot(left, ahead), dot(ahead, ahead));
+    let (tl, ta) = (dot(toward, left), dot(toward, ahead));
+    let (x, y) = if ll * aa - la * la > 0.001 {
+        (aa * tl - la * ta, ll * ta - la * tl)
+    } else {
+        (tl, ta)
+    };
+    let length = x.hypot(y);
+    if length <= 1e-4 { return neutral; }
+    neutral.stick(-pace * x / length, -pace * y / length)
+}
+
+fn travel_input(play: &Play, condition: &Condition) -> PadInput {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
+    let neutral = PadInput::neutral();
+    let Condition::Playable(destination) = *condition else { return neutral; };
+    let game = &play.game;
+    let menu = &game.travel.menu;
+    if game.travel.phase != Phase::Menu || menu.fade < menu.fade_frames { return neutral; }
+    let Some(row) = travel::map_rows(game).iter().position(|&planet| planet == destination) else { return neutral; };
+    let button = match menu.page {
+        Page::Map => match menu.row.cmp(&row) {
+            Less => button::DOWN,
+            Equal => button::CROSS,
+            Greater => button::UP,
+        },
+        Page::Planet => match menu.selected.cmp(&destination) {
+            Less => button::R1,
+            Equal => button::CROSS,
+            Greater => button::L1,
+        },
+    };
+    if play.pad.held & button != 0 { neutral } else { neutral.press(button) }
 }
 
 fn crane_input(play: &Play, condition: &Condition) -> PadInput {
@@ -608,6 +665,13 @@ mod tests {
         let shimmy = Route::parse("shimmy ladder 850 hanging 608.1 710.87 107.6 0.55").unwrap();
         assert!(matches!(shimmy.steps[0], Step::Wait { input: WaitInput::Shimmy, condition: Condition::Hanging { .. }, .. }));
         assert!(Route::parse("shimmy ladder 850 location 608.1 710.87 107.6 0.55").is_err());
+        let grab = Route::parse("grab-ledge dock 600 hanging 612.61 715.35 107.57 1.15").unwrap();
+        assert!(grab.controls_ledge());
+        let travel = Route::parse("travel endako 4500 playable 3").unwrap();
+        assert!(matches!(travel.steps[0], Step::Wait { input: WaitInput::Travel, condition: Condition::Playable(3), .. }));
+        assert!(Route::parse("travel endako 4500 planet 3").is_err());
+        let sphere = Route::parse("walk-sphere 500 170.1 498 hold CIRCLE").unwrap();
+        assert!(matches!(sphere.steps[0], Step::Walk { on_sphere: true, buttons: button::CIRCLE, .. }));
         let crane = Route::parse("crane crate 800 crane-at 295 247.49 195.62 0.56").unwrap();
         assert!(matches!(crane.steps[0], Step::Wait { input: WaitInput::Crane,
             condition: Condition::Actor { class: CRANE_CLASS, placement: 295, witness: ActorWitness::CraneAt { .. } }, .. }));

@@ -667,7 +667,7 @@ impl Backdrop {
 }
 
 /// The map's rows: the planets in the order they were unlocked (`0x139948`, the first 20 slots).
-fn map_rows(g: &GameState) -> Vec<i32> { g.quick_select.iter().take(20).copied().take_while(|&l| l != 0).collect() }
+pub fn map_rows(g: &GameState) -> Vec<i32> { g.quick_select.iter().take(20).copied().take_while(|&l| l != 0).collect() }
 
 /// `0x307148(level)`: the level's row in the list; none for a level not in it, nor for level 0 away from it.
 fn row_of(g: &GameState, level: i32) -> Option<usize> {
