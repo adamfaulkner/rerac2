@@ -466,6 +466,9 @@ impl Flight {
         w.changed = true;
     }
 
+    /// A target the current missile can track.
+    pub fn has_missile_lock(&self) -> bool { self.locked.is_some() }
+
     /// `0x411aa8` (`0x415d88` / `0x4248a0`): the parts in the ship's place with its rows (the second side's left row
     /// turned over).
     fn follow(&mut self, w: &mut MobyWorld, host: &dyn MobyHost) {
