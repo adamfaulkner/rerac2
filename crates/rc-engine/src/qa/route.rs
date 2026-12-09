@@ -1,7 +1,7 @@
 //! Grounded route steps driven through the same pad and physics as ordinary play.
 
 use crate::{input_map::{button_named, Script}, play::Play};
-use rc_game::{hero::physics::{dist, sub_rot, V3}, pad::{button, PadInput}, travel::Phase};
+use rc_game::{hero::physics::{dist, dot, len, sub, sub_rot, V3}, moby::mode, pad::{button, PadInput}, travel::Phase};
 
 #[derive(Debug)]
 enum Step {
@@ -20,9 +20,15 @@ enum Condition {
     Planet(usize),
     Flag(usize),
     Scene(usize),
-    Actor { class: i16, placement: i32, state: u8 },
+    Actor { class: i16, placement: i32, witness: ActorWitness },
     Location { centre: V3, radius: f32 },
     TravelMenu,
+}
+
+#[derive(Debug)]
+enum ActorWitness {
+    State(u8),
+    Ahead(f32),
 }
 
 impl Condition {
@@ -33,9 +39,16 @@ impl Condition {
             ["planet", planet] => Self::Planet(planet.parse()?),
             ["flag", flag] => Self::Flag(flag.parse()?),
             ["scene", scene] => Self::Scene(scene.parse()?),
-            ["actor", class, placement, state] => Self::Actor {
+            [kind @ ("actor" | "actor-ahead"), class, placement, value] => Self::Actor {
                 class: i16::from_str_radix(class.trim_start_matches("0x"), 16)?,
-                placement: placement.parse()?, state: state.parse()?,
+                placement: placement.parse()?,
+                witness: if kind == "actor" {
+                    ActorWitness::State(value.parse()?)
+                } else {
+                    let range: f32 = value.parse()?;
+                    anyhow::ensure!(range.is_finite() && range > 0.0, "Route target needs a positive finite range");
+                    ActorWitness::Ahead(range)
+                },
             },
             ["location", x, y, z, radius] => {
                 let centre: V3 = [x.parse()?, y.parse()?, z.parse()?];
@@ -57,8 +70,18 @@ impl Condition {
             Self::Planet(planet) => game.planets.get(planet).is_some_and(|&value| value != 0),
             Self::Flag(flag) => game.flags.get(flag).is_some_and(|&value| value != 0),
             Self::Scene(scene) => game.scenes_seen.get(scene).copied().unwrap_or(false),
-            Self::Actor { class, placement, state } => play.mobys.as_ref().is_some_and(|mobys| {
-                mobys.world.mobys.iter().any(|m| m.o_class == class && m.pvar_index as i32 == placement && m.state == state)
+            Self::Actor { class, placement, ref witness } => play.mobys.as_ref().is_some_and(|mobys| {
+                mobys.world.mobys.iter().filter(|m| m.o_class == class && m.pvar_index as i32 == placement).any(|m| {
+                    match *witness {
+                        ActorWitness::State(state) => m.state == state,
+                        ActorWitness::Ahead(range) => {
+                            let toward = sub(m.pos, play.hero.pos);
+                            let distance = len(toward);
+                            traversing && m.mode & mode::TARGET != 0 && distance <= range
+                                && dot(toward, play.hero.rows[0]) >= 0.8 * distance
+                        }
+                    }
+                })
             }),
             Self::Location { centre, radius } => traversing && play.hero.grounded() && dist(centre, play.hero.pos) <= radius,
             Self::TravelMenu => game.travel.phase == Phase::Menu,

@@ -53,6 +53,7 @@ the same loadout.
 | `wait LABEL TICKS location X Y Z RADIUS` | Confirm that Ratchet is grounded at a destination reached by the interaction. |
 | `wait LABEL TICKS item ID`, `planet ID`, `flag ID`, `scene ID`, or `travel-menu` | Observe the outcome in game state. Integer IDs here are decimal. |
 | `wait LABEL TICKS actor HEX_CLASS PVAR_INDEX STATE` | Observe one authored actor when no mission flag covers the gate. Use the placement's parameter index. |
+| `wait LABEL TICKS actor-ahead HEX_CLASS PVAR_INDEX RANGE` | Let a moving target come within reach of the current aim before applying the next input. |
 
 Use the game's expected outcome to select the witness before running the route.
 At named gates the controller takes a capture, and a timeout records the first
@@ -84,6 +85,12 @@ isolated leg, add `--levels LEVEL` and, if needed, `--carried-items IDS`.
 Keep a separate run directory for each executable, data revision, and clock.
 Run frame-exact while authoring, then repeat with the elapsed clock. Local
 runs record executable and extracted data hashes in `local-build.json`.
+
+Use separate build targets for comparisons across source trees. If a
+container mounts different checkouts at the same path and reuses its Cargo
+target directory, force a rebuild of the crates whose source changed before
+freezing an executable. Also record the linked source revision with the
+executable hash.
 
 ## Handheld
 
