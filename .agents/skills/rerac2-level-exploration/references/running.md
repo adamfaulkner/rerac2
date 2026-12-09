@@ -53,6 +53,7 @@ route file. The case records the expanded route.
 | --- | --- |
 | `walk x y z [hold CIRCLE]`, `jump x y z [radius]`, `face yaw` | Drive the normal stick and buttons. Angles use radians. |
 | `walk-sphere x y z [hold CIRCLE]` | Walk along a gravity sphere using the camera and local surface tangent. Reach the destination in three dimensions. |
+| `aim LABEL TICKS actor-ahead CLASS PVAR_INDEX RANGE` | Turn toward the specified targetable actor once it comes in range and continue when Ratchet faces it. |
 | `jump-sphere x y z [RADIUS [high\|single]]` | Jump along the local gravity tangent and require a supported landing near the destination in three dimensions. |
 | `jump x y z RADIUS high` | Hold Cross longer on takeoff and press it again later for the double jump. |
 | `jump x y z RADIUS high hold CIRCLE` | Keep the Tractor Beam held while jumping and settling on the destination. |

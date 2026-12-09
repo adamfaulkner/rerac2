@@ -40,6 +40,7 @@ impl JumpTiming {
 #[derive(Debug)]
 enum WaitInput {
     Neutral,
+    Aim,
     Flight,
     Travel,
     Electrolyzer,
@@ -208,13 +209,15 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "engage" | "travel" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "travel" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
                 anyhow::ensure!(budget > 0, "Route wait needs a positive tick budget");
                 let (input, condition) = match (*action, condition) {
                     ("engage", _) => (WaitInput::Flight, condition),
+                    ("aim", ["actor-ahead", ..]) => (WaitInput::Aim, condition),
+                    ("aim", _) => anyhow::bail!("Aim needs a targetable actor and range"),
                     ("travel", ["playable", ..]) => (WaitInput::Travel, condition),
                     ("travel", _) => anyhow::bail!("Travel needs a playable destination"),
                     ("electrolyze", _) => (WaitInput::Electrolyzer, condition),
@@ -338,6 +341,7 @@ impl Route {
                             self.mark = Some("route_blocked");
                         } else {
                             return match input {
+                                WaitInput::Aim if traversing => aim_at_actor(play, pos, forward, condition),
                                 WaitInput::Flight if traversing => flight_combat(play),
                                 WaitInput::Travel => travel_input(play, condition),
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
@@ -480,6 +484,17 @@ fn steer(from: V3, goal: V3, forward: V3, pace: f32) -> PadInput {
     let yaw = forward[1].atan2(forward[0]);
     let (left, ahead) = (heading - yaw).sin_cos();
     PadInput::neutral().stick(-left * pace, -ahead * pace)
+}
+
+fn aim_at_actor(play: &Play, pos: V3, forward: V3, condition: &Condition) -> PadInput {
+    let Condition::Actor { class, placement, witness: ActorWitness::Ahead(range) } = *condition else {
+        return PadInput::neutral();
+    };
+    let actor = play.mobys.as_ref().and_then(|mobys| mobys.world.mobys.iter().find(|m| {
+        m.o_class == class && m.pvar_index as i32 == placement && m.mode & mode::TARGET != 0
+            && m.state < 0x80 && dist(pos, m.pos) <= range
+    }));
+    actor.map_or_else(PadInput::neutral, |m| steer(pos, m.pos, forward, 0.45))
 }
 
 fn steer_on_sphere(play: &Play, from: V3, goal: V3, pace: f32) -> PadInput {
@@ -693,6 +708,9 @@ mod tests {
         let travel = Route::parse("travel endako 4500 playable 3").unwrap();
         assert!(matches!(travel.steps[0], Step::Wait { input: WaitInput::Travel, condition: Condition::Playable(3), .. }));
         assert!(Route::parse("travel endako 4500 planet 3").is_err());
+        let aim = Route::parse("aim inspector 1800 actor-ahead 09bc 341 11").unwrap();
+        assert!(matches!(aim.steps[0], Step::Wait { input: WaitInput::Aim, .. }));
+        assert!(Route::parse("aim inspector 1800 actor 09bc 341 2").is_err());
         let sphere = Route::parse("walk-sphere 500 170.1 498 hold CIRCLE").unwrap();
         assert!(matches!(sphere.steps[0], Step::Walk { on_sphere: true, buttons: button::CIRCLE, .. }));
         let sphere_jump = Route::parse("jump-sphere 499.85 170.16 500.5 1.3").unwrap();
