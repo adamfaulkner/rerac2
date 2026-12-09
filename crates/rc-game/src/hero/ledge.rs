@@ -182,15 +182,15 @@ impl Hero {
             _ => {
                 self.turn_to(0.02, 0.2, 0.078_539_82, 0);
                 self.vel = [0.0; 3];
-                // Along the edge: the wall direction × down (0x19), down × the wall direction (0x1a), 0.2 long.
-                let down = [0.0, 0.0, -1.0];
-                let side = if self.state == 0x19 { cross(down, w) } else { cross(w, down) };
-                let p = add(self.pos, scale(side, 0.2));
+                // 0x2eef88 writes the second vector crossed with the first.
+                let down = self.gravity.down;
+                let side = if self.state == 0x19 { cross(w, down) } else { cross(down, w) };
+                let p = add(self.pos, set_len(side, 0.2));
                 if self.ledge_probe(env, self.pos, false).is_some() {
                     if let Some(l) = self.ledge_probe(env, p, false) {
                         let d = sub(l.hang, self.pos);
                         let f = (anim.view().frame as usize).min(SHIMMY.len() - 1);
-                        self.vel = scale(d, SHIMMY[f] * 0.5);
+                        self.vel = set_len(d, SHIMMY[f] * 0.5);
                     }
                 }
             }
