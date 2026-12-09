@@ -37,6 +37,8 @@
 //!   (`0x32af70(0.7, 0.5, 0.1, m, +0x140, +0x394)`) and makes its sound; hooked (`+0xbe` bit 2) 6; let go, the run (3,
 //!   sub 0).
 //! * **6**: sequence 0xd, it faces Ratchet and makes its sound.
+//! * **7**: released from the slingshot (`0x3cc300`), it follows its arc. The upper pad's cuboid brakes it before
+//!   landing. A flat contact returns it to its normal, targetable idle.
 //! * Its sound (`0x3cc5e8`): class sound 1 every `rand_range(30, 180)` ticks (`+0x3b4`, at once when dragged).
 //!
 //! **A pad** (`0x3e2fa8`; pvars `[0]` the critter, `[1]` / `[2]` the doors, `[5]` a moby gone once it is done, `[6]` /
@@ -56,13 +58,13 @@
 //! * **4**: the fade toward 0; out, its uid counted (`0x19b4a8`), 5.
 //!
 //! Not ported: the critter's walk to Ratchet (4: sequence 5, turns at 0.2° and at most 12° a tick, walk accel 0.0022,
-//! most 7/60, until within 6) and its fall (7): no code enters either; its aim joint (`+0x9c`, the framework's joint
+//! most 7/60, until within 6); its aim joint (`+0x9c`, the framework's joint
 //! aims are not ported); the 32 frames' turn is the slot's index (the original's, its address `>> 8`, counts from the
 //! moby table's base). Of the pads: their draw (`0x3e36b8`, rings of effect quads by `[6]` / `[7]` / `[8]` / `[0xa]` / `[0xb]`), the voice line `[0x12]` taken even with the dialogue
 //! busy (here only when free), the dialogue's start `0x3354e0` (`0x1a641a` = 3).
 
-use crate::hero::physics::{add, add_rot, approach, atan2, dist, dist2, dot, sub, turn_ease, V3};
-use crate::moby::{ai, mode, Ctx, MobyWorld};
+use crate::hero::physics::{add, add_rot, approach, atan2, dist, dist2, dot, len, scale, set_len, sub, turn_ease, V3};
+use crate::moby::{ai, mode, Ctx, Moby, MobyWorld};
 use crate::path_network;
 use super::tractor;
 
@@ -93,6 +95,8 @@ const TURN_SPEED: usize = MOVE + 0xb4;
 const SOUND: usize = 0x3b4;
 /// The glow's phase.
 const GLOW: usize = 0x3b0;
+const FLIGHT_VELOCITY: usize = 0xf0;
+const LANDING_CUBOID: usize = 0x398;
 
 /// The moby at pvar word `off` (a moby index), if any.
 fn moby_at(w: &MobyWorld, id: usize, off: usize) -> Option<usize> { usize::try_from(w.mobys[id].pv_i(off)).ok().filter(|&i| i < w.mobys.len()) }
@@ -183,6 +187,45 @@ fn walk(w: &mut MobyWorld, id: usize, ctx: &mut Ctx, goal: V3) {
     m.set_pv_i(AT, at);
     m.set_pv_i(TO, to);
     ai::move_step(w, id, ctx, yaw, goal);
+}
+
+/// `0x3cc300`: hand the slingshot's velocity to the InspectorBot's flight state.
+pub(super) fn launch_critter(m: &mut Moby, velocity: V3) {
+    m.set_pv_v(FLIGHT_VELOCITY, velocity);
+    m.set_state(7, -1);
+}
+
+/// `0x3cc058`: advance flight, brake inside the authored landing volume, and resolve contact with a raised sphere.
+fn fly(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+    let m = &mut w.mobys[id];
+    let mut velocity = m.pv_v(FLIGHT_VELOCITY);
+    m.pos = add(m.pos, velocity);
+    velocity[2] -= 15.0 / 3600.0;
+    if ctx.level.in_cuboid(m.pv_i(LANDING_CUBOID), m.pos) {
+        velocity = set_len(velocity, len(velocity).min(1.0 / 60.0));
+    }
+    let centre = add(m.pos, [0.0, 0.0, 0.5]);
+    let collision = ctx.coll.and_then(|coll| {
+        crate::collision::coll_sphere_m(coll, ctx.scene, centre, 0.5, crate::collision::QueryFlags(0), Some(id))
+    });
+    if let Some(hit) = collision {
+        m.pos = sub(hit.pushed_centre.unwrap_or(centre), [0.0, 0.0, 0.5]);
+        let normal = set_len(hit.normal, 1.0);
+        let into_surface = dot(velocity, normal);
+        if into_surface < 0.0 {
+            velocity = scale(sub(velocity, scale(normal, 2.0 * into_surface)), 0.5);
+        }
+        if normal[2] >= 0.95 {
+            velocity = [0.0; 3];
+            m.mode |= mode::TARGET;
+            m.set_state(1, 0);
+            m.set_pv_v(DRAG + 0x10, m.pos);
+            m.set_pv_v(DRAG, [0.0; 3]);
+        }
+    }
+    m.set_pv_v(FLIGHT_VELOCITY, velocity);
+    w.rebuild(id, &*ctx.host);
+    chirp(w, id, ctx);
 }
 
 /// 0x09bc (`0x3cba00`): see the module.
@@ -281,6 +324,7 @@ pub fn update_critter(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             face_hero(w, id, ctx);
             chirp(w, id, ctx);
         }
+        7 => fly(w, id, ctx),
         _ => {}
     }
     let m = &mut w.mobys[id];
