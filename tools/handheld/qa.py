@@ -334,6 +334,12 @@ BRANCHES = {
             'endako-first-crane-exit.txt', 'endako-second-crane.txt',
         )),
     }, {3}),
+    'endako-clank-first-bridge': (3, {
+        'RC_SCENES': '1', 'RC_HERO_AT': '191.34,309.28,140,0.75', 'RC_GIVE_ITEMS': '38',
+        'RC_QA_TICKS': '13000', 'RC_QA_CAPTURE_EVERY': '52', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '093c,0940,0964,097a,0e87,0ffd', 'RC_MOBY_TRACE_EVERY': '24',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-clank-first-bridge.txt'),
+    }, {3}),
     'barlow-village-gate': (4, {
         'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '70', 'RC_QA_JOURNEY': '1',
         'RC_MOBY_TRACE': '08ba,0d61,0ff8', 'RC_MOBY_TRACE_EVERY': '80',
@@ -573,6 +579,16 @@ MILESTONES = {
         dict(label='all nine Electrolyzer paths completed',
              match=dict(event='actor', level=3, index=263, moby_class='0x0896', state=5, pvar_11c=9)),
         dict(label='field controls restored', match=dict(event='view', level=3, mode=0)),
+    ],
+    'endako-clank-first-bridge': [
+        dict(label='Micro Bots clear the bridge sentry',
+             match=dict(event='route_gate', level=3, label='bridge-laser-sentry-cleared')),
+        dict(label='Bridge Bot forms the first usable bridge',
+             match=dict(event='route_gate', level=3, label='first-bridge-bot-crossing')),
+        dict(label='Micro Bots clear the Lifter Bot approach',
+             match=dict(event='route_gate', level=3, label='lift-sentry-cleared')),
+        dict(label='Lifter Bot raises the block',
+             match=dict(event='route_gate', level=3, label='lift-block-raised')),
     ],
     'barlow-western-path': [
         dict(label='second Saur Beast falls',

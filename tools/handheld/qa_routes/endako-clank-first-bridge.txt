@@ -1,0 +1,133 @@
+# Start on the upper Endako hallway with the Electrolyzer earned earlier.
+walk 192.7 309.85 140;
+face 0.71;
+pad 33:stick 0 0;
+pad 0-27:stick 0 -0.9,0-15:press CROSS,19-24:press CROSS,28:stick 0 0;
+wait endako-rescue-scene-triggered 700 flag 6;
+wait endako-rescue-dialogue-return 900 playable 3;
+
+walk 198.85 327.60 134.0;
+pad 0-5:press TRIANGLE,43:stick 0 0;
+electrolyze repair-clank-panel 3500 actor 0896 285 5;
+wait endako-repaired-clank 2400 flag 7;
+wait endako-clank-playable 350 playable 3;
+
+wait clank-controls 220 playable 3;
+walk 184.18 331.0 136.0;
+walk 184.18 335.00 136.0;
+walk 184.55 339.00 135.94;
+walk 185.05 341.39 135.94;
+wait clank-checkpoint 60 location 185.134 341.496 136.0 1.3;
+
+walk 184.16 342.5 136.0;
+face 1.55;
+pad 17:stick 0 0;
+pad 0-135:stick 0.15 -1,14-26:press CROSS,40-135:press CROSS,136:stick 0 0;
+
+pad 0-80:stick 0.49 -0.96,0-80:press CROSS,81:stick 0 0;
+pad 35:stick 0 0;
+
+walk 187.7 349.55 133.0;
+walk 187.40 351.0 133.0;
+walk 187.05 353.0 132.906;
+walk 188.0 354.1 132.906;
+walk 191.5 354.1 132.906;
+walk 194.05 354.65 132.906;
+walk 195.25 356.25 132.906;
+walk 195.45 358.1 132.906;
+walk 195.0 359.55 132.906;
+walk 194.1 361.1 132.906;
+walk 193.55 363.75 132.906;
+walk 193.4 365.2 132.906;
+face 1.54;
+pad 0-8:press SQUARE,38-43:press SQUARE,77:stick 0 0;
+
+walk 193.76 365.20 132.906;
+face -0.28;
+pad 20:stick 0 0;
+pad 0-9:press SQUARE,34-40:press SQUARE,90:stick 0 0;
+
+walk 192.19 365.91 132.906;
+face 3.0;
+pad 0-9:press SQUARE,34-40:press SQUARE,75:stick 0 0;
+walk 192.89 367.94 132.906;
+face 2.01;
+pad 0-9:press SQUARE,34-40:press SQUARE,75:stick 0 0;
+walk 194.52 367.48 132.906;
+face 0.425;
+pad 0-9:press SQUARE,34-40:press SQUARE,75:stick 0 0;
+pad 0-34:press TRIANGLE,10:press RIGHT,18:press DOWN,70:stick 0 0;
+
+pad 0-34:press TRIANGLE,10:press UP,18:press RIGHT,68:stick 0 0;
+walk 193.58 364.13 132.906;
+walk 193.71 361.55 132.906;
+walk 194.52 360.13 132.906;
+walk 195.40 358.43 132.906;
+walk 195.17 356.39 132.906;
+walk 194.98 354.65 132.906;
+pad 0-35:press TRIANGLE,10:press RIGHT,18:press DOWN,260:stick 0 0;
+
+pad 0-34:press TRIANGLE,10:press UP,18:press RIGHT,66:stick 0 0;
+walk 198.3 354.32 132.906;
+walk 201.72 354.20 132.922;
+walk 205.25 354.15 132.95;
+walk 208.48 354.47 132.922;
+walk 210.66 354.80 132.95;
+face 0.65;
+pad 0-9:press SQUARE,40-45:press SQUARE,88:stick 0 0;
+
+walk 210.30 354.50 132.95;
+pad 0-35:press TRIANGLE,10:press UP,18:press RIGHT,67:stick 0 0;
+jump 208.5 353.75 132.922 1.0 single;
+pad 120:stick 0 0;
+walk 210.87 353.82 132.922;
+walk 212.31 353.77 132.922;
+walk 213.74 353.55 132.922;
+walk 214.03 353.22 132.922;
+walk 214.13 351.62 132.922;
+
+pad 0-38:press TRIANGLE,10:press RIGHT,18:press DOWN,90:stick 0 0;
+pad 175:stick 0 0;
+
+wait bridge-laser-sentry-cleared 240 actor 0ffd 739 253;
+pad 0-35:press TRIANGLE,10:press UP,18:press RIGHT,67:stick 0 0;
+walk 215.05 351.35 132.97;
+walk 216.57 350.83 132.93;
+walk 217.8 350.55 132.97;
+walk 219.0 350.50 132.97;
+pad 160:stick 0 0;
+
+pad 0-42:press TRIANGLE,10:press LEFT,85:stick 0 0;
+wait first-bridge-bot-crossing 1400 actor 0940 287 16;
+
+walk 218.75 348.65 132.954;
+walk 220.1 348.22 132.95;
+walk 222.0 347.60 132.95;
+walk 224.0 346.99 132.95;
+walk 226.9 346.05 133.0;
+pad 45:stick 0 0;
+
+walk 227.7 345.88 133.20;
+walk 230.3 345.2 133.20;
+walk 230.50 346.50 133.18;
+walk 232.50 348.50 133.20;
+walk 233.50 351.50 133.20;
+pad 0-38:press TRIANGLE,10:press RIGHT,18:press DOWN,90:stick 0 0;
+pad 165:stick 0 0;
+
+wait lift-sentry-cleared 240 actor 0ffd 751 253;
+walk 235.50 353.50 133.20;
+walk 236.50 356.50 133.00;
+walk 237.13 356.54 133.0;
+pad 0-6:press SQUARE,80:stick 0 0;
+
+wait lifter-bot-acquired 240 actor 093c 286 4;
+pad 0-35:press TRIANGLE,10:press UP,18:press RIGHT,67:stick 0 0;
+walk 236.00 354.00 133.20;
+walk 236.00 350.00 133.20;
+walk 236.00 346.00 133.19;
+walk 237.00 343.00 133.20;
+pad 0-42:press TRIANGLE,10:press RIGHT,85:stick 0 0;
+pad 130:stick 0 0;
+
+wait lift-block-raised 560 actor 0e87 516 2
