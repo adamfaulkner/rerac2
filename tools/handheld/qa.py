@@ -965,7 +965,7 @@ def report(args):
     objective_gap = False
     if args.objectives:
         from qa_objectives import report_objectives
-        objective_gap = report_objectives(args.output)
+        objective_gap = report_objectives(args.output, LEVELS)
     if args.check and (not plan.is_file() or pending or objective_gap or any(row['failures'] for row in rows)):
         raise SystemExit('QA assertions failed or the recorded suite is incomplete.')
 
