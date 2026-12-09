@@ -525,14 +525,14 @@ belonged to an older revision without the west lift controller.
 
 Use original walkthroughs to plan the journey from the ship to each objective,
 and use the disc mission table to keep an independent list of objectives the
-journey still needs to reach. The [Maktar walkthrough](https://lisashea.com/gaming/w/rc2/rc2walk_4.html)
-describes two different trips from the ship. The west route continues across
+journey still needs to reach. The Maktar walkthrough describes two different
+trips from the ship. The west route continues across
 the lift and taxi toward the arena. The east route leads through the security
 doors toward the Jamming Array. Each step in either route uses ordinary
 movement, controller interactions, or a wait for observed gameplay state.
 Validate an interaction at the destination it makes usable. Save images from
 both sides of the interaction so a working collision route can also be checked
-for missing geometry.
+for missing geometry. [Maktar walkthrough](https://lisashea.com/gaming/w/rc2/rc2walk_4.html)
 
 A continuous journey starts from Aranos with the original equipment, accepts
 scenes and menus, and retains earned items and story flags between levels.
@@ -575,3 +575,24 @@ from the exit approach. See `aranos-opening-v200/` and
 The production candidate in `arm-update/` passes the pinned MuOS ABI and
 Cortex-A53 loader checks. Against the last recorded installed candidate's
 manifest, only the executable needs replacement.
+
+A follow-up QA build reused the same mounted Cargo target directory as the
+historical control. The actor trace showed that it had linked the control's
+gameplay crate. Rebuild the swapped gameplay crate before taking another
+result, or use separate target directories for the candidate and control.
+
+The broader regression sample covers the Aranos-to-Oozla transition, the
+Dynamo pickup, the Endako Electrolyzer board, the Barlow hoverbike start
+and the Tabora canyon. The first Tabora run reached the last climb as its
+test budget expired. The repeat with time for the opening scenes reached
+the upper platform. Both attempts retain their evidence in
+`cross-section-current-v200/` and `tabora-canyon-budget-v200/`.
+
+The updated east route waits for the moving bot to enter Tractor Beam
+range and approaches the first pressure pad in a straight line. It passed
+all 56 steps with the frame-exact clock on v1.01 and v2.00. The elapsed
+clock passed the west crossing. In the latest east elapsed pilot,
+a group of enemies surrounded Ratchet before the first security
+door. The captured frame identifies where the route needs an explicit
+combat sequence. See `east-aligned-exact-v200/`, `east-aligned-exact-v101/`,
+`maktar-elapsed-v200/`, and `east-aligned-elapsed-v200/`.

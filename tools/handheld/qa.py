@@ -229,7 +229,7 @@ BRANCHES = {
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-west-dock.txt'),
     }, {2}),
     'maktar-east-security': (2, {
-        'RC_QA_TICKS': '8000', 'RC_QA_CAPTURE_EVERY': '120', 'RC_QA_JOURNEY': '1',
+        'RC_QA_TICKS': '10200', 'RC_QA_CAPTURE_EVERY': '120', 'RC_QA_JOURNEY': '1',
         'RC_GIVE_ITEMS': '42,46',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-east-security.txt'),
     }, {2}),
