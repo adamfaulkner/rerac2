@@ -1,0 +1,27 @@
+# Start a new game on Aranos and follow the store, Wupash, arena and Endako branches.
+include aranos-escape.txt
+
+# Oozla, the scientist, the Dynamo and the Megacorp store.
+include oozla-store-approach.txt
+include oozla-store-floor.txt
+include oozla-outlet-crates.txt
+include oozla-store-return.txt
+include oozla-board-for-maktar.txt
+include wupash-to-maktar.txt
+
+# Maktar, the west dock, the arena and the energy bridges.
+include maktar-west-dock.txt
+include maktar-west-ladder.txt
+include maktar-wall-jump.txt
+include maktar-shaft-to-arena.txt
+include maktar-electrolyzer-challenge.txt
+include maktar-arena-exit.txt
+include maktar-return-bridges.txt
+include maktar-return-to-ship.txt
+include maktar-board-for-endako.txt
+
+# Endako, the first two panels and the crate crossing.
+include endako-entry-panel.txt
+include endako-first-crane.txt
+include endako-first-crane-crate.txt
+include endako-first-crane-exit.txt

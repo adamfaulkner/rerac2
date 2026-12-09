@@ -142,8 +142,22 @@ OOZLA_DYNAMO_GATES_ROUTE = OOZLA_FIRST_DYNAMO_LIFT + """;
     walk 388.4 599.7 119
 """
 
-def read_route(path):
-    return '\n'.join(line.split('#', 1)[0].strip() for line in path.read_text().splitlines()).strip().rstrip(';')
+def read_route(path, parents=()):
+    path = path.resolve()
+    if path in parents:
+        raise ValueError(f'Circular route include at {path}')
+    parts = []
+    pending = []
+    for raw in path.read_text().splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if line.startswith('include '):
+            parts.append('\n'.join(pending).strip().rstrip(';'))
+            pending.clear()
+            parts.append(read_route(path.parent / line.removeprefix('include ').strip(), (*parents, path)))
+        elif line:
+            pending.append(line)
+    parts.append('\n'.join(pending).strip().rstrip(';'))
+    return ';\n'.join(part for part in parts if part)
 
 
 # Each level starts from its authored entry. Additional branches use normal pad

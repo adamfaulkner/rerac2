@@ -1,0 +1,17 @@
+# Use the placed crate to reach the upper walkway and cross into the heated corridor.
+walk 250.85 214.30 126;
+walk 251.25 212.1 126;
+walk 253.10 212.08 126;
+pad 0-7:press SQUARE,60:stick 0 0;
+walk 252.95 209.05 126.25 hold CIRCLE;
+jump 250.45 206.50 126.15 1.2;
+jump 247.24 204.70 122 1.7;
+walk 245.2 208.7 122;
+walk 241.1 208.55 122;
+jump 238.9 208.4 124.0 1.05 high;
+wait crate-top-foothold 160 location 238.9 208.4 124.0 1.1;
+jump 235.2 210.85 126.27 1.65 high;
+walk 234 213.55 126.27;
+walk 232.55 214.6 126.26;
+walk 231.1 214.45 126.26;
+jump 230.1 217.95 125.5 1.7
