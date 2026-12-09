@@ -1,0 +1,40 @@
+# Reach the western path from Barlow’s standard arrival.
+include barlow-village-gate.txt
+walk 192.3 327.0 53.0;
+walk 186.25 326.0 53.0;
+walk 182.0 325.70 53.0 hold SQUARE;
+walk 181.2 325.2 53.0;
+walk 182.2 329.85 53.05;
+walk 181.85 332.45 53.0;
+pad 40:stick 0 0;
+
+fight second-saur-beast 2400 0fb6+0ff8+08ba actor 08ba 300 253;
+fight second-saur-rider 2400 0fb6+0ff8 actor 0ff8 608 253;
+
+walk 180.50 333.50 53.00;
+walk 176.50 333.50 53.36;
+walk 172.50 333.50 54.68;
+walk 168.50 333.50 56.11;
+walk 168.00 330.00 57.07;
+walk 168.00 327.00 58.16;
+walk 164.00 327.00 59.16;
+walk 160.50 326.50 59.25;
+walk 159.50 323.50 59.25;
+walk 158.50 320.50 59.45;
+walk 156.00 319.00 59.64;
+walk 154.00 317.00 59.67;
+walk 153.00 314.00 59.67;
+walk 151.50 311.50 59.67;
+walk 150.50 308.50 59.67;
+walk 149.00 306.00 59.67;
+walk 149.00 302.00 59.45;
+walk 149.00 298.00 59.45;
+walk 149.00 294.00 59.45;
+walk 149.00 290.00 59.67;
+walk 149.00 286.00 59.00;
+walk 149.50 282.50 59.00;
+walk 149.50 278.50 59.20;
+walk 149.50 274.50 59.20;
+
+fight western-path-first-rider 2200 0ff8+0fb6 actor 0ff8 609 253;
+fight western-path-second-rider 2200 0ff8+0fb6 actor 0ff8 610 253
