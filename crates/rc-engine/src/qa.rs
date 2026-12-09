@@ -106,6 +106,10 @@ pub(crate) struct Survey {
     objectives: Option<objectives::Objectives>,
 }
 
+pub(crate) fn route_running(survey: Option<Res<Survey>>) -> bool {
+    survey.is_none_or(|survey| !survey.waiting_for_route())
+}
+
 #[derive(Clone, Copy)]
 struct FrameState {
     level_tick: u64,
