@@ -1,7 +1,7 @@
 //! Grounded route steps driven through the same pad and physics as ordinary play.
 
 use crate::{input_map::{button_named, Script}, play::Play};
-use rc_game::{hero::physics::{add, dist, dot, len, scale, sub, sub_rot, unit, V3}, moby::{classes::space, mode}, pad::{button, PadInput}, travel::Phase};
+use rc_game::{hero::physics::{add, cross, dist, dot, len, scale, sub, sub_rot, unit, V3}, moby::{classes::space, mode}, pad::{button, PadInput}, travel::Phase};
 
 const WALK_STALL_TICKS: u16 = 720;
 const JUMP_LIMIT_TICKS: u64 = 600;
@@ -9,11 +9,32 @@ const JUMP_LIMIT_TICKS: u64 = 600;
 #[derive(Debug)]
 enum Step {
     Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16> },
-    Jump { goal: V3, radius: f32, high: bool },
+    Jump { goal: V3, radius: f32, timing: JumpTiming },
     Face(f32),
     Pad(Script),
     Menu(Script),
     Wait { label: String, budget: u64, condition: Condition, input: WaitInput },
+}
+
+#[derive(Clone, Copy, Debug)]
+enum JumpTiming {
+    Double,
+    High,
+    Single,
+}
+
+impl JumpTiming {
+    fn last_press(self) -> u64 {
+        match self { Self::Double => 23, Self::High => 40, Self::Single => 16 }
+    }
+
+    fn holds_cross(self, tick: u64) -> bool {
+        match self {
+            Self::Double => matches!(tick, 0..=6 | 17..=23),
+            Self::High => matches!(tick, 0..=16 | 29..=40),
+            Self::Single => tick <= 16,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -24,6 +45,7 @@ enum WaitInput {
     Fight(Vec<i16>),
     Shimmy,
     Crane,
+    TurnCrank,
 }
 
 #[derive(Debug)]
@@ -179,7 +201,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "engage" | "electrolyze" | "fight" | "shimmy" | "crane"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "engage" | "electrolyze" | "fight" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -191,13 +213,20 @@ impl Route {
                     ("shimmy", _) => anyhow::bail!("A shimmy needs a hanging location"),
                     ("crane", ["crane-at", ..]) => (WaitInput::Crane, condition),
                     ("crane", _) => anyhow::bail!("A crane move needs a crane location"),
+                    ("turn-crank", _) => (WaitInput::TurnCrank, condition),
                     ("fight", [classes, witness @ ..]) => {
                         let classes = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
                         (WaitInput::Fight(classes), witness)
                     }
                     _ => (WaitInput::Neutral, condition),
                 };
-                return Ok(Step::Wait { label: (*label).to_owned(), budget, condition: Condition::parse(condition)?, input });
+                let condition = Condition::parse(condition)?;
+                if matches!(input, WaitInput::TurnCrank) {
+                    anyhow::ensure!(matches!(condition, Condition::Actor {
+                        class: rc_game::moby::classes::level26::crank::CLASS, witness: ActorWitness::State(4), ..
+                    }), "A crank turn needs an authored crank in its finished state");
+                }
+                return Ok(Step::Wait { label: (*label).to_owned(), budget, condition, input });
             }
             if let ["face", yaw] = words.as_slice() {
                 let yaw: f32 = yaw.parse()?;
@@ -227,11 +256,16 @@ impl Route {
                     };
                     Ok(Step::Walk { goal, buttons: 0, obstacles, slalom })
                 }
-                ("jump", []) => Ok(Step::Jump { goal, radius: 0.9, high: false }),
-                ("jump", [radius] | [radius, "high"]) => {
+                ("jump", []) => Ok(Step::Jump { goal, radius: 0.9, timing: JumpTiming::Double }),
+                ("jump", [radius] | [radius, "high" | "single"]) => {
                     let radius: f32 = radius.parse()?;
                     anyhow::ensure!(radius.is_finite() && radius > 0.0, "Invalid landing radius: {step:?}");
-                    Ok(Step::Jump { goal, radius, high: rest.len() == 2 })
+                    let timing = match rest.get(1) {
+                        Some(&"high") => JumpTiming::High,
+                        Some(&"single") => JumpTiming::Single,
+                        _ => JumpTiming::Double,
+                    };
+                    Ok(Step::Jump { goal, radius, timing })
                 }
                 _ => anyhow::bail!("Invalid route step: {step:?}"),
             }
@@ -285,6 +319,7 @@ impl Route {
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
                                 WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
                                 WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
+                                WaitInput::TurnCrank if play.hero.state == 0x37 => crank_input(play, condition),
                                 WaitInput::Shimmy if traversing && matches!(hero.state, 0x18..=0x1a) => {
                                     let Condition::Hanging { centre, .. } = condition else { return neutral; };
                                     steer(pos, *centre, forward, 1.0)
@@ -341,7 +376,7 @@ impl Route {
                         return steer(pos, steer_to, forward, pace).press(buttons);
                     }
                 }
-                Step::Jump { goal, radius, high } => {
+                Step::Jump { goal, radius, timing } => {
                     let jump = self.jump.get_or_insert(Jump { queued: tick, takeoff: None, airborne: false });
                     if tick - jump.queued >= JUMP_LIMIT_TICKS {
                         println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"jump-stalled\",\"pos\":{pos:?}}}", self.reached);
@@ -355,10 +390,9 @@ impl Route {
                     }
                     let duration = tick - *jump.takeoff.get_or_insert(tick);
                     jump.airborne |= hero.air_ticks > 2;
-                    let last_press = if high { 40 } else { 23 };
                     // A tilting platform can briefly lose contact during jump wind-up.
-                    // Wait until both Cross pulses have run before judging the touchdown.
-                    if duration > last_press && jump.airborne && supported {
+                    // Wait until the scripted Cross input has run before judging the touchdown.
+                    if duration > timing.last_press() && jump.airborne && supported {
                         if !near(pos, goal, radius.max(2.0)) {
                             println!("RC_QA {{\"event\":\"route_miss\",\"level\":{level},\"tick\":{tick},\"index\":{},\"pos\":{pos:?}}}", self.reached);
                             self.abort();
@@ -375,8 +409,7 @@ impl Route {
                         let brake_at = [pos[0] + 7.0 * hero.vel[0], pos[1] + 7.0 * hero.vel[1], pos[2]];
                         let pace = (super::horizontal(brake_at, goal) * 1.4).min(1.0);
                         let input = steer(brake_at, goal, forward, pace);
-                        let cross = if high { matches!(duration, 0..=16 | 29..=40) } else { matches!(duration, 0..=6 | 17..=23) };
-                        return if cross { input.press(button::CROSS) } else { input };
+                        return if timing.holds_cross(duration) { input.press(button::CROSS) } else { input };
                     }
                 }
             }
@@ -417,6 +450,21 @@ fn crane_input(play: &Play, condition: &Condition) -> PadInput {
     let (side, ahead) = (heading - yaw).sin_cos();
     let pace = (distance * 0.6).clamp(0.27, 1.0);
     neutral.stick(-ahead * pace, side * pace)
+}
+
+fn crank_input(play: &Play, condition: &Condition) -> PadInput {
+    let neutral = PadInput::neutral();
+    let Condition::Actor { class, placement, .. } = *condition else { return neutral; };
+    let Some(crank) = play.mobys.as_ref().and_then(|mobys| mobys.world.mobys.iter()
+        .find(|m| m.o_class == class && m.pvar_index as i32 == placement && m.state == 2))
+    else { return neutral; };
+    let around = cross(crank.rows[2], sub(play.hero.pos, crank.pos));
+    let rows = play.game.cameras.hero_view().map_or(play.camera.rows, |view| view.1);
+    let x = -dot(around, rows[1]);
+    let y = -dot(around, rows[0]);
+    let length = x.hypot(y);
+    if length <= 1e-4 { return neutral; }
+    neutral.stick(x / length, y / length)
 }
 
 fn obstacle_course(play: &Play, goal: V3, obstacles: &[i16], slalom: Option<i16>) -> (V3, bool) {
@@ -542,7 +590,9 @@ mod tests {
             if classes == &[0x09ca, 0x0b22]));
         assert!(Route::parse("fight arena-win 10000 09ca+xyz item 38").is_err());
         let jump = Route::parse("jump 423.1 433.5 113.52 1.55 high").unwrap();
-        assert!(matches!(jump.steps[0], Step::Jump { high: true, .. }));
+        assert!(matches!(jump.steps[0], Step::Jump { timing: JumpTiming::High, .. }));
+        let single = Route::parse("jump 350.15 344.91 110.65 1.4 single").unwrap();
+        assert!(matches!(single.steps[0], Step::Jump { timing: JumpTiming::Single, .. }));
         let shimmy = Route::parse("shimmy ladder 850 hanging 608.1 710.87 107.6 0.55").unwrap();
         assert!(matches!(shimmy.steps[0], Step::Wait { input: WaitInput::Shimmy, condition: Condition::Hanging { .. }, .. }));
         assert!(Route::parse("shimmy ladder 850 location 608.1 710.87 107.6 0.55").is_err());
@@ -550,6 +600,9 @@ mod tests {
         assert!(matches!(crane.steps[0], Step::Wait { input: WaitInput::Crane,
             condition: Condition::Actor { class: CRANE_CLASS, placement: 295, witness: ActorWitness::CraneAt { .. } }, .. }));
         assert!(Route::parse("crane crate 800 crane-at 295 247.49 195.62 NaN").is_err());
+        let crank = Route::parse("turn-crank transponder 980 actor 0118 9 4").unwrap();
+        assert!(matches!(crank.steps[0], Step::Wait { input: WaitInput::TurnCrank, .. }));
+        assert!(Route::parse("turn-crank transponder 980 actor 0118 9 2").is_err());
         assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
     }
 

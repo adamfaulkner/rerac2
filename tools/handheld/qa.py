@@ -213,6 +213,11 @@ BRANCHES = {
                                 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_TICKS': '520',
                                 'RC_MOBY_TRACE': '47', 'RC_MOBY_TRACE_EVERY': '3',
                                 'RC_PLAY_SCRIPT': '70-420:press R1,76:press SQUARE,210:press SQUARE,315:press SQUARE'}, {1}),
+    'oozla-snapper-staircase': (1, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '352.80716,347.04773,108.984375,-2.32',
+        'RC_QA_TICKS': '2000', 'RC_QA_CAPTURE_EVERY': '14', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'oozla-snapper-staircase.txt'),
+    }, {1}),
     'maktar-dock-lift': (2, {
         'RC_QA_TICKS': '1550', 'RC_QA_CAPTURE_EVERY': '36',
         'RC_QA_ROUTE': """
@@ -370,6 +375,11 @@ BRANCHES = {
         'RC_QA_TICKS': '190', 'RC_QA_CAPTURE_EVERY': '12',
         'RC_PLAY_SCRIPT': '189:stick 0 0',
     }, {21}),
+    'jamming-array-first-crank': (26, {
+        'RC_SCENES': '0', 'RC_QA_TICKS': '2600', 'RC_QA_CAPTURE_EVERY': '25', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '0118,0a79', 'RC_MOBY_TRACE_EVERY': '24', 'RC_MOBY_PV': '30,34,38',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-first-crank.txt'),
+    }, {26}),
 }
 
 
