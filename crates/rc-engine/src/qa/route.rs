@@ -306,6 +306,16 @@ impl Route {
         Ok(())
     }
 
+    pub(super) fn replace_pending(&mut self, source: &str) -> anyhow::Result<()> {
+        let mut replacement = Self::parse(source)?;
+        self.steps.truncate(self.reached);
+        self.steps.append(&mut replacement.steps);
+        replacement.steps = std::mem::take(&mut self.steps);
+        replacement.reached = self.reached;
+        *self = replacement;
+        Ok(())
+    }
+
     pub(super) fn finished(&self) -> bool { self.failed || self.reached == self.steps.len() }
 
     pub(super) fn controls_ledge(&self) -> bool {
@@ -836,5 +846,21 @@ mod tests {
         let mut route = Route::parse("walk 200.25 274.1 128.875").unwrap();
         route.append("walk 200.5 272.2 128; walk 203 270.4 128;\n").unwrap();
         assert_eq!(route.progress(), (0, 3));
+    }
+
+    #[test]
+    fn retry_replaces_only_pending_steps_and_resets_their_budget() {
+        let mut route = Route::parse("walk 200 274 128; wait stuck 20 flag 6; walk 203 270 128").unwrap();
+        route.reached = 1;
+        route.wait_started = Some(40);
+        route.abort();
+        assert!(route.replace_pending("invalid").is_err());
+        assert!(route.finished());
+        route.replace_pending("wait recovered 20 flag 6").unwrap();
+        assert_eq!(route.progress(), (1, 2));
+        assert!(!route.finished());
+        assert!(route.wait_started.is_none());
+        assert!(matches!(route.steps[0], Step::Walk { .. }));
+        assert!(matches!(&route.steps[1], Step::Wait { label, .. } if label == "recovered"));
     }
 }

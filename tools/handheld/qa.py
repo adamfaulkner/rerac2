@@ -732,6 +732,8 @@ def plan_cases(args):
         extra = {'RC_QA_ROUTE': route, 'RC_QA_OBJECTIVES': '1', 'RC_QA_JOURNEY': '1'}
         if feed := getattr(args, 'journey_feed', None):
             extra['RC_QA_ROUTE_FEED'] = str(feed)
+            if args.journey_retry:
+                extra['RC_QA_ROUTE_RETRY'] = '1'
         if args.carried_items:
             if level == 0:
                 raise SystemExit('The opening-level journey starts with the original loadout.')
@@ -875,13 +877,21 @@ def inspect_case(folder, returncode, log):
                   review=review, capture_count=len(filenames), checkpoints=checkpoint_coverage(events, case['env']))
     if guided:
         result['route_gates'] = [event for event in events if event['event'] == 'route_gate']
-        route_parts = [case['env']['RC_QA_ROUTE']]
-        route_parts.extend(event['route'] for event in events if event['event'] == 'route_append')
-        steps = [step.strip() for part in route_parts for step in part.split(';') if step.strip()]
+        accepted = [event for event in events if event['event'] in ('route_append', 'route_retry')]
+        retries = [event for event in accepted if event['event'] == 'route_retry']
+        if retries:
+            result['route_retries'] = retries
+            failures.append('guided route required a live correction')
+        split_steps = lambda route: [step.strip() for step in route.split(';') if step.strip()]
+        steps = split_steps(case['env']['RC_QA_ROUTE'])
+        for event in accepted:
+            steps[event['index']:] = split_steps(event['route'])
         last_step = next((event for event in reversed(events) if event['event'] == 'route_step'), None)
         index = end.get('route_steps', last_step['index'] + 1 if last_step else 0)
         if index < len(steps):
-            block = next((event for event in reversed(events) if event['event'] in ('route_blocked', 'route_miss')), None)
+            last_retry = retries[-1]['tick'] if retries else -1
+            block = next((event for event in reversed(events) if event['event'] in ('route_blocked', 'route_miss')
+                          and event['index'] == index and event['tick'] >= last_retry), None)
             last_view = views[-1] if views else {}
             if block:
                 last_view = next((view for view in views if any(trigger['event'] == block['event']
@@ -1116,6 +1126,8 @@ def main():
             mode.add_argument('--journey', type=lambda p: Path(p).resolve(strict=True), help='drive one controller route across levels in a single game session')
             mode.add_argument('--journey-feed', type=lambda p: Path(p).resolve(strict=True),
                               help='wait for numbered route continuations in this directory while authoring a journey')
+            mode.add_argument('--journey-retry', action='store_true',
+                              help='pause after a blocked authoring step and accept a replacement route fragment')
             mode.add_argument('--carried-items', help='supply the carried loadout for an isolated journey that starts after Aranos')
             mode.add_argument('--objectives', action='store_true', help='record authored mission completion evidence in each local case')
         if command == 'handheld':
@@ -1131,6 +1143,8 @@ def main():
             parser.error('--carried-items requires --journey')
         if args.journey_feed and (not args.journey or not args.journey_feed.is_dir()):
             parser.error('--journey-feed requires --journey and an existing continuation directory')
+        if args.journey_retry and not args.journey_feed:
+            parser.error('--journey-retry requires --journey-feed')
     if args.task == 'handheld':
         from qa_transport import handheld
         handheld(args)
