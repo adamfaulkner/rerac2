@@ -147,6 +147,23 @@ pub struct PuzzleHud {
     pub state: u8,
 }
 
+impl PuzzleHud {
+    /// Whether a pulse about to reach an unlocked piece needs the player to flip it.
+    pub fn needs_flip(self, world: &MobyWorld, level: &crate::level::LevelData) -> bool {
+        self.state == 6 && world.mobys.get(self.moby).is_some_and(|panel| panel.state == 6)
+            && list(world, self.moby, pv::PULSES, pv::N_PULSES).into_iter().any(|id| {
+                let pulse = &world.mobys[id];
+                let Some(piece) = idx(world, pulse.pv_i(pulse::PIECE)).map(|i| &world.mobys[i]) else {
+                    return false;
+                };
+                if piece.pv_i(piece::LOCKED) != 0 || piece.pv_i(piece::RIGHT) != 0 { return false; }
+                usize::try_from(pulse.pv_i(pulse::PATH)).ok().and_then(|i| level.paths.get(i)).is_some_and(|path| {
+                    !path.is_empty() && pulse.pv_i(pulse::POINT).max(0) as usize + 1 >= path.len()
+                })
+            })
+    }
+}
+
 /// `sin(0x3f0fea69) / cos(0x3f0fea69)`: the view's tangent on the screen.
 pub fn tan() -> f32 {
     let a = f32::from_bits(0x3f0f_ea69);

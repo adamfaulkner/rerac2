@@ -260,11 +260,13 @@ BRANCHES = {
     'endako-electrolyzer': (3, {
         'RC_SCENES': '0', 'RC_HERO_AT': '276.17484,238.8451,127.23059,-1.9',
         'RC_GIVE_ITEMS': '38,30',
-        'RC_QA_TICKS': '1200', 'RC_QA_CAPTURE_FROM': '260', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_QA_TICKS': '1850', 'RC_QA_CAPTURE_FROM': '260', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1',
         'RC_MOBY_TRACE': '0896', 'RC_MOBY_TRACE_EVERY': '10', 'RC_MOBY_PV': '11c',
         'RC_QA_ROUTE': """
-            pad 24-28:press TRIANGLE,534:press CIRCLE,583:press CIRCLE,727:press CIRCLE,
-                877:press CIRCLE,1011:press CIRCLE,1080-1085:press TRIANGLE,1190:stick 0 0
+            pad 24-28:press TRIANGLE,45:stick 0 0;
+            electrolyze first-board-solved 1600 actor 0896 282 5;
+            wait normal-controls-return 180 playable 3;
+            pad 20:stick 0 0
         """,
     }, {3}),
     'barlow-hoverbike-entry': (4, {
@@ -611,7 +613,7 @@ def plan_cases(args):
         if level not in LEVELS or not re.fullmatch(r'[a-z0-9-]+', journey.stem):
             raise SystemExit('Set one starting level and use a journey filename with lowercase letters, digits and hyphens.')
         route = read_route(journey)
-        destinations = re.findall(r'(?:^|;)\s*(?:wait|engage)\s+\S+\s+\d+\s+playable\s+(\d+)\s*(?=;|$)', route)
+        destinations = re.findall(r'(?:^|;)\s*(?:wait|engage|electrolyze)\s+\S+\s+\d+\s+playable\s+(\d+)\s*(?=;|$)', route)
         required = {level, *map(int, destinations)}
         if not route or required - set(LEVELS):
             raise SystemExit(f'Invalid journey path {journey}')
