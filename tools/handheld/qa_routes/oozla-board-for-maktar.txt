@@ -1,0 +1,11 @@
+# From the landing clearing, jump onto the raised ship pad and select Maktar.
+walk 286.4 402.85 115;
+walk 284.15 405.4 115;
+walk 284.85 409.1 115;
+jump 282.25 410.95 115.45 1.25;
+walk 281.55 411.10 115.45;
+
+# Press Triangle once so the route can advance when the travel menu opens.
+pad 0:press TRIANGLE;
+wait oozla-travel-menu 1250 travel-menu;
+menu 18:press DOWN,57:press CROSS,94:press CROSS

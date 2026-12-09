@@ -1,0 +1,96 @@
+# From the first Dynamo lift, cross the store conveyors and climb to the timed platforms.
+walk 335.5 572.2 113.98;
+walk 335 578 113.98;
+walk 336.5 581 113.98;
+walk 341 581 114;
+walk 346.7 580.5 114;
+walk 348.8 575 114;
+walk 352.6 571.3 114;
+walk 354.44 569.91 114.3;
+pad 0-6:press CIRCLE,25:stick 0 0;
+walk 354.70 567.29 114.42;
+walk 354.70 567.29 118.1;
+pad 0-6:press CIRCLE,27:stick 0 0;
+walk 355.95 567.61 118.46;
+jump 360.4 569.15 118.0 1.45;
+pad 435:stick 0 0;
+walk 358.7 586.4 118.55;
+jump 358.7 589.2 117.95 1.55;
+walk 358.7 591 117.95;
+walk 359.3 596 117.95;
+walk 359.75 601.5 117.95;
+walk 360.7 604 117.95;
+
+# Activate both doors on the upper floor.
+pad 0-58:rstick 1 0,70-76:press CIRCLE,185:stick 0 0;
+walk 362.9 604.4 118.06;
+walk 366.3 604.7 117.98;
+walk 369.6 604.7 117.98;
+pad 0-6:press CIRCLE,34:stick 0 0;
+walk 372.0 604.7 117.50;
+jump 375.83 602.9 117.8 1.55;
+walk 375.83 601.8 117.8;
+walk 375.83 599.25 117.8;
+pad 0-56:rstick -1 0,68-74:press CIRCLE,89:stick 0 0;
+jump 379.0 598.65 118.54 1.6;
+walk 382.7 598.65 118.54;
+walk 386.0 598.8 118.5;
+walk 388.4 599.7 119;
+
+# Fight through the lower balcony and climb back up.
+walk 389.15 595.5 119;
+walk 389.7 589.2 119;
+walk 388.4 586.0 119;
+walk 380.1 586.0 119;
+walk 372.0 586.0 119;
+walk 368.35 583.1 119;
+walk 368.35 575.0 119;
+walk 368.35 567.0 119;
+face -1.5708;
+pad 0-5:press SQUARE,38-43:press SQUARE,76-81:press SQUARE,114:stick 0 0;
+walk 368.31 556.5 119;
+walk 368.31 551.1 119;
+walk 376 550.9 119;
+walk 384.5 550.9 119;
+walk 391.5 550.9 119;
+walk 392.9 550.9 119;
+jump 399.0 550.9 119 1.75;
+walk 401.1 552.9 119;
+
+# Re-equip the Dynamo after fighting with the wrench.
+pad 0-6:press CIRCLE,44:stick 0 0;
+walk 401.72 557.8 119;
+walk 401.72 560.15 119;
+
+# Confirm the Dynamo lock before using each timed switch.
+walk 400.15 562.2 119;
+face 1.5708;
+wait first-platform-lock 160 dynamo-lock 0cb5 635;
+pad 0-6:press CIRCLE,47:stick 0 0;
+wait first-platform-timer 90 actor 0cb5 635 2;
+wait first-platform-deployed 130 actor 0a00 368 4;
+jump 399.2 567.8 119 1.4;
+walk 399.45 568.8 119;
+wait second-platform-lock 160 dynamo-lock 0cb5 636;
+pad 0-6:press CIRCLE,47:stick 0 0;
+wait second-platform-timer 60 actor 0cb5 636 2;
+wait second-platform-deployed 130 actor 0a00 369 4;
+walk 399.6 569.45 119;
+jump 399.6 574.9 119 1.5;
+walk 399.45 575.8 119;
+wait third-platform-lock 160 dynamo-lock 0cb5 637;
+pad 0-6:press CIRCLE,47:stick 0 0;
+wait third-platform-timer 60 actor 0cb5 637 2;
+wait third-platform-deployed 130 actor 0a00 370 4;
+walk 399.6 576.5 119;
+jump 399.6 581.8 119 1.5;
+walk 399.45 582.7 119;
+wait fourth-platform-lock 160 dynamo-lock 0cb5 638;
+pad 0-6:press CIRCLE,47:stick 0 0;
+wait fourth-platform-timer 60 actor 0cb5 638 2;
+wait fourth-platform-deployed 130 actor 0a00 371 4;
+walk 399.6 583.4 119;
+jump 399.6 588.8 119 1.5;
+walk 399.6 590.35 119;
+jump 399.5 596.1 119 1.5;
+walk 401.8 600.60 119
