@@ -59,6 +59,7 @@ the same loadout.
 | `engage LABEL TICKS playable LEVEL` | Fly and fight using normal ship controls until gameplay starts at the destination. |
 | `fight LABEL TICKS CLASSES item ID` | Approach and attack active enemies with the held weapon or wrench throw until the reward is granted. Join the hexadecimal enemy classes with `+`. |
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |
+| `grab-ledge LABEL TICKS hanging X Y Z RADIUS` | Aim the jump toward the ledge using the current camera and wait for Ratchet to grab it. |
 | `shimmy LABEL TICKS hanging X Y Z RADIUS` | Steer Ratchet along a grabbed ledge without pulling up. |
 | `crane LABEL TICKS crane-at PVAR_INDEX X Y RADIUS` | Guide an active Endako crane with its normal camera-relative stick controls and wait for it to settle. Use a pad step to grab or release the load. |
 | `turn-crank LABEL TICKS actor 0118 PVAR_INDEX 4` | Turn an engaged Jamming Array crank by walking around it until the crank reaches its finished state. |

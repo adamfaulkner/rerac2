@@ -43,6 +43,7 @@ enum WaitInput {
     Flight,
     Electrolyzer,
     Fight(Vec<i16>),
+    GrabLedge,
     Shimmy,
     Crane,
     TurnCrank,
@@ -201,7 +202,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "engage" | "electrolyze" | "fight" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "engage" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -209,6 +210,8 @@ impl Route {
                 let (input, condition) = match (*action, condition) {
                     ("engage", _) => (WaitInput::Flight, condition),
                     ("electrolyze", _) => (WaitInput::Electrolyzer, condition),
+                    ("grab-ledge", ["hanging", ..]) => (WaitInput::GrabLedge, condition),
+                    ("grab-ledge", _) => anyhow::bail!("A ledge grab needs a hanging location"),
                     ("shimmy", ["hanging", ..]) => (WaitInput::Shimmy, condition),
                     ("shimmy", _) => anyhow::bail!("A shimmy needs a hanging location"),
                     ("crane", ["crane-at", ..]) => (WaitInput::Crane, condition),
@@ -278,7 +281,8 @@ impl Route {
     pub(super) fn finished(&self) -> bool { self.failed || self.reached == self.steps.len() }
 
     pub(super) fn controls_ledge(&self) -> bool {
-        !self.failed && matches!(self.steps.get(self.reached), Some(Step::Pad(_) | Step::Wait { input: WaitInput::Shimmy, .. }))
+        !self.failed && matches!(self.steps.get(self.reached),
+            Some(Step::Pad(_) | Step::Wait { input: WaitInput::GrabLedge | WaitInput::Shimmy, .. }))
     }
 
     pub(super) fn controls_menu(&self) -> bool {
@@ -320,6 +324,14 @@ impl Route {
                                 WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
                                 WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
                                 WaitInput::TurnCrank if play.hero.state == 0x37 => crank_input(play, condition),
+                                WaitInput::GrabLedge if traversing && !matches!(hero.state, 0x17..=0x1a) => {
+                                    let Condition::Hanging { centre, .. } = condition else { return neutral; };
+                                    let attempt_tick = (tick - start) % 100;
+                                    let input = steer(pos, *centre, forward, 1.0);
+                                    if JumpTiming::Double.holds_cross(attempt_tick) {
+                                        input.press(button::CROSS)
+                                    } else { input }
+                                }
                                 WaitInput::Shimmy if traversing && matches!(hero.state, 0x18..=0x1a) => {
                                     let Condition::Hanging { centre, .. } = condition else { return neutral; };
                                     steer(pos, *centre, forward, 1.0)
