@@ -201,9 +201,12 @@ impl Survey {
         }
         if scripted { return PadInput::neutral(); }
         if flight && self.route.is_none() { return flight_pad(self.active); }
+        let route_input = self.route_input(play, forward, true);
         // A ledge hang waits for a fresh Cross press. Keep the stick neutral so a
         // backwards jump cannot pull Ratchet off the ledge.
-        if matches!(hero.state, 0x17..=0x1b) && !self.route.as_ref().is_some_and(Route::using_pad_script) {
+        if matches!(hero.state, 0x17..=0x1b)
+            && self.route.as_ref().is_none_or(|route| !route.finished() && !route.using_pad_script())
+        {
             self.probe_from = None;
             self.jump_at = None;
             if matches!(hero.state, 0x18..=0x1a) && play.pad.held & button::CROSS == 0 {
@@ -212,7 +215,7 @@ impl Survey {
             }
             return PadInput::neutral();
         }
-        if let Some(input) = self.route_input(play, forward, true) { return input; }
+        if let Some(input) = route_input { return input; }
         let look = self.active % LOOK_TICKS >= LOOK_TICKS - 34;
         if look {
             self.probe_from = None;
