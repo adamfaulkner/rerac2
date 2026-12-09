@@ -217,8 +217,11 @@ pub struct MobyAnimPlugin;
 
 impl Plugin for MobyAnimPlugin {
     fn build(&self, app: &mut App) {
+        let animate = tick;
+        #[cfg(feature = "qa")]
+        let animate = animate.run_if(crate::qa::route_running);
         app.insert_resource(Time::<Fixed>::from_hz(60.0))
-            .add_systems(FixedUpdate, tick)
+            .add_systems(FixedUpdate, animate)
             .add_systems(PostUpdate, upload_palette.after(crate::moby_render::update_moby_occlusion));
     }
 }
