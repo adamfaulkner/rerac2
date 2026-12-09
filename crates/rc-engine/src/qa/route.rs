@@ -3,6 +3,8 @@
 use crate::{input_map::{button_named, Script}, play::Play};
 use rc_game::{hero::physics::{dist, dot, len, sub, sub_rot, V3}, moby::mode, pad::{button, PadInput}, travel::Phase};
 
+const WALK_STALL_TICKS: u16 = 720;
+
 #[derive(Debug)]
 enum Step {
     Walk(V3, u32),
@@ -96,6 +98,7 @@ pub(super) struct Route {
     jump: Option<Jump>,
     pad_tick: u64,
     wait_started: Option<u64>,
+    walk_progress: Option<WalkProgress>,
     mark: Option<&'static str>,
     failed: bool,
 }
@@ -104,6 +107,26 @@ pub(super) struct Route {
 struct Jump {
     started: u64,
     airborne: bool,
+}
+
+#[derive(Debug)]
+struct WalkProgress {
+    closest: f32,
+    stalled_ticks: u16,
+}
+
+impl WalkProgress {
+    fn stalled(&mut self, distance: f32) -> bool {
+        // Ignore the position jitter from pushing against an actor or wall.
+        // A working elevator counts as progress even with no horizontal movement.
+        if distance + 0.25 < self.closest {
+            self.closest = distance;
+            self.stalled_ticks = 0;
+        } else {
+            self.stalled_ticks += 1;
+        }
+        self.stalled_ticks >= WALK_STALL_TICKS
+    }
 }
 
 impl Route {
@@ -150,7 +173,7 @@ impl Route {
                 _ => anyhow::bail!("Invalid route step: {step:?}"),
             }
         }).collect::<anyhow::Result<Vec<_>>>()?;
-        Ok(Self { steps, reached: 0, jump: None, pad_tick: 0, wait_started: None, mark: None, failed: false })
+        Ok(Self { steps, reached: 0, jump: None, pad_tick: 0, wait_started: None, walk_progress: None, mark: None, failed: false })
     }
 
     pub(super) fn progress(&self) -> (usize, usize) { (self.reached, self.steps.len()) }
@@ -215,6 +238,14 @@ impl Route {
                 }
                 Step::Walk(goal, buttons) => {
                     if !supported || !near(pos, goal, 0.35) {
+                        let distance = dist(pos, goal);
+                        let progress = self.walk_progress.get_or_insert(WalkProgress { closest: distance, stalled_ticks: 0 });
+                        if progress.stalled(distance) {
+                            println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"walk-stalled\",\"pos\":{pos:?}}}", self.reached);
+                            self.abort();
+                            self.mark = Some("route_blocked");
+                            return neutral;
+                        }
                         // Keep a running approach when the next step is a jump.
                         let run_up = matches!(self.steps.get(self.reached + 1), Some(Step::Jump { .. }));
                         let pace = if run_up { 1.0 } else { (super::horizontal(pos, goal) * 1.5).min(1.0) };
@@ -255,6 +286,7 @@ impl Route {
             println!("RC_QA {{\"event\":\"route_step\",\"level\":{level},\"tick\":{tick},\"index\":{},\"pos\":{pos:?}}}", self.reached);
             self.reached += 1;
             self.jump = None;
+            self.walk_progress = None;
         }
         neutral
     }
@@ -291,6 +323,19 @@ mod tests {
             PadInput::neutral().stick(0.0, -1.0));
         assert_eq!(steer([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),
             PadInput::neutral().stick(1.0, 0.0));
+    }
+
+    #[test]
+    fn walk_stall_ignores_jitter_and_resets_after_progress() {
+        let mut progress = WalkProgress { closest: 7.0, stalled_ticks: 0 };
+        for _ in 1..WALK_STALL_TICKS {
+            assert!(!progress.stalled(6.9));
+        }
+        assert!(!progress.stalled(6.7));
+        for _ in 1..WALK_STALL_TICKS {
+            assert!(!progress.stalled(6.6));
+        }
+        assert!(progress.stalled(6.62));
     }
 
     #[test]
