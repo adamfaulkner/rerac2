@@ -1,6 +1,7 @@
 //! The Lancer's shot, class 0xbfe (spawned by `0x3e3600`, update L00 `0x3e3990`): a small spinning blob from the
-//! muzzle at the row's speed (60 / s), toward the lock's aim point or along Ratchet's facing (`0x18a580`), for range /
-//! speed ticks. Each tick in flight (state 0) it turns to the lock while the lock lives, steps, spins (its rows from
+//! muzzle at the row's speed (60 / s), toward the lock's aim point, the first-person view (`0x380ef8`), or along
+//! Ratchet's facing (`0x18a580`), for range / speed ticks. Each tick in flight (state 0) it turns to the lock while
+//! the lock lives, steps, spins (its rows from
 //! random angles, each scaled by 0.35 + 0.15·sin of its own phase, `0x3e4d10`) and tests the step's line (`0x2de878`,
 //! Ratchet ignored) with the row's damage: a hit — a moby takes the hit — plays its class sound 0; a hit or the end of
 //! its time hides it (state 1) and 6 ticks later it is deleted. Out of the world's 2..1021 box it is deleted at once.
@@ -24,8 +25,7 @@
 //! velocity before each step (`0x37f618`), its place rides the level's moving frame after the step and its trail's points
 //! before the trail's push (`0x380e08`), and the tracker is given back when it goes (`0x37f5f8`).
 //!
-//! Not ported: the impact's `+0x98` test (a moby without its collision takes the moby impact here), the first-person
-//! aim (`0x380ef8`).
+//! Not ported: the impact's `+0x98` test (a moby without its collision takes the moby impact here).
 
 use crate::hero::items::{row, LANCER};
 use crate::hero::physics::{add, len, scale, sub, V3};
@@ -59,6 +59,9 @@ pub fn spawn(w: &mut MobyWorld, ctx: &mut Ctx, range: f32, at: V3, owner: usize,
     let speed = r.speed / 60.0;
     let vel = match target {
         Some(t) if w.mobys.get(t).is_some() => scale(normalize(sub(aim::aim_point(w, t), at)), speed),
+        _ if ctx.hero.items.fp.on => {
+            super::pulse_rifle::view_aim(ctx, at, speed, 30.0, f32::from_bits(0x3eb2_b8c4))
+        }
         _ => scale(normalize(ctx.hero.rows[0]), speed),
     };
     let id = w.create(SHOT_CLASS);
@@ -97,6 +100,43 @@ pub fn spawn(w: &mut MobyWorld, ctx: &mut Ctx, range: f32, at: V3, owner: usize,
     let k = crate::gravity::track(w, ctx.hero, id, None, [1.0; 3]);
     w.mobys[id].set_pv_i(0x34, k);
     w.rebuild(id, &*ctx.host);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct LookHost;
+
+    impl crate::moby::MobyHost for LookHost {
+        fn camera_rows(&self) -> [V3; 3] {
+            crate::hero::physics::euler_rows([0.0, -0.2, 0.0])
+        }
+    }
+
+    #[test]
+    fn first_person_lancer_shot_follows_the_camera_pitch() {
+        let mut world = MobyWorld::new(vec![crate::moby::ClassInfo {
+            o_class: SHOT_CLASS, scale: 1.0, ..Default::default()
+        }]);
+        let owner = world.create(crate::hero::items::LANCER_CLASS);
+        let mut host = LookHost;
+        let mut hero = crate::hero::Hero::new();
+        let mut game = crate::game::GameState::default();
+        let level = crate::level::LevelData::default();
+        let mut ctx = Ctx {
+            host: &mut host, hero: &mut hero, game: &mut game, coll: None, scene: None,
+            hero_moby: None, hero_view: Default::default(), level: &level, parts: None, view: None,
+        };
+
+        spawn(&mut world, &mut ctx, 20.0, [0.0; 3], owner, None);
+        assert_eq!(world.mobys.last().unwrap().pv_v(0x20), [1.0, 0.0, 0.0]);
+
+        ctx.hero.items.fp.on = true;
+        spawn(&mut world, &mut ctx, 20.0, [0.0; 3], owner, None);
+        let velocity = world.mobys.last().unwrap().pv_v(0x20);
+        assert!(len(sub(velocity, ctx.host.camera_rows()[0])) < 1e-5, "{velocity:?}");
+    }
 }
 
 /// Gone: its tracker given back (`0x37f5f8`), deleted.
