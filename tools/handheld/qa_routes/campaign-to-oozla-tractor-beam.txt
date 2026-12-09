@@ -1,0 +1,12 @@
+# Start a new game and earn the Tractor Beam with bolts collected along the way.
+include aranos-escape.txt
+include oozla-store-approach.txt
+include oozla-store-floor.txt
+include oozla-outlet-crates.txt
+include oozla-store-return.txt
+
+# Close the ship prompt and take the other path into the ruins.
+pad 0-25:press TRIANGLE,12:press UP,45:stick 0 0;
+include oozla-ruins-approach.txt
+include oozla-ruins-shelf.txt
+include oozla-ruins-to-tractor-beam.txt
