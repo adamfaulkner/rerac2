@@ -55,7 +55,7 @@ enum Condition {
     Playable(i32),
     Item(usize),
     Planet(usize),
-    Flag(usize),
+    Flag { index: usize, mask: u8 },
     Scene(usize),
     Actor { class: i16, placement: i32, witness: ActorWitness },
     Location { centre: V3, radius: f32 },
@@ -80,7 +80,12 @@ impl Condition {
             ["playable", level] => Self::Playable(level.parse()?),
             ["item", item] => Self::Item(item.parse()?),
             ["planet", planet] => Self::Planet(planet.parse()?),
-            ["flag", flag] => Self::Flag(flag.parse()?),
+            ["flag", index] => Self::Flag { index: index.parse()?, mask: u8::MAX },
+            ["flag-bit", index, bit] => {
+                let bit: u32 = bit.parse()?;
+                let mask = 1u8.checked_shl(bit).ok_or_else(|| anyhow::anyhow!("Route flag bit must be between 0 and 7"))?;
+                Self::Flag { index: index.parse()?, mask }
+            }
             ["scene", scene] => Self::Scene(scene.parse()?),
             [kind @ ("actor" | "actor-ahead"), class, placement, value] => Self::Actor {
                 class: i16::from_str_radix(class.trim_start_matches("0x"), 16)?,
@@ -123,7 +128,7 @@ impl Condition {
             Self::Playable(level) => traversing && game.level == level,
             Self::Item(item) => game.items.get(item).is_some_and(|&value| value != 0),
             Self::Planet(planet) => game.planets.get(planet).is_some_and(|&value| value != 0),
-            Self::Flag(flag) => game.flags.get(flag).is_some_and(|&value| value != 0),
+            Self::Flag { index, mask } => game.flags.get(index).is_some_and(|&value| value & mask != 0),
             Self::Scene(scene) => game.scenes_seen.get(scene).copied().unwrap_or(false),
             Self::Actor { class, placement, ref witness } => play.mobys.as_ref().is_some_and(|mobys| {
                 mobys.world.mobys.iter().filter(|m| m.o_class == class && m.pvar_index as i32 == placement).any(|m| {

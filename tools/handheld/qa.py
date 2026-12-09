@@ -379,6 +379,15 @@ BRANCHES = {
         'RC_QA_TICKS': '190', 'RC_QA_CAPTURE_EVERY': '12',
         'RC_PLAY_SCRIPT': '189:stick 0 0',
     }, {21}),
+    'grelbin-cave-exit-marker': (19, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '214.75,295.50,305.98,-1.5708',
+        'RC_QA_TICKS': '1400', 'RC_QA_CAPTURE_EVERY': '28', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': """
+            walk 214.75 293.25 305.98;
+            walk 214.75 291.50 305.98;
+            wait cave-complete 250 flag-bit 154 2
+        """,
+    }, {19}),
     'museum-exhibit-camera-near': (21, {
         'RC_SCENES': '0', 'RC_HERO_AT': '255.29175,249.48595,72.375,1.3471262',
         'RC_QA_TICKS': '190', 'RC_QA_CAPTURE_EVERY': '12',
