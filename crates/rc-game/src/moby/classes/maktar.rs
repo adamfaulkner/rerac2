@@ -30,7 +30,7 @@
 //! Not ported (the lock puzzle): the catapult's draw `0x3eae18` and its aiming camera.
 //!
 //! Not ported (the rides): 0x0bf6's hero word `0x18a032` = 2 on the prompt (no reader found), its `0x152c26` = 1 on the
-//! return from the Jamming Array (a ship-mode byte), the scenes' end callback `0x405ec0` on the Jamming Array; 0x0c8f's debug prints and
+//! return from the Jamming Array (a ship-mode byte), 0x0c8f's debug prints and
 //! `0x18c0d6` = 1 as Ratchet boards.
 //!
 //! The Electrolyzer's puzzle 0x0896 (`0x3c3b80`, two here) is crate::moby::classes::electrolyzer: its group's
@@ -1909,8 +1909,8 @@ pub fn update_0c51(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
 /// frame gets the prompt (owner 8: on the Jamming Array 0x1303, else 0x131f with the mission done or 0x1302); △ makes
 /// the checkpoint and leaves for the other level (`0x2f9080(level, 1)`; to the Jamming Array the flag `0x1395b9`
 /// set). On the Jamming Array, its mission done and Barlow not yet unlocked, it queues the scene 0xa7, the movie 4
-/// and the scene 0xa8, starts them, clears the no-item area (`0x18c310`), unlocks Barlow (`0x326b28(4)`) and stops
-/// (3).
+/// and the scene 0xa8, starts them, clears the no-item area (`0x18c310`) and unlocks Barlow (`0x326b28(4)`).
+/// After the chain (state 3), the v2.00 Array callback `0x3d41e8` takes Ratchet back to Maktar with a save.
 pub fn update_0bf6(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let level = ctx.game.level;
     match w.mobys[id].state {
@@ -1920,7 +1920,11 @@ pub fn update_0bf6(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             let m = &mut w.mobys[id];
             m.set_state(1, -1);
             m.alpha = 0xff;
-            if level == 0x1a { m.draw_dist = 0xff; }
+            if level == 0x1a {
+                m.draw_dist = 0xff;
+                // The sixth transponder and the end of the scene chain can occur offscreen.
+                m.update_dist = 0xff;
+            }
             let (p, r) = (m.pos, m.rot);
             m.set_pv_v(0x20, p);
             m.set_pv_v(0x30, r);
@@ -1946,6 +1950,14 @@ pub fn update_0bf6(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             }
         }
         1 => {}
+        3 if level == 0x1a => {
+            let g = &mut *ctx.game;
+            if g.scenes.mode == crate::scene::PLAY && g.scenes.pending == crate::scene::NONE && !g.scenes.queue.busy {
+                take_jamming_shuttle(g, 2);
+                w.mobys[id].set_state(4, -1);
+            }
+            return;
+        }
         _ => return,
     }
     if ctx.hero.ground_moby == Some(id) && ctx.hero.grounded_ticks != 0 && local_of(w, id, ctx.hero.pos)[2] < -0.6 {
@@ -1960,8 +1972,7 @@ pub fn update_0bf6(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         if ctx.hero.items.pressed & crate::pad::button::TRIANGLE != 0 {
             let (p, r) = (ctx.hero.pos, ctx.hero.rot);
             ctx.game.save_checkpoint(p, r);
-            ctx.game.go_to_level(to, true);
-            if to == 0x1a { set_flag(ctx.game, 1, 1); }
+            take_jamming_shuttle(ctx.game, to);
         }
     }
     let g = &mut *ctx.game;
@@ -1972,6 +1983,65 @@ pub fn update_0bf6(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         g.no_item_area = false;
         g.unlock_planet(4);
         w.mobys[id].set_state(3, -1);
+    }
+}
+
+fn take_jamming_shuttle(game: &mut crate::game::GameState, to: i32) {
+    if to == 0x1a {
+        set_flag(game, 1, 1);
+    } else {
+        set_flag(game, 0x71, 0x1a);
+    }
+    game.go_to_level(to, true);
+}
+
+#[cfg(test)]
+mod jamming_shuttle_tests {
+    use super::*;
+    use crate::scene::{MOVIE, PLAY, SCENE};
+
+    struct Host;
+    impl crate::moby::MobyHost for Host {}
+
+    #[test]
+    fn completed_array_returns_to_maktar_after_the_scene_chain() {
+        let mut world = MobyWorld::new(Vec::new());
+        let shuttle = world.create(0x0bf6);
+        world.mobys[shuttle].mission = 0;
+        let mut host = Host;
+        let mut hero = crate::hero::Hero::new();
+        hero.hp = 4;
+        let mut game = crate::game::GameState { level: 0x1a, ..Default::default() };
+        let level = crate::level::LevelData::default();
+        let mut ctx = Ctx {
+            host: &mut host, hero: &mut hero, game: &mut game, coll: None, scene: None,
+            hero_moby: None, hero_view: Default::default(), level: &level, parts: None, view: None,
+        };
+        ctx.game.mission_done(0);
+        update_0bf6(&mut world, shuttle, &mut ctx);
+        assert_eq!(world.mobys[shuttle].state, 3);
+        assert_eq!(world.mobys[shuttle].update_dist, 0xff);
+        assert_ne!(ctx.game.planets[4], 0);
+        for _ in 0..16 { ctx.game.scenes.switch(ctx.hero.hp); }
+        assert_eq!(ctx.game.scenes.mode, SCENE);
+        assert!(ctx.game.scenes.start_queue(ctx.hero.hp));
+        ctx.game.scenes.switch(ctx.hero.hp);
+        assert_eq!(ctx.game.scenes.mode, MOVIE);
+        update_0bf6(&mut world, shuttle, &mut ctx);
+        assert_eq!(ctx.game.next_level, None);
+
+        ctx.game.scenes.movie_done(false, ctx.hero.hp, &mut ctx.game.scenes_seen);
+        ctx.game.scenes.switch(ctx.hero.hp);
+        assert_eq!(ctx.game.scenes.mode, SCENE);
+        update_0bf6(&mut world, shuttle, &mut ctx);
+        assert_eq!(ctx.game.next_level, None);
+        assert!(ctx.game.scenes.pop(ctx.hero.hp));
+        ctx.game.scenes.switch(ctx.hero.hp);
+        assert_eq!(ctx.game.scenes.mode, PLAY);
+        update_0bf6(&mut world, shuttle, &mut ctx);
+        assert_eq!(ctx.game.next_level, Some(2));
+        assert!(ctx.game.next_level_save);
+        assert_eq!(flag(ctx.game, 0x71), 0x1a);
     }
 }
 
