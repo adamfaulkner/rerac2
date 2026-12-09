@@ -511,10 +511,14 @@ fn flight_combat(play: &Play) -> PadInput {
     // Flight strips the first 0.3 of the vertical stick's range.
     let ly = if pitch.abs() < 0.005 { 0.0 } else { (0.3 + 0.7 * (pitch.abs() * 1.5).sqrt().min(1.0)).copysign(pitch) };
     let mut pad = PadInput::neutral().stick(lx, ly);
+    // Fighters can outrun cruise speed. Close the gap while pointed toward the target.
+    if distance > 48.0 && yaw.abs() < 0.32 && pitch.abs() < 0.25 {
+        pad = pad.press(button::SQUARE);
+    }
     if yaw.abs() < 0.12 && pitch.abs() < 0.12 {
         pad = pad.press(button::CROSS);
-        if distance < 45.0 { pad = pad.press(button::CIRCLE); }
     }
+    if ship.has_missile_lock() { pad = pad.press(button::CIRCLE); }
     pad
 }
 
