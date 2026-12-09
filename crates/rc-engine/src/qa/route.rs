@@ -202,6 +202,8 @@ impl WalkProgress {
 
 impl Route {
     pub(super) fn parse(route: &str) -> anyhow::Result<Self> {
+        let route = route.trim();
+        let route = route.strip_suffix(';').unwrap_or(route);
         let steps = route.split(';').map(|step| {
             if let Some((action @ ("pad" | "menu"), instructions)) = step.trim().split_once(char::is_whitespace) {
                 let script = Script::parse(instructions).map_err(anyhow::Error::msg)?;
@@ -752,6 +754,7 @@ mod tests {
     #[test]
     fn rejects_invalid_route_steps() {
         assert!(Route::parse("walk 1 2 3; jump 4 5 6").is_ok());
+        assert!(Route::parse("walk 1 2 3;; jump 4 5 6").is_err());
         assert!(Route::parse("walk 1 2 3 vault 0a9e+0a9f").is_ok());
         assert!(Route::parse("walk 1 2 3 vault 0a9e slalom 0a9f").is_ok());
         assert!(Route::parse("walk 1 2 3 vault crate").is_err());
@@ -762,5 +765,12 @@ mod tests {
         assert!(Route::parse("jump NaN 0 0").is_err());
         assert!(Route::parse("swim 1 2 3").is_err());
         assert!(Route::parse("").is_err());
+    }
+
+    #[test]
+    fn appends_route_feed_with_final_separator() {
+        let mut route = Route::parse("walk 200.25 274.1 128.875").unwrap();
+        route.append("walk 200.5 272.2 128; walk 203 270.4 128;\n").unwrap();
+        assert_eq!(route.progress(), (0, 3));
     }
 }
