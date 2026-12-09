@@ -1,0 +1,19 @@
+# From the fixed floor after the four timed platforms, climb to the final switch.
+walk 401.8 606.5 119;
+walk 401.4 616.7 119;
+walk 398 616.7 119;
+walk 393.95 616.7 119;
+jump 391.3 616.7 121.25 1.35;
+walk 390.66 616.7 121.25;
+jump 387.9 616.7 123 1.3;
+walk 386.95 616.65 123;
+pad 32-40:press CIRCLE,53:stick 0 0;
+wait outlet-switch-activates 110 actor 0cb5 643 2;
+# Enter immediately so the gate stays open through the moving racks.
+walk 383.9 616.68 123;
+walk 381.3 616.7 123;
+walk 351.0 616.65 123 vault 0a9e slalom 0a9f;
+walk 346.7 618.8 123;
+walk 343.6 623.0 123;
+wait maktar-coordinates 6500 planet 2;
+wait outlet-scene-completes 1500 playable 1

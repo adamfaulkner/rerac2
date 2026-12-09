@@ -1,13 +1,13 @@
 //! Grounded route steps driven through the same pad and physics as ordinary play.
 
 use crate::{input_map::{button_named, Script}, play::Play};
-use rc_game::{hero::physics::{dist, dot, len, sub, sub_rot, V3}, moby::{classes::space, mode}, pad::{button, PadInput}, travel::Phase};
+use rc_game::{hero::physics::{add, dist, dot, len, scale, sub, sub_rot, unit, V3}, moby::{classes::space, mode}, pad::{button, PadInput}, travel::Phase};
 
 const WALK_STALL_TICKS: u16 = 720;
 
 #[derive(Debug)]
 enum Step {
-    Walk(V3, u32),
+    Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16> },
     Jump { goal: V3, radius: f32 },
     Face(f32),
     Pad(Script),
@@ -96,6 +96,7 @@ pub(super) struct Route {
     steps: Vec<Step>,
     reached: usize,
     jump: Option<Jump>,
+    vault_started: Option<u64>,
     pad_tick: u64,
     wait_started: Option<u64>,
     walk_progress: Option<WalkProgress>,
@@ -156,13 +157,22 @@ impl Route {
             let goal = [x.parse::<f32>()?, y.parse()?, z.parse()?];
             anyhow::ensure!(goal.iter().all(|n| n.is_finite()), "Nonfinite route step: {step:?}");
             match (*action, rest) {
-                ("walk", []) => Ok(Step::Walk(goal, 0)),
+                ("walk", []) => Ok(Step::Walk { goal, buttons: 0, obstacles: Vec::new(), slalom: None }),
                 ("walk", ["hold", names]) => {
                     let buttons = names.split('+').try_fold(0, |buttons, name| {
                         button_named(name).map(|button| buttons | button)
                             .ok_or_else(|| anyhow::anyhow!("Unknown held button {name:?}"))
                     })?;
-                    Ok(Step::Walk(goal, buttons))
+                    Ok(Step::Walk { goal, buttons, obstacles: Vec::new(), slalom: None })
+                }
+                ("walk", ["vault", classes, options @ ..]) => {
+                    let obstacles = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
+                    let slalom = match options {
+                        [] => None,
+                        ["slalom", class] => Some(i16::from_str_radix(class, 16)?),
+                        _ => anyhow::bail!("Invalid route vault options: {step:?}"),
+                    };
+                    Ok(Step::Walk { goal, buttons: 0, obstacles, slalom })
                 }
                 ("jump", []) => Ok(Step::Jump { goal, radius: 0.9 }),
                 ("jump", [radius]) => {
@@ -173,7 +183,7 @@ impl Route {
                 _ => anyhow::bail!("Invalid route step: {step:?}"),
             }
         }).collect::<anyhow::Result<Vec<_>>>()?;
-        Ok(Self { steps, reached: 0, jump: None, pad_tick: 0, wait_started: None, walk_progress: None, mark: None, failed: false })
+        Ok(Self { steps, reached: 0, jump: None, vault_started: None, pad_tick: 0, wait_started: None, walk_progress: None, mark: None, failed: false })
     }
 
     pub(super) fn progress(&self) -> (usize, usize) { (self.reached, self.steps.len()) }
@@ -238,7 +248,7 @@ impl Route {
                         return steer(pos, [pos[0] + yaw.cos(), pos[1] + yaw.sin(), pos[2]], forward, 0.45);
                     }
                 }
-                Step::Walk(goal, buttons) => {
+                Step::Walk { goal, mut buttons, ref obstacles, slalom } => {
                     if !supported || !near(pos, goal, 0.35) {
                         let distance = dist(pos, goal);
                         let progress = self.walk_progress.get_or_insert(WalkProgress { closest: distance, stalled_ticks: 0 });
@@ -251,7 +261,21 @@ impl Route {
                         // Keep a running approach when the next step is a jump.
                         let run_up = matches!(self.steps.get(self.reached + 1), Some(Step::Jump { .. }));
                         let pace = if run_up { 1.0 } else { (super::horizontal(pos, goal) * 1.5).min(1.0) };
-                        return steer(pos, goal, forward, pace).press(buttons);
+                        let mut steer_to = goal;
+                        if !obstacles.is_empty() {
+                            let (lane, vault) = obstacle_course(play, goal, obstacles, slalom);
+                            steer_to = lane;
+                            if self.vault_started.is_some_and(|start| tick - start >= 30) && supported {
+                                self.vault_started = None;
+                            }
+                            if self.vault_started.is_none() && supported && hero.land_lag == 0 && vault {
+                                self.vault_started = Some(tick);
+                            }
+                            if self.vault_started.is_some_and(|start| matches!(tick - start, 0..=15 | 22..=29)) {
+                                buttons |= button::CROSS;
+                            }
+                        }
+                        return steer(pos, steer_to, forward, pace).press(buttons);
                     }
                 }
                 Step::Jump { goal, radius } => {
@@ -288,6 +312,7 @@ impl Route {
             println!("RC_QA {{\"event\":\"route_step\",\"level\":{level},\"tick\":{tick},\"index\":{},\"pos\":{pos:?}}}", self.reached);
             self.reached += 1;
             self.jump = None;
+            self.vault_started = None;
             self.walk_progress = None;
         }
         neutral
@@ -303,6 +328,32 @@ fn steer(from: V3, goal: V3, forward: V3, pace: f32) -> PadInput {
     let yaw = forward[1].atan2(forward[0]);
     let (left, ahead) = (heading - yaw).sin_cos();
     PadInput::neutral().stick(-left * pace, -ahead * pace)
+}
+
+fn obstacle_course(play: &Play, goal: V3, obstacles: &[i16], slalom: Option<i16>) -> (V3, bool) {
+    let Some(mobys) = &play.mobys else { return (goal, false); };
+    let pos = play.hero.pos;
+    let direction = unit([goal[0] - pos[0], goal[1] - pos[1], 0.0]);
+    let left = [-direction[1], direction[0], 0.0];
+    let mut lane = goal;
+    let mut nearest = 5.8;
+    let mut vault = false;
+    for m in &mobys.world.mobys {
+        if m.state >= 0x80 || m.draw_dist == 0 { continue; }
+        if !obstacles.contains(&m.o_class) && Some(m.o_class) != slalom { continue; }
+        let offset = sub(m.pos, pos);
+        if offset[2].abs() > 2.5 || dot(left, offset).abs() > 3.5 { continue; }
+        let ahead = dot(direction, offset);
+        if Some(m.o_class) == slalom && (-1.15..nearest).contains(&ahead) {
+            // The tall racks occupy one half of the corridor. Their placement
+            // turns the open side with them.
+            let opening = add(m.pos, scale(m.rows[1], 2.4));
+            lane = add(add(pos, scale(direction, 1.55)), scale(left, dot(left, sub(opening, pos))));
+            nearest = ahead;
+        }
+        vault |= obstacles.contains(&m.o_class) && (0.0..=3.8).contains(&ahead);
+    }
+    (lane, vault)
 }
 
 fn flight_combat(play: &Play) -> PadInput {
@@ -380,6 +431,9 @@ mod tests {
     #[test]
     fn rejects_invalid_route_steps() {
         assert!(Route::parse("walk 1 2 3; jump 4 5 6").is_ok());
+        assert!(Route::parse("walk 1 2 3 vault 0a9e+0a9f").is_ok());
+        assert!(Route::parse("walk 1 2 3 vault 0a9e slalom 0a9f").is_ok());
+        assert!(Route::parse("walk 1 2 3 vault crate").is_err());
         assert!(Route::parse("jump 1 2 3 1.5").is_ok());
         assert!(Route::parse("pad 0-20:press CIRCLE,30:stick 0 0; walk 1 2 3").is_ok());
         assert!(Route::parse("pad ,").is_err());
