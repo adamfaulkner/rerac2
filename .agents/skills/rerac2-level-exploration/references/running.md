@@ -125,6 +125,8 @@ The accepted prefix remains in place. Follow the attempt number from the log
 and renumber any future fragments after inserting or removing steps. The
 report records the live correction as a failure. Assemble the accepted steps
 and run them again from the original start to verify the route.
+When the parser logs `route_feed_rejected` in retry mode, replace the
+same file with the corrected fragment. The simulation stays paused.
 
 At a blocked step, read `pending_route` after the run exits, or match the
 `route_blocked` or `route_miss` event to its captured view while the run is
