@@ -192,7 +192,7 @@ enum Action {
     Press(u32),
 }
 
-fn button_named(s: &str) -> Option<u32> {
+pub(crate) fn button_named(s: &str) -> Option<u32> {
     Some(match s.to_ascii_uppercase().as_str() {
         "X" | "CROSS" => button::CROSS,
         "SQUARE" => button::SQUARE,

@@ -1,0 +1,26 @@
+# From the ship, follow the west approach to the lift and board the taxi.
+walk 500 325 116.65;
+walk 500 330 114.50;
+walk 500 337 111.15;
+walk 500 346 109.90;
+walk 496 359 109.91;
+walk 486 361 110.0;
+walk 478 366 110.0;
+walk 471 373 110.0;
+walk 465 379 110.0;
+walk 457 389 110.0;
+walk 452.4 397 110.0;
+walk 452.4 407 110.0;
+walk 452.4 414 110.0;
+walk 452.4 415.5 110.0;
+wait lift-reaches-upper-landing 240 location 452.4 415.5 120 0.9;
+walk 452.4 419.5 120.0;
+walk 452.4 425.1 120.0;
+walk 452.4 435 120.0;
+walk 452.4 450 120.0;
+walk 452.4 460 120.15;
+walk 451.25 463.5 120.15;
+walk 451.25 470.5 120.15;
+walk 451.25 473.15 119.17;
+pad 0-55:stick 0 -1,10-18:press CROSS,460:stick 0 0;
+wait taxi-reaches-far-dock 150 location 615.78 714.42 106.09 1.0

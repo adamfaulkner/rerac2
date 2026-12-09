@@ -12,11 +12,12 @@
 //! condition met), 2 done (both). **The list**: the entries not flagged 2 with a state, a done one left out when
 //! flagged 1, its text 0x31b9 ("Completed") when done; the widget's row is per level (`+0x30 + 4·level`).
 //!
-//! Not ported: the kinds 6..8 and 10 (never met), the entries' own
+//! Not ported: kinds 7 and 10 (never met), the entries' own
 //! functions (`+0x1c`: the result 0), the `+0x12 + result` list (`0x70000100`: nothing reads it on the ship's pages),
 //! the rows' text wrapping (`0x2eaf70`: one line each), the selection's glow (`0x2e9ae0`).
 
 use crate::game::GameState;
+use rc_formats::disc::boot::BootRevision;
 
 /// What the conditions read of the game (disjoint fields, so the menu can be borrowed beside them).
 #[derive(Clone, Copy, Debug)]
@@ -25,12 +26,17 @@ pub struct Flags<'a> {
     pub items: &'a [u8],
     pub visited: &'a [u8],
     pub scenes_seen: &'a [bool],
+    pub story: &'a [u8],
+    pub platinum: &'a [u8],
     /// The talk records (`0x139a28`, crate::moby::talk::Record): the kinds 4 / 5.
     pub talk: &'a [crate::moby::talk::Record],
 }
 
 impl<'a> Flags<'a> {
-    pub fn of(g: &'a GameState) -> Flags<'a> { Flags { planets: &g.planets, items: &g.items, visited: &g.visited, scenes_seen: &g.scenes_seen, talk: &g.talk_records } }
+    pub fn of(g: &'a GameState) -> Flags<'a> {
+        Flags { planets: &g.planets, items: &g.items, visited: &g.visited, scenes_seen: &g.scenes_seen,
+            story: &g.flags, platinum: &g.platinum, talk: &g.talk_records }
+    }
 }
 
 /// `0x281560`: the levels' tables (0x1c pointers).
@@ -53,8 +59,9 @@ pub struct Mission {
 }
 
 /// The levels' missions from Aranos's overlay through `read(address, length)`.
-pub fn read_tables(read: &dyn Fn(u32, usize) -> Option<Vec<u8>>) -> Vec<Vec<Mission>> {
-    let Some(ptrs) = read(TABLES, 0x1c * 4) else { return Vec::new() };
+pub fn read_tables(revision: BootRevision, read: &dyn Fn(u32, usize) -> Option<Vec<u8>>) -> Vec<Vec<Mission>> {
+    let address = if revision == BootRevision::Us101 { TABLES + 0x80 } else { TABLES };
+    let Some(ptrs) = read(address, 0x1c * 4) else { return Vec::new() };
     (0..0x1c)
         .map(|l| {
             let at = u32::from_le_bytes(ptrs[4 * l..4 * l + 4].try_into().unwrap());
@@ -80,6 +87,8 @@ pub fn condition(g: &Flags, kind: i16, arg: i32) -> bool {
         1 => byte(g.planets, arg),
         2 | 3 => byte(g.items, arg),
         4 | 5 => usize::try_from(arg).ok().and_then(|i| g.talk.get(i)).is_some_and(|r| (kind - 3) as i32 <= r.word),
+        6 => byte(g.story, arg),
+        8 => byte(g.platinum, 4 * (arg >> 16) + (arg & 0xffff)),
         9 => usize::try_from(arg).ok().and_then(|i| g.scenes_seen.get(i)).copied().unwrap_or(false),
         _ => false,
     }

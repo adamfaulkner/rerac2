@@ -1,13 +1,69 @@
 //! Grounded route steps driven through the same pad and physics as ordinary play.
 
-use crate::input_map::Script;
-use rc_game::{hero::{physics::V3, Hero}, pad::{button, PadInput}};
+use crate::{input_map::{button_named, Script}, play::Play};
+use rc_game::{hero::physics::{dist, sub_rot, V3}, pad::{button, PadInput}, travel::Phase};
 
 #[derive(Debug)]
 enum Step {
-    Walk(V3),
+    Walk(V3, u32),
     Jump { goal: V3, radius: f32 },
+    Face(f32),
     Pad(Script),
+    Menu(Script),
+    Wait { label: String, budget: u64, condition: Condition },
+}
+
+#[derive(Debug)]
+enum Condition {
+    Playable(i32),
+    Item(usize),
+    Planet(usize),
+    Flag(usize),
+    Scene(usize),
+    Actor { class: i16, placement: i32, state: u8 },
+    Location { centre: V3, radius: f32 },
+    TravelMenu,
+}
+
+impl Condition {
+    fn parse(words: &[&str]) -> anyhow::Result<Self> {
+        Ok(match *words {
+            ["playable", level] => Self::Playable(level.parse()?),
+            ["item", item] => Self::Item(item.parse()?),
+            ["planet", planet] => Self::Planet(planet.parse()?),
+            ["flag", flag] => Self::Flag(flag.parse()?),
+            ["scene", scene] => Self::Scene(scene.parse()?),
+            ["actor", class, placement, state] => Self::Actor {
+                class: i16::from_str_radix(class.trim_start_matches("0x"), 16)?,
+                placement: placement.parse()?, state: state.parse()?,
+            },
+            ["location", x, y, z, radius] => {
+                let centre: V3 = [x.parse()?, y.parse()?, z.parse()?];
+                let radius: f32 = radius.parse()?;
+                anyhow::ensure!(centre.iter().all(|n| n.is_finite()) && radius.is_finite() && radius > 0.0,
+                    "Route location needs finite coordinates and a positive radius");
+                Self::Location { centre, radius }
+            }
+            ["travel-menu"] => Self::TravelMenu,
+            _ => anyhow::bail!("Invalid route condition {words:?}"),
+        })
+    }
+
+    fn met(&self, play: &Play, traversing: bool) -> bool {
+        let game = &play.game;
+        match *self {
+            Self::Playable(level) => traversing && game.level == level,
+            Self::Item(item) => game.items.get(item).is_some_and(|&value| value != 0),
+            Self::Planet(planet) => game.planets.get(planet).is_some_and(|&value| value != 0),
+            Self::Flag(flag) => game.flags.get(flag).is_some_and(|&value| value != 0),
+            Self::Scene(scene) => game.scenes_seen.get(scene).copied().unwrap_or(false),
+            Self::Actor { class, placement, state } => play.mobys.as_ref().is_some_and(|mobys| {
+                mobys.world.mobys.iter().any(|m| m.o_class == class && m.pvar_index as i32 == placement && m.state == state)
+            }),
+            Self::Location { centre, radius } => traversing && play.hero.grounded() && dist(centre, play.hero.pos) <= radius,
+            Self::TravelMenu => game.travel.phase == Phase::Menu,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -16,6 +72,8 @@ pub(super) struct Route {
     reached: usize,
     jump: Option<Jump>,
     pad_tick: u64,
+    wait_started: Option<u64>,
+    mark: Option<&'static str>,
     failed: bool,
 }
 
@@ -28,19 +86,38 @@ struct Jump {
 impl Route {
     pub(super) fn parse(route: &str) -> anyhow::Result<Self> {
         let steps = route.split(';').map(|step| {
-            if let Some(("pad", script)) = step.trim().split_once(char::is_whitespace) {
-                let script = Script::parse(script).map_err(anyhow::Error::msg)?;
-                anyhow::ensure!(script.has_remaining(0), "Empty guided pad script");
-                return Ok(Step::Pad(script));
+            if let Some((action @ ("pad" | "menu"), instructions)) = step.trim().split_once(char::is_whitespace) {
+                let script = Script::parse(instructions).map_err(anyhow::Error::msg)?;
+                anyhow::ensure!(script.has_remaining(0), "Empty guided {action} script");
+                return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
+            if let ["wait", label, budget, condition @ ..] = words.as_slice() {
+                anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
+                    "Route wait labels use ASCII letters, digits and hyphens");
+                let budget = budget.parse()?;
+                anyhow::ensure!(budget > 0, "Route wait needs a positive tick budget");
+                return Ok(Step::Wait { label: (*label).to_owned(), budget, condition: Condition::parse(condition)? });
+            }
+            if let ["face", yaw] = words.as_slice() {
+                let yaw: f32 = yaw.parse()?;
+                anyhow::ensure!(yaw.is_finite(), "Nonfinite facing angle");
+                return Ok(Step::Face(yaw));
+            }
             let [action, x, y, z, rest @ ..] = words.as_slice() else {
                 anyhow::bail!("Route step needs `walk x y z`, `jump x y z [radius]` or `pad SCRIPT`: {step:?}");
             };
             let goal = [x.parse::<f32>()?, y.parse()?, z.parse()?];
             anyhow::ensure!(goal.iter().all(|n| n.is_finite()), "Nonfinite route step: {step:?}");
             match (*action, rest) {
-                ("walk", []) => Ok(Step::Walk(goal)),
+                ("walk", []) => Ok(Step::Walk(goal, 0)),
+                ("walk", ["hold", names]) => {
+                    let buttons = names.split('+').try_fold(0, |buttons, name| {
+                        button_named(name).map(|button| buttons | button)
+                            .ok_or_else(|| anyhow::anyhow!("Unknown held button {name:?}"))
+                    })?;
+                    Ok(Step::Walk(goal, buttons))
+                }
                 ("jump", []) => Ok(Step::Jump { goal, radius: 0.9 }),
                 ("jump", [radius]) => {
                     let radius: f32 = radius.parse()?;
@@ -50,25 +127,57 @@ impl Route {
                 _ => anyhow::bail!("Invalid route step: {step:?}"),
             }
         }).collect::<anyhow::Result<Vec<_>>>()?;
-        Ok(Self { steps, reached: 0, jump: None, pad_tick: 0, failed: false })
+        Ok(Self { steps, reached: 0, jump: None, pad_tick: 0, wait_started: None, mark: None, failed: false })
     }
 
     pub(super) fn progress(&self) -> (usize, usize) { (self.reached, self.steps.len()) }
+
+    pub(super) fn finished(&self) -> bool { self.failed || self.reached == self.steps.len() }
 
     pub(super) fn using_pad_script(&self) -> bool {
         !self.failed && matches!(self.steps.get(self.reached), Some(Step::Pad(_)))
     }
 
+    pub(super) fn controls_menu(&self) -> bool {
+        !self.failed && matches!(self.steps.get(self.reached), Some(Step::Menu(_) | Step::Wait { .. }))
+    }
+
+    pub(super) fn take_mark(&mut self) -> Option<&'static str> { self.mark.take() }
+
     pub(super) fn abort(&mut self) { self.failed = true; }
 
-    pub(super) fn pad(&mut self, hero: &Hero, forward: V3, level: i32, tick: u64, traversing: bool) -> PadInput {
+    pub(super) fn pad(&mut self, play: &Play, forward: V3, tick: u64, traversing: bool) -> PadInput {
+        let (hero, level) = (&play.hero, play.game.level);
         let neutral = PadInput::neutral();
+        let puzzle = play.game.scenes.mode == rc_game::moby::classes::electrolyzer::MODE;
+        let menu = play.game.travel.phase == Phase::Menu || play.game.arena_menu.is_some()
+            || play.vendor.menu.as_ref().is_some_and(|menu| menu.sub == 1);
         while let Some(step) = self.steps.get(self.reached).filter(|_| !self.failed) {
-            if !traversing && !matches!(step, Step::Pad(_)) { return neutral; }
             let pos = super::position(hero.pos);
             let supported = hero.grounded() && !(hero.surf.sand || hero.surf.hot || hero.surf.pit || hero.surf.deep);
+            let ready = match step {
+                Step::Wait { .. } => true,
+                Step::Menu(_) => menu,
+                Step::Pad(_) => traversing || puzzle,
+                _ => traversing,
+            };
+            if !ready { return neutral; }
             match *step {
-                Step::Pad(ref script) => {
+                Step::Wait { ref label, budget, ref condition } => {
+                    let start = *self.wait_started.get_or_insert(tick);
+                    if !condition.met(play, traversing) {
+                        if tick - start >= budget {
+                            println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"{label}\",\"pos\":{pos:?}}}", self.reached);
+                            self.abort();
+                            self.mark = Some("route_blocked");
+                        }
+                        return neutral;
+                    }
+                    self.wait_started = None;
+                    println!("RC_QA {{\"event\":\"route_gate\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"{label}\",\"pos\":{pos:?}}}", self.reached);
+                    self.mark = Some("route_condition");
+                }
+                Step::Pad(ref script) | Step::Menu(ref script) => {
                     if script.has_remaining(self.pad_tick) {
                         let input = script.at(self.pad_tick);
                         self.pad_tick += 1;
@@ -76,12 +185,17 @@ impl Route {
                     }
                     self.pad_tick = 0;
                 }
-                Step::Walk(goal) => {
+                Step::Face(yaw) => {
+                    if sub_rot(yaw, hero.rot[2]).abs() > 0.12 {
+                        return steer(pos, [pos[0] + yaw.cos(), pos[1] + yaw.sin(), pos[2]], forward, 0.45);
+                    }
+                }
+                Step::Walk(goal, buttons) => {
                     if !supported || !near(pos, goal, 0.35) {
                         // Keep a running approach when the next step is a jump.
                         let run_up = matches!(self.steps.get(self.reached + 1), Some(Step::Jump { .. }));
                         let pace = if run_up { 1.0 } else { (super::horizontal(pos, goal) * 1.5).min(1.0) };
-                        return steer(pos, goal, forward, pace);
+                        return steer(pos, goal, forward, pace).press(buttons);
                     }
                 }
                 Step::Jump { goal, radius } => {
@@ -98,6 +212,7 @@ impl Route {
                         if !near(pos, goal, radius.max(2.0)) {
                             println!("RC_QA {{\"event\":\"route_miss\",\"level\":{level},\"tick\":{tick},\"index\":{},\"pos\":{pos:?}}}", self.reached);
                             self.abort();
+                            self.mark = Some("route_miss");
                             return neutral;
                         }
                         if !near(pos, goal, radius) {
@@ -136,6 +251,16 @@ fn steer(from: V3, goal: V3, forward: V3, pace: f32) -> PadInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn route_witnesses_require_a_bounded_wait() {
+        let route = Route::parse(
+            "wait landing 180 location 450 420 120 0.8; wait arrive 1200 playable 2; menu 10:press CROSS",
+        ).unwrap();
+        assert_eq!(route.progress(), (0, 3));
+        assert!(Route::parse("wait landing 0 location 450 420 120 0.8").is_err());
+        assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
+    }
 
     #[test]
     fn heading_compensates_for_camera_rotation() {

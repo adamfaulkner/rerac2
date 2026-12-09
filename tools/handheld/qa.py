@@ -142,6 +142,10 @@ OOZLA_DYNAMO_GATES_ROUTE = OOZLA_FIRST_DYNAMO_LIFT + """;
     walk 388.4 599.7 119
 """
 
+def read_route(path):
+    return '\n'.join(line.split('#', 1)[0].strip() for line in path.read_text().splitlines()).strip().rstrip(';')
+
+
 # Each level starts from its authored entry. Additional branches use normal pad
 # input from reproducible checkpoints, including encounters far from the entry.
 BRANCHES = {
@@ -220,6 +224,15 @@ BRANCHES = {
             walk 452.4 415.5 120.0; walk 452.4 419.5 120.0
         """,
     }, {2}),
+    'maktar-west-dock': (2, {
+        'RC_QA_TICKS': '3200', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-west-dock.txt'),
+    }, {2}),
+    'maktar-east-security': (2, {
+        'RC_QA_TICKS': '8000', 'RC_QA_CAPTURE_EVERY': '120', 'RC_QA_JOURNEY': '1',
+        'RC_GIVE_ITEMS': '42,46',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-east-security.txt'),
+    }, {2}),
     'maktar-arena-entry': (2, {
         'RC_HERO_AT': '486.32333,698.3526,122.77,-1.02',
         'RC_PLAY_SCRIPT': '25-111:stick 0 -1,117-122:press TRIANGLE',
@@ -265,7 +278,7 @@ BRANCHES = {
     }, {4}),
     'tabora-canyon': (8, {
         'RC_GIVE_ITEMS': '2,30',
-        'RC_QA_TICKS': '6900', 'RC_QA_CAPTURE_FROM': '4200', 'RC_QA_CAPTURE_EVERY': '63',
+        'RC_QA_TICKS': '7400', 'RC_QA_CAPTURE_FROM': '4200', 'RC_QA_CAPTURE_EVERY': '63',
         'RC_QA_ROUTE': (HERE / 'qa_routes' / 'tabora-canyon.txt').read_text(),
     }, {8}),
     'joba-arena-entry': (11, {
@@ -589,7 +602,29 @@ def cases(selection, branches, gameplay_only=False, checkpoints_from=None):
 
 
 def plan_cases(args):
-    selected = list(cases(args.levels, args.branches, args.gameplay_only, args.checkpoints_from))
+    if journey := getattr(args, 'journey', None):
+        if args.case or args.branches or args.gameplay_only or args.checkpoints_from:
+            raise SystemExit('A journey supplies one continuous controller route with the authored scenes enabled.')
+        level = 0
+        if args.levels != '0-26':
+            level = int(args.levels) if args.levels.isdecimal() else -1
+        if level not in LEVELS or not re.fullmatch(r'[a-z0-9-]+', journey.stem):
+            raise SystemExit('Set one starting level and use a journey filename with lowercase letters, digits and hyphens.')
+        route = read_route(journey)
+        destinations = re.findall(r'(?:^|;)\s*wait\s+\S+\s+\d+\s+playable\s+(\d+)\s*(?=;|$)', route)
+        required = {level, *map(int, destinations)}
+        if not route or required - set(LEVELS):
+            raise SystemExit(f'Invalid journey path {journey}')
+        extra = {'RC_QA_ROUTE': route, 'RC_QA_OBJECTIVES': '1', 'RC_QA_JOURNEY': '1'}
+        if args.carried_items:
+            if level == 0:
+                raise SystemExit('The opening-level journey starts with the original loadout.')
+            if not re.fullmatch(r'[0-9]+(?:,[0-9]+)*', args.carried_items):
+                raise SystemExit('List carried item IDs as comma-separated decimal integers.')
+            extra['RC_GIVE_ITEMS'] = args.carried_items
+        selected = [(journey.stem, level, extra, required)]
+    else:
+        selected = list(cases(args.levels, args.branches, args.gameplay_only, args.checkpoints_from))
     if args.case:
         requested = set(args.case)
         unknown = requested - {name for name, *_ in selected}
@@ -720,6 +755,24 @@ def inspect_case(folder, returncode, log):
     result = dict(exit_code=returncode, levels=entries, progress=progress, samples=views, coverage=end,
                   milestones=dict(reached=reached, missing=missing), fault=fault, failures=failures,
                   review=review, capture_count=len(filenames), checkpoints=checkpoint_coverage(events, case['env']))
+    if guided:
+        result['route_gates'] = [event for event in events if event['event'] == 'route_gate']
+        steps = [step.strip() for step in case['env']['RC_QA_ROUTE'].strip().split(';')]
+        last_step = next((event for event in reversed(events) if event['event'] == 'route_step'), None)
+        index = end.get('route_steps', last_step['index'] + 1 if last_step else 0)
+        if index < len(steps):
+            block = next((event for event in reversed(events) if event['event'] in ('route_blocked', 'route_miss')), None)
+            last_view = views[-1] if views else {}
+            if block:
+                last_view = next((view for view in views if any(trigger['event'] == block['event']
+                    and trigger['tick'] == block['tick'] for trigger in view.get('triggers', []))), last_view)
+            result['pending_route'] = dict(index=index, action=steps[index],
+                tick=(block or last_view).get('tick'), level=(block or last_view).get('level'),
+                pos=(block or last_view).get('pos'), image=last_view.get('image'))
+    if case['env'].get('RC_QA_OBJECTIVES') == '1':
+        result['objectives'] = [event for event in events if event['event'] in ('objective_catalog', 'objective')]
+        if not any(event['event'] == 'objective_catalog' for event in result['objectives']):
+            failures.append('authored objective catalogue missing')
     (folder / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
     return result
 
@@ -754,6 +807,8 @@ def local(args):
     if probe.returncode:
         raise SystemExit(f'QA engine did not start (exit {probe.returncode}). {probe.stderr.strip()}')
     for name, level, extra, required in plan_cases(args):
+        if args.objectives:
+            extra = extra | {'RC_QA_OBJECTIVES': '1'}
         folder = begin_case(args.output, name, level, extra, required, args.ticks, 'local')
         if folder is None:
             continue
@@ -907,7 +962,11 @@ def report(args):
     pending = sorted(set(json.loads(plan.read_text())['cases']) - {row['case'] for row in rows}) if plan.exists() else []
     if pending:
         print('Pending cases', ', '.join(pending))
-    if args.check and (not plan.is_file() or pending or any(row['failures'] for row in rows)):
+    objective_gap = False
+    if args.objectives:
+        from qa_objectives import report_objectives
+        objective_gap = report_objectives(args.output)
+    if args.check and (not plan.is_file() or pending or objective_gap or any(row['failures'] for row in rows)):
         raise SystemExit('QA assertions failed or the recorded suite is incomplete.')
 
 
@@ -919,6 +978,7 @@ def main():
         mode.add_argument('output', type=lambda p: Path(p).resolve())
         if command == 'report':
             mode.add_argument('--check', action='store_true', help='fail if a test failed or planned cases are pending')
+            mode.add_argument('--objectives', action='store_true', help='audit the disc mission catalogue and require continuous coverage with --check')
         if command != 'report':
             mode.add_argument('--levels', default='0-26')
             mode.add_argument('--case', action='append', help='repeat a named case from the selected levels or checkpoint areas')
@@ -933,6 +993,9 @@ def main():
             mode.add_argument('--data', type=lambda p: Path(p).resolve(strict=True), required=True)
             mode.add_argument('--frame-exact', action='store_true')
             mode.add_argument('--ticks-per-frame', type=int, choices=range(1, 5), default=4)
+            mode.add_argument('--journey', type=lambda p: Path(p).resolve(strict=True), help='drive one controller route across levels in a single game session')
+            mode.add_argument('--carried-items', help='supply the carried loadout for an isolated journey that starts after Aranos')
+            mode.add_argument('--objectives', action='store_true', help='record authored mission completion evidence in each local case')
         if command == 'handheld':
             mode.add_argument('--image', type=lambda p: Path(p).resolve(strict=True), required=True)
             mode.add_argument('--ssh-command', type=lambda p: Path(p).resolve(strict=True), required=True)
@@ -941,6 +1004,8 @@ def main():
             mode.add_argument('--handoff-source', type=lambda p: Path(p).resolve(strict=True), required=True)
             mode.add_argument('--wait-for-device', type=int, default=0, metavar='SECONDS')
     args = parser.parse_args()
+    if args.task == 'local' and args.carried_items and not args.journey:
+        parser.error('--carried-items requires --journey')
     if args.task == 'handheld':
         from qa_transport import handheld
         handheld(args)
