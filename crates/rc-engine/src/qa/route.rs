@@ -1,7 +1,9 @@
 //! Grounded route steps driven through the same pad and physics as ordinary play.
 
 use crate::{input_map::{button_named, Script}, play::Play};
-use rc_game::{hero::physics::{add, cross, dist, dot, len, scale, sub, sub_rot, unit, V3}, moby::{classes::space, mode}, pad::{button, PadInput}, travel::{self, Page, Phase}};
+use rc_formats::collision::Collision;
+use rc_game::collision::{coll_line, QueryFlags};
+use rc_game::{hero::physics::{add, cross, dist, dot, len, scale, sub, sub_rot, unit, V3}, moby::{classes::{race, space}, mode}, pad::{button, PadInput}, travel::{self, Page, Phase}};
 
 const WALK_STALL_TICKS: u16 = 720;
 const JUMP_LIMIT_TICKS: u64 = 600;
@@ -42,6 +44,7 @@ enum WaitInput {
     Neutral,
     Aim,
     Flight,
+    Race,
     Travel,
     Electrolyzer,
     Fight(Vec<i16>),
@@ -211,13 +214,14 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "aim" | "engage" | "travel" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "race" | "travel" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
                 anyhow::ensure!(budget > 0, "Route wait needs a positive tick budget");
                 let (input, condition) = match (*action, condition) {
                     ("engage", _) => (WaitInput::Flight, condition),
+                    ("race", _) => (WaitInput::Race, condition),
                     ("aim", ["actor-ahead", ..]) => (WaitInput::Aim, condition),
                     ("aim", _) => anyhow::bail!("Aim needs a targetable actor and range"),
                     ("travel", ["playable", ..]) => (WaitInput::Travel, condition),
@@ -317,7 +321,7 @@ impl Route {
 
     pub(super) fn abort(&mut self) { self.failed = true; }
 
-    pub(super) fn pad(&mut self, play: &Play, forward: V3, tick: u64, traversing: bool) -> PadInput {
+    pub(super) fn pad(&mut self, play: &Play, forward: V3, collision: Option<&Collision>, tick: u64, traversing: bool) -> PadInput {
         let (hero, level) = (&play.hero, play.game.level);
         let neutral = PadInput::neutral();
         let puzzle = play.game.scenes.mode == rc_game::moby::classes::electrolyzer::MODE;
@@ -345,6 +349,7 @@ impl Route {
                             return match input {
                                 WaitInput::Aim if traversing => aim_at_actor(play, pos, forward, condition),
                                 WaitInput::Flight if traversing => flight_combat(play),
+                                WaitInput::Race if traversing => race_input(play, forward, collision),
                                 WaitInput::Travel => travel_input(play, condition),
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
                                 WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
@@ -647,6 +652,55 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     }
 }
 
+fn race_input(play: &Play, camera: V3, collision: Option<&Collision>) -> PadInput {
+    let neutral = PadInput::neutral();
+    let Some(mobys) = &play.mobys else { return neutral; };
+    let world = &mobys.world;
+    let Some(bike) = play.hero.vehicle.moby.and_then(|id| world.mobys.get(id)) else { return neutral; };
+    if bike.o_class != race::BIKE || bike.state != 2 || bike.timer != 5 { return neutral; }
+
+    let set = race::RouteSet::of(bike);
+    let paths = &world.race.paths;
+    let link = bike.pv_i(0x314) as usize;
+    let route = set.links.get(link).copied().unwrap_or(set.main);
+    let step = paths.step(route);
+    let length = (paths.count(route) - 1) as f32 * step;
+    if length <= 0.0 { return neutral; }
+    // The main route is a loop. On a shortcut, follow its own points until it rejoins.
+    let on_main = route == set.main;
+    let progress = if on_main { bike.pv_f(0x310) } else { bike.pv_i(0x318) as f32 * step };
+    let ahead = |offset| {
+        let t: f32 = progress + offset;
+        let t = if on_main { t.rem_euclid(length) } else { t.min(length) };
+        race::along(paths, route, t).2
+    };
+    let near = ahead(7.0);
+    let far = ahead(19.0);
+    // Route progress is measured down the centre of the track, even through obstacles.
+    // Try lanes on either side with the same height as the route's authored points.
+    let bend = sub(far, near);
+    let side = unit(cross([0.0, 0.0, 1.0], bend));
+    let target = collision.and_then(|mesh| {
+        let source = add(bike.pos, [0.0, 0.0, 0.7]);
+        [0.0, -5.0, 5.0, -9.0, 9.0].into_iter().find_map(|offset| {
+            let lane = scale(side, offset);
+            let waypoint = add(near, lane);
+            let point = add(waypoint, [0.0, 0.0, 1.0]);
+            let end = add(add(far, lane), [0.0, 0.0, 1.0]);
+            (coll_line(mesh, source, point, QueryFlags(4)).is_none()
+                && coll_line(mesh, point, end, QueryFlags(4)).is_none()).then_some(waypoint)
+        })
+    }).unwrap_or(near);
+    let to = sub(target, bike.pos);
+    let heading = to[1].atan2(to[0]);
+    let turn = sub_rot(heading, bike.rot[2]).abs();
+    let upcoming = sub_rot(bend[1].atan2(bend[0]), heading).abs();
+    let mut input = steer(bike.pos, target, camera, 1.0);
+    if turn < 0.7 { input = input.press(button::CROSS); }
+    if turn < 0.2 && upcoming < 0.22 { input = input.press(button::R1); }
+    input
+}
+
 fn flight_combat(play: &Play) -> PadInput {
     let (Some(ship), Some(mobys)) = (play.qa_ship(), play.mobys.as_ref()) else {
         return PadInput::neutral();
@@ -699,6 +753,9 @@ mod tests {
         assert!(matches!(route.steps[1], Step::Wait { input: WaitInput::Flight, condition: Condition::Playable(2), .. }));
         assert!(Route::parse("wait landing 0 location 450 420 120 0.8").is_err());
         assert!(Route::parse("engage arrive 0 playable 2").is_err());
+        let race = Route::parse("race finish 17000 actor 0bbc 423 3").unwrap();
+        assert!(matches!(race.steps[0], Step::Wait { input: WaitInput::Race, .. }));
+        assert!(Route::parse("race finish 0 actor 0bbc 423 3").is_err());
         assert!(Route::parse("wait first-lock 120 dynamo-lock 0cb5 635").is_ok());
         assert!(Route::parse("electrolyze bridge-ready 4000 flag 3").is_ok());
         let fight = Route::parse("fight arena-win 10000 09ca+0b22 item 38").unwrap();

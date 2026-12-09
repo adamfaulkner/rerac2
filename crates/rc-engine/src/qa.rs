@@ -220,7 +220,7 @@ impl Survey {
         if self.ticks > self.budget { return PadInput::neutral(); }
         if let Some(objectives) = &mut self.objectives { objectives.observe(play, self.ticks, active); }
         if !active {
-            return if scripted { PadInput::neutral() } else { self.route_input(play, forward, false).unwrap_or_default() };
+            return if scripted { PadInput::neutral() } else { self.route_input(play, forward, collision, false).unwrap_or_default() };
         }
         if !self.route.as_ref().is_some_and(Route::controls_menu) {
             if let Some(input) = self.vendor_pad(play, scripted) { return input; }
@@ -260,7 +260,7 @@ impl Survey {
         }
         if scripted { return PadInput::neutral(); }
         if flight && self.route.is_none() { return flight_pad(self.active); }
-        let route_input = self.route_input(play, forward, true);
+        let route_input = self.route_input(play, forward, collision, true);
         // A ledge hang waits for a fresh Cross press. Keep the stick neutral so a
         // backwards jump cannot pull Ratchet off the ledge.
         if matches!(hero.state, 0x17..=0x1b)
@@ -309,9 +309,9 @@ impl Survey {
         input
     }
 
-    fn route_input(&mut self, play: &Play, forward: V3, traversing: bool) -> Option<PadInput> {
+    fn route_input(&mut self, play: &Play, forward: V3, collision: Option<&Collision>, traversing: bool) -> Option<PadInput> {
         let route = self.route.as_mut()?;
-        let input = route.pad(play, forward, self.ticks, traversing);
+        let input = route.pad(play, forward, collision, self.ticks, traversing);
         if let Some(kind) = route.take_mark() {
             self.pending.push(Trigger { kind, level: play.game.level, tick: self.ticks });
         }

@@ -348,6 +348,13 @@ BRANCHES = {
             '975:press SQUARE,1120:press SQUARE,1160:press TRIANGLE,1600:press TRIANGLE,1630:press CROSS,1785-1880:press CROSS'
         ),
     }, {4}),
+    'barlow-hoverbike-race': (4, {
+        'RC_SCENES': '1', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
+        'RC_QA_TICKS': '22000', 'RC_QA_CAPTURE_EVERY': '60', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '0c38,0896,0bbc', 'RC_MOBY_TRACE_EVERY': '20',
+        'RC_MOBY_PV': '30c,310,314,318,31c,320,33c,338,394',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-hoverbike-race.txt'),
+    }, {4}),
     'tabora-canyon': (8, {
         'RC_GIVE_ITEMS': '2,30',
         'RC_QA_TICKS': '7400', 'RC_QA_CAPTURE_FROM': '4200', 'RC_QA_CAPTURE_EVERY': '63',
@@ -569,6 +576,10 @@ MILESTONES = {
         dict(label='bike repair scene plays', match=dict(event='view', level=4, mode=2)),
         dict(label='field controls restored', match=dict(event='view', level=4, mode=0)),
     ] + hoverbike_milestones(4),
+    'barlow-hoverbike-race': [
+        dict(label='race finish witnessed',
+             match=dict(event='route_gate', level=4, label='barlow-first-race-finished')),
+    ],
     'tabora-canyon': [
         dict(label='first canyon gap crossed', match=dict(event='route_step', level=8, index=6)),
         dict(label='grounded above the first high jump', match=dict(event='route_step', level=8, index=11)),
