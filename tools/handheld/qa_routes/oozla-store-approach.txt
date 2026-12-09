@@ -22,7 +22,7 @@ pad 0-5:press SQUARE,38-43:press SQUARE,76-81:press SQUARE,114-119:press SQUARE,
 walk 250 449 109;
 face -3.08;
 pad 0-6:press SQUARE,37-43:press SQUARE,74-80:press SQUARE,111-117:press SQUARE,148-154:press SQUARE,185-191:press SQUARE,220:stick 0 0;
-walk 246.5 449 108.98;
+walk 246.10 449.25 108.98;
 walk 244.5 450.5 109;
 face -3.0;
 pad 0-6:press SQUARE,41-46:press SQUARE,85-90:press SQUARE,125-130:press SQUARE,150:stick 0 0;
