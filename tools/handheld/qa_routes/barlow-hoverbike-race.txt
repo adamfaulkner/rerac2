@@ -1,0 +1,19 @@
+# Start at the repair board with the Electrolyzer earned earlier in the campaign.
+wait desert-rider-introduction 8000 actor 0c38 425 3;
+wait desert-rider-playable 1200 playable 4;
+walk 388.4 271.75 56;
+face 1.59;
+pad 22:stick 0 0;
+pad 0-7:press TRIANGLE,32:stick 0 0;
+electrolyze hoverbike-repaired 4000 actor 0896 298 5;
+wait repaired-bike-playable 1000 playable 4;
+wait bike-repair-flag 3800 flag 15;
+pad 250:stick 0 0;
+walk 388.45 273.25 56.0;
+face 1.57;
+pad 20:stick 0 0;
+pad 0-5:press TRIANGLE,55:stick 0 0;
+wait hoverbike-mounted 220 actor 0bbc 423 2;
+pad 0-5:press CROSS,180:stick 0 0;
+race barlow-first-race-finished 17000 actor 0bbc 423 3;
+pad 330:stick 0 0
