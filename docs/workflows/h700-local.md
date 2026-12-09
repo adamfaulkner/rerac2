@@ -1,10 +1,10 @@
 # H700 local simulation
 
 From the ReRAC2 checkout, launch the desktop port with the handheld graphics
-settings and verified extracted game data. The launcher opens the title in a
-640×480 window at 416 internal lines, with GLES 3.1, integer vertex textures,
-and anti-aliasing off. It keeps the simulated memory card and settings under
-`work/handheld/play-state/`.
+settings and the verified NTSC-U v2.00 extraction. The launcher opens the
+title in a 640×480 window at 416 internal lines, with GLES 3.1, integer
+vertex textures, and anti-aliasing off. It keeps the simulated memory
+card and settings under `work/handheld/play-state/`.
 
 ```sh
 tools/handheld/play-local.sh work/render-validation/data-v200

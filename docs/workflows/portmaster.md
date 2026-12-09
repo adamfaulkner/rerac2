@@ -60,7 +60,7 @@ archive. The launcher extracts them into its private RAM session and the
 driver checks compatibility before using each entry.
 
 Before installing, run `tools/handheld/check-arm.sh` on the `arm/` directory
-with the pinned muOS rootfs and the user's verified data. The command and
+with the pinned muOS rootfs and the verified NTSC-U v2.00 data. The command and
 runtime inputs are in the [ARM validation workflow](h700-local.md#arm-candidate-and-qemu).
 
 ## Install on SD2

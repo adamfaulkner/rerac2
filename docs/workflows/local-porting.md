@@ -7,8 +7,8 @@ ReRAC2. No host build packages are needed.
 The [H700 bring-up plan](../plan/h700-bring-up.md) covers the ARM release
 build, physical validation and performance work.
 
-From the ReRAC2 checkout, build the image and start the container with your own
-supported Going Commando ISO.
+From the ReRAC2 checkout, build the image and start the container with your
+NTSC-U v2.00 Going Commando ISO. [Development reference](game-data.md#development-reference)
 
 ```sh
 podman build -t localhost/rerac2-dev -f .devcontainer/Dockerfile .devcontainer
@@ -115,5 +115,5 @@ It provided the reference for the nanotech glow, Gravity Bomb shockwave,
 Mini-Nuke cloud and Spiderbot blast tables. In Aranos, the 17 table references
 resolve 64 bytes later on v1.01 and the bytes match v2.00 at the relocated
 addresses. The engine applies the revision offset before resolving the
-tables for the active level. The regression test parses all four effects
-on Aranos and Maktar with each extracted disc.
+tables for the active level. Earlier regression runs parsed all four effects
+on Aranos and Maktar on each revision.

@@ -7,6 +7,7 @@
 - For renderer bring-up, use
   [the local validation skill](.agents/skills/rerac2-local-validation/SKILL.md).
   Keep paired captures and full logs in separate directories under `work/`.
-- Keep the ISO read-only. Run the extractor's verified setup once and reuse the
-  extracted data. Keep the ISO, extracted assets, captures and user settings
-  and saves out of Git.
+- Use only the [NTSC-U v2.00 disc used on the RG40XX H](docs/workflows/game-data.md#development-reference)
+  for reproduction and validation. Keep the ISO read-only. Run the
+  extractor's verified setup once and reuse the extracted data. Keep the ISO,
+  extracted assets, captures and user settings and saves out of Git.

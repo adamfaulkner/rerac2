@@ -4,6 +4,9 @@ What runs when and which tests belong to which area. All commands run from the r
 `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`. Tests that need game data skip themselves when `extracted/` is
 absent.
 
+Use the [NTSC-U v2.00 development reference](game-data.md#development-reference) for data-backed tests and gameplay
+validation.
+
 **No test relies on the user's personal files** (§5): not the disc image, savestates, PCSX2 traces, screen
 recordings, the settings file or session output in `work/`, not even "skip if missing". Tests read `extracted/`
 through the data root and committed fixtures; findings from personal material reach them only as a few distilled
