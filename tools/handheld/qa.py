@@ -611,7 +611,7 @@ def plan_cases(args):
         if level not in LEVELS or not re.fullmatch(r'[a-z0-9-]+', journey.stem):
             raise SystemExit('Set one starting level and use a journey filename with lowercase letters, digits and hyphens.')
         route = read_route(journey)
-        destinations = re.findall(r'(?:^|;)\s*wait\s+\S+\s+\d+\s+playable\s+(\d+)\s*(?=;|$)', route)
+        destinations = re.findall(r'(?:^|;)\s*(?:wait|engage)\s+\S+\s+\d+\s+playable\s+(\d+)\s*(?=;|$)', route)
         required = {level, *map(int, destinations)}
         if not route or required - set(LEVELS):
             raise SystemExit(f'Invalid journey path {journey}')
