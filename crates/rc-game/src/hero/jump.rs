@@ -410,7 +410,7 @@ impl Hero {
                 self.vel[1] = 0.0;
                 self.vel = self.along_facing(self.vel, self.speed);
             }
-            0x1b => self.climb_air(anim),
+            0x1b => self.climb_air(env, anim),
             0x48 => {
                 let f = anim.view().frame;
                 if (5.0..=18.0).contains(&f) {
@@ -587,12 +587,15 @@ impl Hero {
     /// `0x2b6cd0`'s climb 0x1b: after 0x28 ticks the stick steers (0.04, 0.2, 0.25 and 1/180); the forward push
     /// `0x18a2dc` grows to 1/30 by 1/450 from frame 13 to 27 and falls back to 0 until 30; the velocity is the facing
     /// · push with the vertical speed kept.
-    fn climb_air(&mut self, anim: &mut dyn AnimCtl) {
+    fn climb_air(&mut self, env: &Env, anim: &mut dyn AnimCtl) {
         if 0x28 < self.timer {
             self.turn_to(0.04, 0.2, 0.250_011_4, 0);
             self.air_accel(0.005_555_556);
         }
         let f = anim.view().frame;
+        if self.jump.descending != 0 && self.step_onto_beveled_ledge(env) {
+            return;
+        }
         if (13.0..=30.0).contains(&f) {
             let t = if f <= 27.0 { 0.033_333_335 } else { 0.0 };
             approach(t, 0.002_222_222_3, &mut self.jump.climb_push);
@@ -600,6 +603,35 @@ impl Hero {
         let up = self.vel[2];
         let p = self.jump.climb_push;
         self.vel = [self.rows[0][0] * p, self.rows[0][1] * p, up];
+    }
+
+    /// Once Ratchet's feet are above the rim, a bevel can still push the capsule
+    /// out from above. Check for standing room just inside the grabbed edge.
+    fn step_onto_beveled_ledge(&mut self, env: &Env) -> bool {
+        use crate::collision::QueryFlags;
+        let edge = self.ledge.edge;
+        let normal = unit(self.contact_normal);
+        let inward = unit([edge[0] - self.ledge.hang[0], edge[1] - self.ledge.hang[1], 0.0]);
+        if self.gravity.mode != 0 || self.cap_hit == 0 || !(0.1..0.6).contains(&normal[2])
+            || dot(normal, inward) >= -0.7 || !(0.0..0.75).contains(&(self.pos[2] - edge[2]))
+        {
+            return false;
+        }
+        let at = add(edge, scale(inward, 0.35));
+        let foot = env.line(add(at, [0.0, 0.0, 0.15]), add(at, [0.0, 0.0, -0.15]), 4);
+        let Some(floor) = foot.filter(|hit| hit.moby.is_none() && hit.surface_id() != 0 && slope_of(hit.normal) <= SLOPE_MAX)
+        else { return false; };
+        if len2(sub(floor.point, self.pos)) > self.cap_radius {
+            return false;
+        }
+        let base = add(floor.point, [0.0, 0.0, self.cap_bottom]);
+        let height = (self.cap_top - self.cap_bottom).max(0.05);
+        if env.capsule(base, height, self.cap_radius, QueryFlags::exclude_surface(0) | QueryFlags::MOBY_SUBMASK).is_some() {
+            return false;
+        }
+        self.pos = floor.point;
+        self.vel = [0.0; 3];
+        true
     }
 
     /// `0x2b6cd0`'s flip: the facing turns toward the yaw of 10 ticks before (0.04, 0.2, at most 0.1164 a tick); the

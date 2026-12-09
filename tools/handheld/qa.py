@@ -228,6 +228,16 @@ BRANCHES = {
         'RC_QA_TICKS': '3200', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-west-dock.txt'),
     }, {2}),
+    'maktar-dock-ledge': (2, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '615.78186,714.4229,106.09375,2.98',
+        'RC_QA_TICKS': '850', 'RC_QA_CAPTURE_EVERY': '9', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': """
+            walk 615.9 713.95 106.09;
+            walk 614.65 715.2 106.09;
+            pad 0-16:stick -0.70 0.71,17-38:stick -0.55 0.83,0-6:press CROSS,17-23:press CROSS,72:press CROSS,137:press CROSS,210:stick 0 0;
+            wait dock-ledge-climbed 120 location 612.9 716.8 109.03 1.65
+        """,
+    }, {2}),
     'maktar-east-security': (2, {
         'RC_QA_TICKS': '10200', 'RC_QA_CAPTURE_EVERY': '120', 'RC_QA_JOURNEY': '1',
         'RC_GIVE_ITEMS': '42,46',
@@ -452,6 +462,9 @@ MILESTONES = {
         dict(label='grounded at the lift base', match=dict(event='route_step', level=2, index=13)),
         dict(label='lift carries Ratchet to the upper floor', match=dict(event='route_step', level=2, index=14)),
         dict(label='grounded on the upper dock', match=dict(event='route_step', level=2, index=15)),
+    ],
+    'maktar-dock-ledge': [
+        dict(label='grounded above the beveled ledge', match=dict(event='route_gate', level=2, label='dock-ledge-climbed')),
     ],
     'maktar-arena-entry': [
         dict(label='arena terrain section loaded', match=dict(event='progress', level=2, variant=1)),
