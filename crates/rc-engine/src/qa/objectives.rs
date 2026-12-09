@@ -43,7 +43,7 @@ impl Objectives {
                     (0, 1, 11) => Some(Witness::AranosEscape),
                     (2, 3, 6) => Some(Witness::MaktarBridges),
                     (25, 0, 6) => Some(Witness::WupashFight),
-                    (_, _, 0..=6 | 8 | 9) => Some(Witness::MissionTable),
+                    _ if missions::supports_condition(kind, arg) => Some(Witness::MissionTable),
                     _ => None,
                 };
                 let observable = witness.is_some();
