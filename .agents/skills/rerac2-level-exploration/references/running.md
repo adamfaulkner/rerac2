@@ -55,6 +55,7 @@ route file. The case records the expanded route.
 | `walk-sphere x y z [hold CIRCLE]` | Walk along a gravity sphere using the camera and local surface tangent. Reach the destination in three dimensions. |
 | `jump-sphere x y z [RADIUS [high\|single]]` | Jump along the local gravity tangent and require a supported landing near the destination in three dimensions. |
 | `jump x y z RADIUS high` | Hold Cross longer on takeoff and press it again later for the double jump. |
+| `jump x y z RADIUS high hold CIRCLE` | Keep the Tractor Beam held while jumping and settling on the destination. |
 | `jump x y z RADIUS single` | Use one Cross press when the first landing needs an immediate follow-up jump. |
 | `walk x y z vault LOW_CLASSES slalom TALL_CLASS` | Jump over low moving obstacles and steer around tall obstacles with an authored open side. Use hexadecimal class IDs and join multiple low classes with `+`. The slalom is optional. |
 | `pad SCRIPT`, `menu SCRIPT` | Run the controller script in play or in a menu respectively. |

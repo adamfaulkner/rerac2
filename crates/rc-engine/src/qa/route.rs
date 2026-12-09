@@ -9,7 +9,7 @@ const JUMP_LIMIT_TICKS: u64 = 600;
 #[derive(Debug)]
 enum Step {
     Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16>, on_sphere: bool },
-    Jump { goal: V3, radius: f32, timing: JumpTiming, on_sphere: bool },
+    Jump { goal: V3, radius: f32, timing: JumpTiming, buttons: u32, on_sphere: bool },
     Face(f32),
     Pad(Script),
     Menu(Script),
@@ -249,18 +249,21 @@ impl Route {
             };
             let goal = [x.parse::<f32>()?, y.parse()?, z.parse()?];
             anyhow::ensure!(goal.iter().all(|n| n.is_finite()), "Nonfinite route step: {step:?}");
-            match (*action, rest) {
-                ("walk" | "walk-sphere", []) => Ok(Step::Walk {
-                    goal, buttons: 0, obstacles: Vec::new(), slalom: None, on_sphere: *action == "walk-sphere",
-                }),
-                ("walk" | "walk-sphere", ["hold", names]) => {
+            let (rest, buttons) = match rest {
+                [options @ .., "hold", names] => {
                     let buttons = names.split('+').try_fold(0, |buttons, name| {
                         button_named(name).map(|button| buttons | button)
                             .ok_or_else(|| anyhow::anyhow!("Unknown held button {name:?}"))
                     })?;
-                    Ok(Step::Walk { goal, buttons, obstacles: Vec::new(), slalom: None, on_sphere: *action == "walk-sphere" })
+                    (options, buttons)
                 }
-                ("walk", ["vault", classes, options @ ..]) => {
+                _ => (rest, 0),
+            };
+            match (*action, rest) {
+                ("walk" | "walk-sphere", []) => Ok(Step::Walk {
+                    goal, buttons, obstacles: Vec::new(), slalom: None, on_sphere: *action == "walk-sphere",
+                }),
+                ("walk", ["vault", classes, options @ ..]) if buttons == 0 => {
                     let obstacles = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
                     let slalom = match options {
                         [] => None,
@@ -269,18 +272,16 @@ impl Route {
                     };
                     Ok(Step::Walk { goal, buttons: 0, obstacles, slalom, on_sphere: false })
                 }
-                ("jump" | "jump-sphere", []) => Ok(Step::Jump {
-                    goal, radius: 0.9, timing: JumpTiming::Double, on_sphere: *action == "jump-sphere",
-                }),
-                ("jump" | "jump-sphere", [radius] | [radius, "high" | "single"]) => {
-                    let radius: f32 = radius.parse()?;
+                ("jump" | "jump-sphere", [] | [_] | [_, "high" | "single"]) => {
+                    anyhow::ensure!(buttons & button::CROSS == 0, "A jump controls its own Cross input");
+                    let radius: f32 = rest.first().map_or(Ok(0.9), |radius| radius.parse())?;
                     anyhow::ensure!(radius.is_finite() && radius > 0.0, "Invalid landing radius: {step:?}");
                     let timing = match rest.get(1) {
                         Some(&"high") => JumpTiming::High,
                         Some(&"single") => JumpTiming::Single,
                         _ => JumpTiming::Double,
                     };
-                    Ok(Step::Jump { goal, radius, timing, on_sphere: *action == "jump-sphere" })
+                    Ok(Step::Jump { goal, radius, timing, buttons, on_sphere: *action == "jump-sphere" })
                 }
                 _ => anyhow::bail!("Invalid route step: {step:?}"),
             }
@@ -414,7 +415,7 @@ impl Route {
                         return input.press(buttons);
                     }
                 }
-                Step::Jump { goal, radius, timing, on_sphere } => {
+                Step::Jump { goal, radius, timing, buttons, on_sphere } => {
                     let jump = self.jump.get_or_insert(Jump { queued: tick, takeoff: None, airborne: false });
                     if tick - jump.queued >= JUMP_LIMIT_TICKS {
                         println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"jump-stalled\",\"pos\":{pos:?}}}", self.reached);
@@ -423,7 +424,7 @@ impl Route {
                         return neutral;
                     }
                     if jump.takeoff.is_none() {
-                        if !supported || hero.land_lag > 0 { return neutral; }
+                        if !supported || hero.land_lag > 0 { return neutral.press(buttons); }
                         println!("RC_QA {{\"event\":\"route_takeoff\",\"level\":{level},\"tick\":{tick},\"index\":{},\"pos\":{pos:?}}}", self.reached);
                     }
                     let duration = tick - *jump.takeoff.get_or_insert(tick);
@@ -450,12 +451,12 @@ impl Route {
                         }
                         if !at_goal(radius) {
                             // A safe edge landing can finish with a short walk to the target.
-                            return steer_to_goal(pos, 1.5);
+                            return steer_to_goal(pos, 1.5).press(buttons);
                         }
                     } else {
                         // Re-aim on every tick and start braking before reaching the pad.
                         let brake_at = add(pos, scale(hero.vel, 7.0));
-                        let input = steer_to_goal(brake_at, 1.4);
+                        let input = steer_to_goal(brake_at, 1.4).press(buttons);
                         return if timing.holds_cross(duration) { input.press(button::CROSS) } else { input };
                     }
                 }
@@ -696,6 +697,9 @@ mod tests {
         assert!(matches!(sphere.steps[0], Step::Walk { on_sphere: true, buttons: button::CIRCLE, .. }));
         let sphere_jump = Route::parse("jump-sphere 499.85 170.16 500.5 1.3").unwrap();
         assert!(matches!(sphere_jump.steps[0], Step::Jump { on_sphere: true, timing: JumpTiming::Double, .. }));
+        let carried_jump = Route::parse("jump 677.4 385.75 114.95 1.7 high hold CIRCLE").unwrap();
+        assert!(matches!(carried_jump.steps[0], Step::Jump { buttons: button::CIRCLE, timing: JumpTiming::High, .. }));
+        assert!(Route::parse("jump 677.4 385.75 114.95 hold CROSS").is_err());
         let crane = Route::parse("crane crate 800 crane-at 295 247.49 195.62 0.56").unwrap();
         assert!(matches!(crane.steps[0], Step::Wait { input: WaitInput::Crane,
             condition: Condition::Actor { class: CRANE_CLASS, placement: 295, witness: ActorWitness::CraneAt { .. } }, .. }));
