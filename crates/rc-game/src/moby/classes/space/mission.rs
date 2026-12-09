@@ -206,7 +206,9 @@ fn run(w: &mut MobyWorld, id: usize, ctx: &mut Ctx, lv: &Level) {
     set(w, id, super::LEADER, lead);
     ctx.game.help_offset(-230, 2);
     if get(w, id, pv::HOOKED) == 0 {
-        if let Some(h) = moby_at(w, id, 0x28) { w.mobys[h].once |= 4; }
+        // Gorn's opening scene is at +0x24. Its +0x28 trigger awards Snivelak after the fleet fight.
+        let opening = if w.mobys[id].o_class == GORN { 0x24 } else { 0x28 };
+        if let Some(h) = moby_at(w, id, opening) { w.mobys[h].once |= 4; }
         set(w, id, pv::HOOKED, 1);
         set(w, id, pv::FRAMES, 0);
     }
