@@ -316,6 +316,13 @@ BRANCHES = {
             'endako-entry-panel.txt', 'endako-first-crane.txt', 'endako-first-crane-crate.txt',
         )),
     }, {3}),
+    'endako-second-crane': (3, {
+        'RC_GIVE_ITEMS': '38', 'RC_QA_TICKS': '16000', 'RC_QA_CAPTURE_EVERY': '98', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': ';\n'.join(read_route(HERE / 'qa_routes' / name) for name in (
+            'endako-entry-panel.txt', 'endako-first-crane.txt', 'endako-first-crane-crate.txt',
+            'endako-first-crane-exit.txt', 'endako-second-crane.txt',
+        )),
+    }, {3}),
     'barlow-hoverbike-entry': (4, {
         'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
         'RC_QA_TICKS': '1880', 'RC_QA_CAPTURE_EVERY': '12',
