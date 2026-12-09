@@ -1,0 +1,2 @@
+# After the bridges are repaired, open the galaxy map and travel to Endako.
+travel maktar-to-endako 6200 playable 3

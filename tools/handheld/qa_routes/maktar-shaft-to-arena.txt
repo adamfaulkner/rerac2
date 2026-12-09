@@ -1,0 +1,29 @@
+# Cross the upper deck and talk to the desk attendant.
+walk 556.6 744.67 126;
+walk 554.5 743.90 126;
+walk 552.15 744.20 126 hold CIRCLE;
+jump 551.9 747.5 126.25 1.6 high;
+walk 551.54 748.96 126.25;
+jump 549.7 748.92 129.0 1.55 high;
+walk 547.1 748.88 129.2 hold CIRCLE;
+walk 544.8 747.9 129.2 hold CIRCLE;
+walk 539.34 746.71 129 hold CIRCLE;
+walk 536.85 747.35 123 hold CIRCLE;
+walk 532.75 743.50 123.0;
+walk 529.50 742.25 123.0;
+walk 519.25 742.25 123.0;
+walk 514.00 747.25 123.0;
+walk 504.00 747.50 123.0;
+walk 500.75 747.50 123.0;
+walk 494.50 746.25 123.0;
+walk 488.0 740.70 123.0 vault 0a4e;
+walk 482.25 737.25 123.0 vault 0a4e;
+walk 475.75 732.50 122.8;
+walk 469.50 727.50 122.8;
+walk 469.75 717.50 123.0;
+walk 474.50 712.00 123.0;
+walk 478.75 706.00 123.0;
+walk 483.75 700.75 122.8;
+walk 486.25 698.50 122.77;
+walk 490.15 691.96 123.08;
+pad 0-6:press TRIANGLE,28:stick 0 0

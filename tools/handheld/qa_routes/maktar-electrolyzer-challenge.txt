@@ -1,0 +1,4 @@
+# Win the arena challenge that awards the Electrolyzer.
+wait first-arena-wave 5500 actor 0b59 685 8;
+fight maktar-electrolyzer-prize 25000 09ca+0b22+0c3b+0c3e item 38;
+wait first-arena-win-scene 5500 scene 44
