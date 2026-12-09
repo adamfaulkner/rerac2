@@ -49,8 +49,6 @@ const PROMPT: u32 = 0x12eb;
 const OWNER: i32 = 1;
 /// `0x1395b8 + 0x8c` (crate::game::GameState::flags): its scene played.
 const F_SCENE: usize = 0x8c;
-/// `0x293240`: the planets' flag bytes (`{level, byte}`, −1 ends), from `0x1395b8`.
-const PLANET_FLAGS: [(i32, usize); 8] = [(1, 0x9e), (3, 0x95), (4, 0x9d), (8, 0x96), (9, 0x97), (13, 0x98), (16, 0x99), (19, 0x9a)];
 /// Where Ratchet stands in its frame (`0x2f00f8(3, …, +0xc0)`: its x row × 3).
 const STAND: f32 = 3.0;
 /// The camera's turn (`0x3206d8`'s accel = brake, most) and the views that drop the machine and open the menu.
@@ -130,7 +128,7 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             }
         }
         1 => {
-            if let Some(&(_, b)) = PLANET_FLAGS.iter().find(|&&(l, _)| l == ctx.game.level) {
+            if let Some(b) = crate::travel::missions::planet_flag(ctx.game.level) {
                 if let Some(f) = ctx.game.flags.get_mut(b) { *f |= 2; }
             }
             if ctx.hero.state != 0x31 {

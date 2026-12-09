@@ -8,11 +8,12 @@
 //! result. **A condition** (`0x30fc98(kind, arg)`): 0 always; 1 planet `arg` unlocked (`0x1a7bd0`); 2 item `arg` had
 //! (`0x1a7b00`); 3 item `arg` ever had (`0x1a7b38`); 4 / 5 the item record `0x139a34 + 0x10·arg`'s word ≥ 1 / ≥ 2;
 //! 6 the flag byte `0x1395b8[arg]`; 7 a mission-specific function; 8 the byte `0x19b278 + 4·(arg >> 16) + (arg & 0xffff)`;
-//! 9 scene `arg` seen (`0x139768`); 10 `0x37c3f8(level)`. **A state** (`0x30faf8`): 0 hidden, 1 open (the first
+//! 9 scene `arg` seen (`0x139768`); 10 bit `arg` of the selected planet's flag byte (`0x37c3f8(level, arg)`).
+//! **A state** (`0x30faf8`): 0 hidden, 1 open (the first
 //! condition met), 2 done (both). **The list**: the entries not flagged 2 with a state, a done one left out when
 //! flagged 1, its text 0x31b9 ("Completed") when done; the widget's row is per level (`+0x30 + 4·level`).
 //!
-//! The remaining menu work includes kind 10, the other kind 7 conditions, the entries' own
+//! The remaining menu work includes the other kind 7 conditions, the entries' own
 //! functions (`+0x1c`: the result 0), the `+0x12 + result` list (`0x70000100`: nothing reads it on the ship's pages),
 //! the rows' text wrapping (`0x2eaf70`: one line each), the selection's glow (`0x2e9ae0`).
 
@@ -47,6 +48,8 @@ pub const DONE_TEXT: u32 = 0x31b9;
 const VISIT_CLANK_APARTMENT: i32 = 0x0030_ff58;
 const EXPLORE_DOBBO_FACILITY: i32 = 0x0030_ff98;
 const EXPLORE_TODANO_FACILITY: i32 = 0x0030_ffc8;
+/// The v2.00 planet flag table (`0x28ea40` in Aranos, `0x291c80` in Grelbin).
+const PLANET_FLAGS: [(i32, usize); 8] = [(1, 0x9e), (3, 0x95), (4, 0x9d), (8, 0x96), (9, 0x97), (13, 0x98), (16, 0x99), (19, 0x9a)];
 /// The widget (`0x353fb0`): the title 0x2c5b at its rect, the rows from 0x14 below at 16 a line, the check box at
 /// x + 9 (`0x3542c0`: 10 × 10, the mark icon 0xe99d frame 1 at (−13, −18), 30 × 30), the text at x + 16.
 pub const TITLE_TEXT: u32 = 0x2c5b;
@@ -82,8 +85,12 @@ pub fn read_tables(revision: BootRevision, read: &dyn Fn(u32, usize) -> Option<V
         .collect()
 }
 
+pub(crate) fn planet_flag(level: i32) -> Option<usize> {
+    PLANET_FLAGS.iter().find_map(|&(planet, byte)| (planet == level).then_some(byte))
+}
+
 /// `0x30fc98(kind, arg)` on the game's state (module docs).
-pub fn condition(g: &Flags, kind: i16, arg: i32) -> bool {
+fn condition(g: &Flags, level: i32, kind: i16, arg: i32) -> bool {
     let byte = |v: &[u8], i: i32| usize::try_from(i).ok().and_then(|i| v.get(i)).is_some_and(|&b| b != 0);
     let seen = |i: i32| usize::try_from(i).ok().and_then(|i| g.scenes_seen.get(i)).copied().unwrap_or(false);
     match kind {
@@ -100,21 +107,28 @@ pub fn condition(g: &Flags, kind: i16, arg: i32) -> bool {
         },
         8 => byte(g.platinum, 4 * (arg >> 16) + (arg & 0xffff)),
         9 => seen(arg),
+        10 => (0..8).contains(&arg) && planet_flag(level).is_some_and(|byte| {
+            g.story.get(byte).is_some_and(|&flags| flags & (1 << arg) != 0)
+        }),
         _ => false,
     }
 }
 
 /// Whether the menu can evaluate the authored condition.
 pub fn supports_condition(kind: i16, arg: i32) -> bool {
-    matches!(kind, 0..=6 | 8 | 9) || (kind == 7
-        && matches!(arg, VISIT_CLANK_APARTMENT | EXPLORE_DOBBO_FACILITY | EXPLORE_TODANO_FACILITY))
+    match kind {
+        0..=6 | 8 | 9 => true,
+        7 => matches!(arg, VISIT_CLANK_APARTMENT | EXPLORE_DOBBO_FACILITY | EXPLORE_TODANO_FACILITY),
+        10 => (0..8).contains(&arg),
+        _ => false,
+    }
 }
 
 /// `0x30faf8`'s state of a mission on `level`.
 pub fn state(g: &Flags, level: i32, m: &Mission) -> u8 {
     if m.flags & 4 != 0 && !usize::try_from(level).ok().and_then(|l| g.visited.get(l)).is_some_and(|&v| v != 0) { return 0; }
-    if !condition(g, m.show.0, m.show.1) { return 0; }
-    if condition(g, m.done.0, m.done.1) { 2 } else { 1 }
+    if !condition(g, level, m.show.0, m.show.1) { return 0; }
+    if condition(g, level, m.done.0, m.done.1) { 2 } else { 1 }
 }
 
 /// `0x30fdf0(…, 1)`: the rows shown: (text, done).
@@ -133,6 +147,19 @@ pub fn rows(g: &Flags, level: i32, table: &[Mission]) -> Vec<(u32, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grelbin_cave_mission_requires_the_exit_bit() {
+        let cave = Mission { text: 4577, show: (9, 0x9a), done: (10, 2), flags: 0, texts: [0; 4] };
+        let mut game = GameState::default();
+        assert_eq!(state(&Flags::of(&game), 19, &cave), 0);
+        game.scenes_seen[0x9a] = true;
+        game.flags[0x9a] = 2;
+        assert_eq!(state(&Flags::of(&game), 19, &cave), 1);
+        game.flags[0x9a] |= 4;
+        assert_eq!(state(&Flags::of(&game), 19, &cave), 2);
+        assert_eq!(state(&Flags::of(&game), 20, &cave), 1);
+    }
 
     #[test]
     fn oozla_rows_follow_the_items() {

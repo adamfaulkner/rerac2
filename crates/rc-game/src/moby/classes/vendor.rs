@@ -15,6 +15,7 @@
 //! * **1** (far): `+0x90` −= 0.1 while above 0; at 0 the hologram hidden. Every 8th frame (`0x1b2088 & 7`): XY
 //!   distance to Ratchet ≤ 16 and |Δz| ≤ 8 → state 2, the hologram shown, the kind's classes asked for
 //!   (`0x372618(level, kind)`; the ship vendor also `0x369240(level)`). Then the tail (not the Gadgetron kind).
+//!   Grelbin's v2.00 overlay sets the planet flag bit for the vendor's kind here (`0x389d7c` → `0x37a1d8`).
 //! * **2** (near): `+0x90` += 0.1 while below 1. Every 8th frame: XY > 18 or |Δz| > 10 → state 1, return. The
 //!   tail, then the prompt: Ratchet in movement group 0 or 1 (or state 3), not in state 0x1c / 0x31, his body
 //!   Ratchet's (`0x18c0d4` = 0), XY ≤ 4, |Δz| ≤ 2 and facing the vendor within π/2 (`0x2e5250` of his yaw and
@@ -130,6 +131,11 @@ pub fn update(world: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                     if xy <= NEAR.0 && dz <= NEAR.1 {
                         world.mobys[id].state = 2;
                         if let Some(c) = c { world.mobys[c].mode &= !1; }
+                        if (0..8).contains(&kind) {
+                            if let Some(byte) = crate::travel::missions::planet_flag(ctx.game.level) {
+                                ctx.game.flags[byte] |= 1 << kind;
+                            }
+                        }
                     }
                 } else if FAR.0 < xy || FAR.1 < dz {
                     world.mobys[id].state = 1;
