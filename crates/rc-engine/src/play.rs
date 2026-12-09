@@ -1263,7 +1263,7 @@ fn tick(
         let heard = listener(&p.camera);
         if let Some(f) = p.ship.as_mut() {
             #[cfg(feature = "qa")]
-            if survey.is_some() && f.hull > 0 { f.hull = 100; }
+            if survey.is_some() { f.keep_alive_for_qa(); }
             let sound = audio.as_deref_mut().map(|o| crate::mobys::HostSound { system: o.system(), listener: heard, tick: p.ticks, loops: &mut mobys.loop_slots });
             let mut host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: None, hero_chains: &[], chains: Some(&mobys.chains), camera: f.pos, camera_rows: f.rows, sound };
             let scene = crate::mobys::scene_of(&mobys.snap, &mobys.coll, &mobys.cache);
