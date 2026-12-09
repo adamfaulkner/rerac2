@@ -1,0 +1,7 @@
+# Approach the Array’s first crank, engage it with the wrench, and raise its transponder.
+walk 500 212.0 527.6 hold CIRCLE;
+walk 500.0 210.55 528.15;
+pad 0-9:stick 0 -1,10:stick 0 0,10-14:press SQUARE,15:stick 0 0;
+wait first-crank-held 180 actor 0118 9 2;
+turn-crank first-crank-complete 980 actor 0118 9 4;
+pad 0-7:press SQUARE,90:stick 0 0

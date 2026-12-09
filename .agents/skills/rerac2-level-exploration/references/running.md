@@ -52,6 +52,7 @@ the same loadout.
 | --- | --- |
 | `walk x y z [hold CIRCLE]`, `jump x y z [radius]`, `face yaw` | Drive the normal stick and buttons. Angles use radians. |
 | `jump x y z RADIUS high` | Hold Cross longer on takeoff and press it again later for the double jump. |
+| `jump x y z RADIUS single` | Use one Cross press when the first landing needs an immediate follow-up jump. |
 | `walk x y z vault LOW_CLASSES slalom TALL_CLASS` | Jump over low moving obstacles and steer around tall obstacles with an authored open side. Use hexadecimal class IDs and join multiple low classes with `+`. The slalom is optional. |
 | `pad SCRIPT`, `menu SCRIPT` | Run the controller script in play or in a menu respectively. |
 | `wait LABEL TICKS playable LEVEL` | Confirm gameplay has started or resumed on that level. |
@@ -60,6 +61,7 @@ the same loadout.
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |
 | `shimmy LABEL TICKS hanging X Y Z RADIUS` | Steer Ratchet along a grabbed ledge without pulling up. |
 | `crane LABEL TICKS crane-at PVAR_INDEX X Y RADIUS` | Guide an active Endako crane with its normal camera-relative stick controls and wait for it to settle. Use a pad step to grab or release the load. |
+| `turn-crank LABEL TICKS actor 0118 PVAR_INDEX 4` | Turn an engaged Jamming Array crank by walking around it until the crank reaches its finished state. |
 | `wait LABEL TICKS location X Y Z RADIUS` | Confirm that Ratchet is grounded at a destination reached by the interaction. |
 | `wait LABEL TICKS item ID`, `planet ID`, `flag ID`, `scene ID`, or `travel-menu` | Observe the outcome in game state. Integer IDs here are decimal. |
 | `wait LABEL TICKS actor HEX_CLASS PVAR_INDEX STATE` | Observe one authored actor when no mission flag covers the gate. Use the placement's parameter index. |

@@ -1,0 +1,10 @@
+# From the final swamp bank, jump across the four snapping flowers.
+walk 352.00 346.43 108.98;
+jump 350.1 344.79 110.66 1.5 single;
+wait ruins-stairs-first-snapper 105 actor 0a1e 378 2;
+jump 350.9 340.95 112.16 1.6;
+wait ruins-stairs-second-snapper 105 actor 0a1e 379 2;
+jump 348.47 337.67 113.67 1.6 high;
+wait ruins-stairs-third-snapper 105 actor 0a1e 380 2;
+jump 344.65 338.55 115.16 1.7 high;
+wait ruins-stairs-fourth-snapper 105 actor 0a1e 381 2
