@@ -4,6 +4,7 @@ use crate::{input_map::{button_named, Script}, play::Play};
 use rc_game::{hero::physics::{add, dist, dot, len, scale, sub, sub_rot, unit, V3}, moby::{classes::space, mode}, pad::{button, PadInput}, travel::Phase};
 
 const WALK_STALL_TICKS: u16 = 720;
+const JUMP_LIMIT_TICKS: u64 = 600;
 
 #[derive(Debug)]
 enum Step {
@@ -125,7 +126,8 @@ pub(super) struct Route {
 
 #[derive(Debug)]
 struct Jump {
-    started: u64,
+    queued: u64,
+    takeoff: Option<u64>,
     airborne: bool,
 }
 
@@ -307,12 +309,18 @@ impl Route {
                     }
                 }
                 Step::Jump { goal, radius } => {
-                    if self.jump.is_none() {
+                    let jump = self.jump.get_or_insert(Jump { queued: tick, takeoff: None, airborne: false });
+                    if tick - jump.queued >= JUMP_LIMIT_TICKS {
+                        println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"jump-stalled\",\"pos\":{pos:?}}}", self.reached);
+                        self.abort();
+                        self.mark = Some("route_blocked");
+                        return neutral;
+                    }
+                    if jump.takeoff.is_none() {
                         if !supported || hero.land_lag > 0 { return neutral; }
                         println!("RC_QA {{\"event\":\"route_takeoff\",\"level\":{level},\"tick\":{tick},\"index\":{},\"pos\":{pos:?}}}", self.reached);
                     }
-                    let jump = self.jump.get_or_insert(Jump { started: tick, airborne: false });
-                    let duration = tick - jump.started;
+                    let duration = tick - *jump.takeoff.get_or_insert(tick);
                     jump.airborne |= hero.air_ticks > 2;
                     // A tilting platform can briefly lose contact during jump wind-up.
                     // Wait until both Cross pulses have run before judging the touchdown.
