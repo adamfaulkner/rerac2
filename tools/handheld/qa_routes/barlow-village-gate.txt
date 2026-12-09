@@ -1,0 +1,44 @@
+# Start at Barlow’s ship and follow the cavern to the first Saur-Beast.
+walk 285.9 300.0 50.0;
+walk 285.5 303.6 50.0;
+walk 282.2 304.55 50.0;
+walk 280.6 306.5 50.0;
+walk 283.5 304.45 50;
+walk 286.35 303.45 50;
+walk 289.95 304.0 50;
+walk 290.0 310.25 50.0 vault 0fb6;
+walk 290.0 317.0 50.1 vault 0fb6;
+walk 290.0 322.85 50.3 vault 0fb6;
+walk 287.4 325.9 50.55 vault 0fb6;
+walk 281.1 325.7 51.3 hold CIRCLE;
+walk 279.3 324.85 51.45 hold CIRCLE;
+walk 273.3 325.5 52.0 hold CIRCLE;
+walk 266.6 326.0 52.0 hold CIRCLE;
+walk 257.9 326.0 52.0 hold CIRCLE;
+walk 254.85 322.0 52.0 hold CIRCLE;
+walk 250.11 322.7 52.0 hold CIRCLE;
+walk 245.4 324.1 52.0 hold CIRCLE;
+walk 242.8 329.62 52.0 hold CIRCLE;
+fight first-saur-beast 2200 0fb6+0ff8+08ba actor 08ba 299 253;
+
+# Clear the riders, then use the open side of the lowered gate.
+pad 0-34:press TRIANGLE,10:press UP,16:press RIGHT,40:stick 0 0;
+fight village-barrier-lowered 5500 0ff8+0fb6 actor 0d61 444 4;
+walk 238.0 328.2 52.0 hold CIRCLE;
+walk 232.7 328.0 52.0 hold CIRCLE;
+walk 228.5 325.9 52.0;
+walk 226.25 325.9 52.0;
+walk 223.4 325.9 52.6;
+walk 220.55 325.9 53.1;
+walk 216.25 333.15 53.1;
+
+# Break the ammo crates and fight the riders in the next hall.
+face 1.57;
+pad 0-10:press SQUARE,45:stick 0 0;
+walk 216.26 333.95 53.1;
+walk 214.0 333.2 53.1;
+walk 214.96 326.1 53.1;
+walk 208.55 326.1 53.1 hold CIRCLE;
+walk 203.95 326.16 53.2 hold CIRCLE;
+fight west-hall-first-rider 2500 0ff8+0fb6 actor 0ff8 607 253;
+fight west-hall-second-rider 2500 0ff8+0fb6 actor 0ff8 642 253

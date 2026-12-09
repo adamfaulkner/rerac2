@@ -334,6 +334,11 @@ BRANCHES = {
             'endako-first-crane-exit.txt', 'endako-second-crane.txt',
         )),
     }, {3}),
+    'barlow-village-gate': (4, {
+        'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '70', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '08ba,0d61,0ff8', 'RC_MOBY_TRACE_EVERY': '80',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-village-gate.txt'),
+    }, {4}),
     'barlow-hoverbike-entry': (4, {
         'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
         'RC_QA_TICKS': '1880', 'RC_QA_CAPTURE_EVERY': '12',
