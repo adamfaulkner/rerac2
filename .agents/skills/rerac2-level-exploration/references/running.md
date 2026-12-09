@@ -222,6 +222,9 @@ laps to the native result screen. The Joba case checks track loading, its
 countdown and movement during the first lap.
 The Endako replay earns the Swingshot in the scene, crosses both anchors,
 lowers the rooftop drawbridge, and takes the transporter to the lower city.
+The `endako-clank-rescue` case starts on the upper walkway, crosses both
+robot bridges, clears the sentries guarding the Micro Bot slot, and completes
+the rescue through Ratchet's return to field controls.
 The Electrolyzer replay starts with the gadget earned on Maktar and checks
 all nine paths and the return to field controls. The Boldan replays traverse the
 magnetic walkway and check the camera from a steady pose after its rotation.

@@ -341,6 +341,13 @@ BRANCHES = {
         'RC_MOBY_TRACE': '093c,0940,0964,097a,0e87,0ffd', 'RC_MOBY_TRACE_EVERY': '24',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-clank-first-bridge.txt'),
     }, {3}),
+    'endako-clank-rescue': (3, {
+        'RC_SCENES': '1', 'RC_HERO_AT': '191.34,309.28,140,0.75', 'RC_GIVE_ITEMS': '38',
+        'RC_QA_TICKS': '17000', 'RC_QA_CAPTURE_EVERY': '60', 'RC_QA_JOURNEY': '1',
+        'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0940,0964,097a,0ffd,0a08,0ef9', 'RC_MOBY_TRACE_EVERY': '24',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-clank-rescue.txt'),
+    }, {3}),
     'barlow-village-gate': (4, {
         'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '70', 'RC_QA_JOURNEY': '1',
         'RC_MOBY_TRACE': '08ba,0d61,0ff8', 'RC_MOBY_TRACE_EVERY': '80',
@@ -590,6 +597,18 @@ MILESTONES = {
              match=dict(event='route_gate', level=3, label='lift-sentry-cleared')),
         dict(label='Lifter Bot raises the block',
              match=dict(event='route_gate', level=3, label='lift-block-raised')),
+    ],
+    'endako-clank-rescue': [
+        dict(label='Bridge Bot forms the second bridge',
+             match=dict(event='route_gate', level=3, label='second-bridge-bot-crossing')),
+        dict(label='both guards are cleared from the Micro Bot slot',
+             match=dict(event='route_gate', level=3, label='microbot-slot-ready')),
+        dict(label='Micro Bots open the exit',
+             match=dict(event='route_gate', level=3, label='microbots-open-exit')),
+        dict(label='Clank rescue objective completes',
+             match=dict(event='objective', level=3, row=2, played_level=3, done=True, initial=False)),
+        dict(label='field controls restored after the rescue',
+             match=dict(event='route_gate', level=3, label='ratchet-playable-after-rescue')),
     ],
     'barlow-western-path': [
         dict(label='second Saur Beast falls',

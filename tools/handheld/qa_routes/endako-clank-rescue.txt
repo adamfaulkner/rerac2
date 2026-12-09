@@ -1,0 +1,40 @@
+# Complete the robot route from the verified upper walkway and first bridge.
+include endako-clank-first-bridge.txt
+
+walk 239.00 341.50 133.20;
+walk 238.50 339.00 133.00;
+walk 237.00 336.50 133.00;
+pad 0-38:press TRIANGLE,10:press RIGHT,18:press DOWN,90:stick 0 0;
+pad 150:stick 0 0;
+walk 236.00 333.50 133.00;
+walk 234.50 331.50 133.09;
+pad 0-38:press TRIANGLE,10:press RIGHT,18:press DOWN,90:stick 0 0;
+pad 200:stick 0 0;
+wait second-bridge-sentry-cleared 300 actor 0ffd 740 253;
+pad 0-42:press TRIANGLE,10:press LEFT,85:stick 0 0;
+wait second-bridge-bot-crossing 1200 actor 0940 287 16;
+walk 233.75 332.02 133.09;
+walk 232.0 332.58 133.09;
+walk 230.0 333.23 133.09;
+walk 228.0 333.88 133.09;
+walk 226.02 334.52 133.0;
+pad 45:stick 0 0;
+pad 0-35:press TRIANGLE,10:press UP,18:press RIGHT,67:stick 0 0;
+walk 224.1 334.5 133.0;
+walk 222.0 334.5 133.0;
+pad 140:stick 0 0;
+pad 0-38:press TRIANGLE,10:press RIGHT,18:press DOWN,90:stick 0 0;
+wait second-bridge-terminal-sentry-east 1300 actor 0ffd 741 253;
+wait second-bridge-terminal-sentry-west 1300 actor 0ffd 742 253;
+wait microbot-slot-ready 100 actor 0ef9 517 2;
+walk 218.21 334.2 133.0;
+pad 0-38:press TRIANGLE,10:press DOWN,18:press LEFT,90:stick 0 0;
+wait microbots-open-exit 1200 actor 0ef9 517 4;
+walk 218.0 331.0 133.32;
+walk 216.5 328.5 133.60;
+walk 215.5 325.5 133.92;
+walk 214.5 322.5 134;
+walk 214.5 318.5 134;
+walk 212.42 318.39 134;
+wait clank-rescued 5000 flag 8;
+wait ratchet-playable-after-rescue 1000 playable 3
