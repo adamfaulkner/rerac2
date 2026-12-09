@@ -14,7 +14,8 @@
 //!   breakables 0x12cf keeps ([`update_12cf`]: at 10 left, once, a message).
 //! * The lock puzzle: the bomb 0x09c8 ([`update_09c8`]) the Tractor Beam drags, lit when taken, flung by its
 //!   catapult 0x0aa6 ([`update_0aa6`]); its blast kills the power nodes 0x0c82 ([`update_0c82`]) and breaks the walls
-//!   0x0c1b ([`update_0c1b`]); the lock 0x0c81 ([`update_0c81`]), its four nodes dead, hooks its group: the conveyor
+//!   0x0c1b ([`update_0c1b`]); the same slingshot can launch an InspectorBot onto a security pad.
+//!   The lock 0x0c81 ([`update_0c81`]), its four nodes dead, hooks its group: the conveyor
 //!   bridge 0x0ab0 ([`update_0ab0`]) unfolds and carries Ratchet on its belt surfaces 0x0aaf.
 //!
 //! * 0x0a9c (`0x3e82e0`): the slot machines: a wrench hit for 10 bolts spins their reels; the payouts ([`update_0a9c`],
@@ -1116,7 +1117,7 @@ pub fn update_0c1b(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     }
 }
 
-/// 0x0aa6 (`0x3e9d48`), the catapult for its bomb `+0x68`[0] (none: it idles, 4). Its pvars: the bomb's velocity
+/// 0x0aa6 (`0x3e9d48`), the catapult for its target `+0x68`[0] (none: it idles, 4). Its pvars: the target's velocity
 /// `[4]` (`+0x10`), its turn speed `[0x10]`, its launch speed `[0x11]`, its yaw at the start `[0x12]`, its looped turn
 /// sound `[0x16]`.
 /// * 1: the bomb a target, held by the Tractor Beam within 4 across: the bomb is hooked (its fuse stops counting, its
@@ -1125,8 +1126,8 @@ pub fn update_0c1b(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
 ///   it into its cup 2 up, a tenth of a unit toward Ratchet ([`catapult_pull`]); the beam letting go or Ratchet more
 ///   than 15 across off, the beam drops it and it fires (3) at `(10 + 2·max(0, d − 4))/60` a tick (d Ratchet's
 ///   distance), its sound 0.
-/// * 3: the bomb flies off at 25° along its yaw away from Ratchet, its velocity's change at most 100/3600 a tick
-///   (`0x3ea400`); once past the catapult it is unhooked and launched ([`launch_bomb`]) (1).
+/// * 3: the target flies off along its yaw away from Ratchet, its velocity's change at most 100/3600 a tick
+///   (`0x3ea400`); once past the catapult it is unhooked and dispatched to its class's flight state (1).
 ///
 /// While it turns faster than ¼° a tick its sound 1 loops. Not ported: its draw `0x3eae18`, the camera while aiming
 /// (`0x451ee0`, `0x451bb0`, `0x451af8`). (The critter 0x09bc and its pads 0x0a61 are another puzzle:
@@ -1134,16 +1135,16 @@ pub fn update_0c1b(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
 pub fn update_0aa6(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     use crate::hero::physics::{add_rot, atan2, dist, dist2, sub_rot, turn_ease};
     use std::f32::consts::{FRAC_PI_2, PI};
-    let bomb = usize::try_from(w.mobys[id].pv_i(0)).ok().filter(|&b| b < w.mobys.len());
+    let target = usize::try_from(w.mobys[id].pv_i(0)).ok().filter(|&b| b < w.mobys.len());
     match w.mobys[id].state {
         0 => {
             let m = &mut w.mobys[id];
             m.set_pv_f(0x48, m.rot[2]);
             m.set_pv_i(0x58, -1);
-            if bomb.is_none() { m.set_state(4, -1) } else { m.set_state(1, -1) }
+            if target.is_none() { m.set_state(4, -1) } else { m.set_state(1, -1) }
         }
         1 => {
-            let Some(b) = bomb else { return };
+            let Some(b) = target else { return };
             let near = dist2(w.mobys[b].pos, w.mobys[id].pos) < 4.0;
             if w.mobys[b].mode & mode::TARGET != 0 && super::tractor::held(w) == Some(b) && near {
                 w.mobys[b].once |= 4;
@@ -1152,7 +1153,7 @@ pub fn update_0aa6(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             }
         }
         2 => {
-            let Some(b) = bomb else { return };
+            let Some(b) = target else { return };
             let (bp, cp) = (w.mobys[b].pos, w.mobys[id].pos);
             let mut yaw = add_rot(atan2(bp[0] - cp[0], bp[1] - cp[1]), PI);
             if FRAC_PI_2 < sub_rot(yaw, w.mobys[id].rot[2]).abs() { yaw = add_rot(yaw, PI); }
@@ -1175,7 +1176,7 @@ pub fn update_0aa6(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             }
         }
         3 => {
-            let Some(b) = bomb else { return };
+            let Some(b) = target else { return };
             if w.mobys[id].state_ticks == 0 {
                 w.mobys[id].set_pv_v(0x10, [0.0; 3]);
                 ctx.host.play_sound(&w.mobys[id], 0, 0);
@@ -1183,7 +1184,11 @@ pub fn update_0aa6(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             w.mobys[id].state_ticks = w.mobys[id].state_ticks.wrapping_add(1);
             if let Some(v) = catapult_fly(w, id, b, ctx) {
                 w.mobys[b].once &= !4;
-                launch_bomb(w, b, v);
+                if w.mobys[b].o_class == super::maktar_pads::CRITTER {
+                    super::maktar_pads::launch_critter(&mut w.mobys[b], v);
+                } else {
+                    launch_bomb(w, b, v);
+                }
                 w.mobys[id].set_state(1, -1);
             }
         }
@@ -1228,15 +1233,16 @@ fn catapult_pull(w: &mut MobyWorld, id: usize, b: usize, ctx: &Ctx) {
     bm.pos = add(bm.pos, v);
 }
 
-/// `0x3ea400`: the bomb flies off at 25° along the catapult's yaw (turned away from Ratchet) at its launch speed, its
-/// velocity's change at most 100/3600 a tick; the velocity once it moves away from the catapult, else none.
+/// `0x3ea400`: the target flies off at 25° for a bomb and 20° for the robot, along the catapult's yaw away from
+/// Ratchet. Its velocity changes by at most 100/3600 a tick. Return the launch velocity once it moves away.
 fn catapult_fly(w: &mut MobyWorld, id: usize, b: usize, ctx: &Ctx) -> Option<crate::hero::physics::V3> {
     use crate::hero::physics::{add, add_rot, atan2, dot, len, set_len, sub, sub_rot};
     let m = &w.mobys[id];
     let mut yaw = m.rot[2];
     let h = ctx.hero.pos;
     if sub_rot(yaw, atan2(h[0] - m.pos[0], h[1] - m.pos[1])).abs() < std::f32::consts::FRAC_PI_2 { yaw = add_rot(yaw, std::f32::consts::PI); }
-    let (s, pitch) = (m.pv_f(0x44), 25.0f32.to_radians());
+    let pitch: f32 = if w.mobys[b].o_class == BOMB { 25.0 } else { 20.0 };
+    let (s, pitch) = (m.pv_f(0x44), pitch.to_radians());
     let want = [yaw.cos() * s * pitch.cos(), yaw.sin() * s * pitch.cos(), pitch.sin() * s];
     let mut v = m.pv_v(0x10);
     let mut dv = sub(want, v);
