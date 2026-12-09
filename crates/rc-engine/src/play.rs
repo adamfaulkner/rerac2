@@ -707,7 +707,7 @@ fn tick(
     let survey_input = survey.as_mut().map(|qa| {
         qa.enter_level(p.game.level, &p.hero, p.mobys.as_ref().map(|m| &m.world));
         let active = p.game.scenes.mode == rc_game::scene::PLAY
-            && !p.game.travel.blocks_play() && p.game.next_level.is_none() && p.pause.is_none()
+            && p.game.travel.phase == rc_game::travel::Phase::Idle && p.game.next_level.is_none() && p.pause.is_none()
             && p.local_map.as_ref().is_none_or(|m| !m.visible) && p.game.held_fade.is_none();
         let scripted = pad_script.is_some();
         let (_, rows) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
