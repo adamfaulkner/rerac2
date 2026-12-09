@@ -1,0 +1,13 @@
+# From the outlet award scene, activate the return lift and take the teleporter to the ship clearing.
+walk 344.55 628.7 123.10;
+walk 347.8 630.8 123.10;
+walk 348.0 632.9 123.10;
+walk 346.49 633.31 123.15;
+wait return-lift-lock 180 dynamo-lock 0cb5 639;
+pad 0-8:press CIRCLE,44:stick 0 0;
+wait return-lift-starts 150 actor 0cb5 639 2;
+walk 346.43 633.33 126.85;
+jump 343.4 634.8 127.05 1.5;
+walk 340.82 635.58 127.10;
+pad 20-30:press TRIANGLE,55:stick 0 0;
+wait returns-to-oozla-landing 500 location 289.465 400.677 115.20 1.6
