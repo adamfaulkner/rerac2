@@ -12,7 +12,14 @@ enum Step {
     Face(f32),
     Pad(Script),
     Menu(Script),
-    Wait { label: String, budget: u64, condition: Condition, engage: bool },
+    Wait { label: String, budget: u64, condition: Condition, input: WaitInput },
+}
+
+#[derive(Debug)]
+enum WaitInput {
+    Neutral,
+    Flight,
+    Electrolyzer,
 }
 
 #[derive(Debug)]
@@ -151,12 +158,17 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "engage"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "engage" | "electrolyze"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
                 anyhow::ensure!(budget > 0, "Route wait needs a positive tick budget");
-                return Ok(Step::Wait { label: (*label).to_owned(), budget, condition: Condition::parse(condition)?, engage: *action == "engage" });
+                let input = match *action {
+                    "engage" => WaitInput::Flight,
+                    "electrolyze" => WaitInput::Electrolyzer,
+                    _ => WaitInput::Neutral,
+                };
+                return Ok(Step::Wait { label: (*label).to_owned(), budget, condition: Condition::parse(condition)?, input });
             }
             if let ["face", yaw] = words.as_slice() {
                 let yaw: f32 = yaw.parse()?;
@@ -231,15 +243,19 @@ impl Route {
             };
             if !ready { return neutral; }
             match *step {
-                Step::Wait { ref label, budget, ref condition, engage } => {
+                Step::Wait { ref label, budget, ref condition, ref input } => {
                     let start = *self.wait_started.get_or_insert(tick);
                     if !condition.met(play, traversing) {
                         if tick - start >= budget {
                             println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"{label}\",\"pos\":{pos:?}}}", self.reached);
                             self.abort();
                             self.mark = Some("route_blocked");
-                        } else if engage && traversing {
-                            return flight_combat(play);
+                        } else {
+                            return match input {
+                                WaitInput::Flight if traversing => flight_combat(play),
+                                WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
+                                _ => neutral,
+                            };
                         }
                         return neutral;
                     }
@@ -368,6 +384,15 @@ fn obstacle_course(play: &Play, goal: V3, obstacles: &[i16], slalom: Option<i16>
     (lane, vault)
 }
 
+fn electrolyzer_input(play: &Play) -> PadInput {
+    let (Some(hud), Some(mobys)) = (play.game.puzzle.hud, play.mobys.as_ref()) else {
+        return PadInput::neutral();
+    };
+    if !hud.needs_flip(&mobys.world, &mobys.level) { return PadInput::neutral(); }
+    let flip = if play.pad.held & button::CIRCLE == 0 { button::CIRCLE } else { button::SQUARE };
+    PadInput::neutral().press(flip)
+}
+
 fn flight_combat(play: &Play) -> PadInput {
     let (Some(ship), Some(mobys)) = (play.qa_ship(), play.mobys.as_ref()) else {
         return PadInput::neutral();
@@ -413,10 +438,11 @@ mod tests {
             "wait landing 180 location 450 420 120 0.8; engage arrive 16000 playable 2; menu 10:press CROSS",
         ).unwrap();
         assert_eq!(route.progress(), (0, 3));
-        assert!(matches!(route.steps[1], Step::Wait { engage: true, condition: Condition::Playable(2), .. }));
+        assert!(matches!(route.steps[1], Step::Wait { input: WaitInput::Flight, condition: Condition::Playable(2), .. }));
         assert!(Route::parse("wait landing 0 location 450 420 120 0.8").is_err());
         assert!(Route::parse("engage arrive 0 playable 2").is_err());
         assert!(Route::parse("wait first-lock 120 dynamo-lock 0cb5 635").is_ok());
+        assert!(Route::parse("electrolyze bridge-ready 4000 flag 3").is_ok());
         assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
     }
 
