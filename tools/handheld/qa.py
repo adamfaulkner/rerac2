@@ -238,6 +238,11 @@ BRANCHES = {
             wait dock-ledge-climbed 120 location 612.9 716.8 109.03 1.65
         """,
     }, {2}),
+    'maktar-west-ladder': (2, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '615.78186,714.4229,106.09375,2.98',
+        'RC_QA_TICKS': '4200', 'RC_QA_CAPTURE_EVERY': '27', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-west-ladder.txt'),
+    }, {2}),
     'maktar-east-security': (2, {
         'RC_QA_TICKS': '10200', 'RC_QA_CAPTURE_EVERY': '120', 'RC_QA_JOURNEY': '1',
         'RC_GIVE_ITEMS': '42,46',
@@ -284,6 +289,13 @@ BRANCHES = {
             wait normal-controls-return 180 playable 3;
             pad 20:stick 0 0
         """,
+    }, {3}),
+    'endako-first-crane': (3, {
+        'RC_SCENES': '0', 'RC_GIVE_ITEMS': '38',
+        'RC_QA_TICKS': '9000', 'RC_QA_CAPTURE_EVERY': '56', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': ';\n'.join(read_route(HERE / 'qa_routes' / name) for name in (
+            'endako-entry-panel.txt', 'endako-first-crane.txt', 'endako-first-crane-crate.txt',
+        )),
     }, {3}),
     'barlow-hoverbike-entry': (4, {
         'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',

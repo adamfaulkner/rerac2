@@ -22,6 +22,8 @@ enum WaitInput {
     Flight,
     Electrolyzer,
     Fight(Vec<i16>),
+    Shimmy,
+    Crane,
 }
 
 #[derive(Debug)]
@@ -33,6 +35,7 @@ enum Condition {
     Scene(usize),
     Actor { class: i16, placement: i32, witness: ActorWitness },
     Location { centre: V3, radius: f32 },
+    Hanging { centre: V3, radius: f32 },
     TravelMenu,
 }
 
@@ -41,7 +44,11 @@ enum ActorWitness {
     State(u8),
     Ahead(f32),
     DynamoLocked,
+    CraneAt { centre: V3, radius: f32 },
 }
+
+const CRANE_CLASS: i16 = 0x094a;
+const CRANE_VELOCITY: usize = 0xe0;
 
 impl Condition {
     fn parse(words: &[&str]) -> anyhow::Result<Self> {
@@ -67,12 +74,19 @@ impl Condition {
                 placement: placement.parse()?,
                 witness: ActorWitness::DynamoLocked,
             },
-            ["location", x, y, z, radius] => {
+            ["crane-at", placement, x, y, radius] => {
+                let centre: V3 = [x.parse()?, y.parse()?, 0.0];
+                let radius: f32 = radius.parse()?;
+                anyhow::ensure!(centre.iter().all(|n| n.is_finite()) && radius.is_finite() && radius > 0.0,
+                    "Route crane needs finite coordinates and a positive radius");
+                Self::Actor { class: CRANE_CLASS, placement: placement.parse()?, witness: ActorWitness::CraneAt { centre, radius } }
+            }
+            [kind @ ("location" | "hanging"), x, y, z, radius] => {
                 let centre: V3 = [x.parse()?, y.parse()?, z.parse()?];
                 let radius: f32 = radius.parse()?;
                 anyhow::ensure!(centre.iter().all(|n| n.is_finite()) && radius.is_finite() && radius > 0.0,
                     "Route location needs finite coordinates and a positive radius");
-                Self::Location { centre, radius }
+                if kind == "hanging" { Self::Hanging { centre, radius } } else { Self::Location { centre, radius } }
             }
             ["travel-menu"] => Self::TravelMenu,
             _ => anyhow::bail!("Invalid route condition {words:?}"),
@@ -103,10 +117,14 @@ impl Condition {
                                 dynamo.o_class == rc_game::hero::items::DYNAMO_CLASS && dynamo.state == 1
                                     && dynamo.pv_i(0x18) == m.index as i32 + 1
                             }),
+                        ActorWitness::CraneAt { centre, radius } => play.hero.state == 0x31 && m.state == 2
+                            && super::horizontal(m.pos, centre) <= radius && len(m.pv_v(CRANE_VELOCITY)) < 0.02,
                     }
                 })
             }),
             Self::Location { centre, radius } => traversing && play.hero.grounded() && dist(centre, play.hero.pos) <= radius,
+            Self::Hanging { centre, radius } => traversing && matches!(play.hero.state, 0x18..=0x1a)
+                && dist(centre, play.hero.pos) <= radius,
             Self::TravelMenu => game.travel.phase == Phase::Menu,
         }
     }
@@ -161,7 +179,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "engage" | "electrolyze" | "fight"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "engage" | "electrolyze" | "fight" | "shimmy" | "crane"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -169,6 +187,10 @@ impl Route {
                 let (input, condition) = match (*action, condition) {
                     ("engage", _) => (WaitInput::Flight, condition),
                     ("electrolyze", _) => (WaitInput::Electrolyzer, condition),
+                    ("shimmy", ["hanging", ..]) => (WaitInput::Shimmy, condition),
+                    ("shimmy", _) => anyhow::bail!("A shimmy needs a hanging location"),
+                    ("crane", ["crane-at", ..]) => (WaitInput::Crane, condition),
+                    ("crane", _) => anyhow::bail!("A crane move needs a crane location"),
                     ("fight", [classes, witness @ ..]) => {
                         let classes = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
                         (WaitInput::Fight(classes), witness)
@@ -221,8 +243,8 @@ impl Route {
 
     pub(super) fn finished(&self) -> bool { self.failed || self.reached == self.steps.len() }
 
-    pub(super) fn using_pad_script(&self) -> bool {
-        !self.failed && matches!(self.steps.get(self.reached), Some(Step::Pad(_)))
+    pub(super) fn controls_ledge(&self) -> bool {
+        !self.failed && matches!(self.steps.get(self.reached), Some(Step::Pad(_) | Step::Wait { input: WaitInput::Shimmy, .. }))
     }
 
     pub(super) fn controls_menu(&self) -> bool {
@@ -262,6 +284,11 @@ impl Route {
                                 WaitInput::Flight if traversing => flight_combat(play),
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
                                 WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
+                                WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
+                                WaitInput::Shimmy if traversing && matches!(hero.state, 0x18..=0x1a) => {
+                                    let Condition::Hanging { centre, .. } = condition else { return neutral; };
+                                    steer(pos, *centre, forward, 1.0)
+                                }
                                 _ => neutral,
                             };
                         }
@@ -372,6 +399,24 @@ fn steer(from: V3, goal: V3, forward: V3, pace: f32) -> PadInput {
     let yaw = forward[1].atan2(forward[0]);
     let (left, ahead) = (heading - yaw).sin_cos();
     PadInput::neutral().stick(-left * pace, -ahead * pace)
+}
+
+fn crane_input(play: &Play, condition: &Condition) -> PadInput {
+    let neutral = PadInput::neutral();
+    let Condition::Actor { class, placement, witness: ActorWitness::CraneAt { centre, radius } } = *condition else {
+        return neutral;
+    };
+    let Some(crane) = play.mobys.as_ref().and_then(|mobys| mobys.world.mobys.iter()
+        .find(|m| m.o_class == class && m.pvar_index as i32 == placement && m.state == 2))
+    else { return neutral; };
+    let predicted = add(crane.pos, scale(crane.pv_v(CRANE_VELOCITY), 14.0));
+    let distance = super::horizontal(predicted, centre);
+    if distance <= radius * 0.5 { return neutral; }
+    let heading = (centre[1] - predicted[1]).atan2(centre[0] - predicted[0]);
+    let yaw = play.game.cameras.view_euler().1[2] + std::f32::consts::FRAC_PI_2;
+    let (side, ahead) = (heading - yaw).sin_cos();
+    let pace = (distance * 0.6).clamp(0.27, 1.0);
+    neutral.stick(-ahead * pace, side * pace)
 }
 
 fn obstacle_course(play: &Play, goal: V3, obstacles: &[i16], slalom: Option<i16>) -> (V3, bool) {
@@ -494,6 +539,13 @@ mod tests {
         assert!(Route::parse("fight arena-win 10000 09ca+xyz item 38").is_err());
         let jump = Route::parse("jump 423.1 433.5 113.52 1.55 high").unwrap();
         assert!(matches!(jump.steps[0], Step::Jump { high: true, .. }));
+        let shimmy = Route::parse("shimmy ladder 850 hanging 608.1 710.87 107.6 0.55").unwrap();
+        assert!(matches!(shimmy.steps[0], Step::Wait { input: WaitInput::Shimmy, condition: Condition::Hanging { .. }, .. }));
+        assert!(Route::parse("shimmy ladder 850 location 608.1 710.87 107.6 0.55").is_err());
+        let crane = Route::parse("crane crate 800 crane-at 295 247.49 195.62 0.56").unwrap();
+        assert!(matches!(crane.steps[0], Step::Wait { input: WaitInput::Crane,
+            condition: Condition::Actor { class: CRANE_CLASS, placement: 295, witness: ActorWitness::CraneAt { .. } }, .. }));
+        assert!(Route::parse("crane crate 800 crane-at 295 247.49 195.62 NaN").is_err());
         assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
     }
 
