@@ -51,6 +51,7 @@ the same loadout.
 | Step | Behavior |
 | --- | --- |
 | `walk x y z [hold CIRCLE]`, `jump x y z [radius]`, `face yaw` | Drive the normal stick and buttons. Angles use radians. |
+| `jump x y z RADIUS high` | Hold Cross longer on takeoff and press it again later for the double jump. |
 | `walk x y z vault LOW_CLASSES slalom TALL_CLASS` | Jump over low moving obstacles and steer around tall obstacles with an authored open side. Use hexadecimal class IDs and join multiple low classes with `+`. The slalom is optional. |
 | `pad SCRIPT`, `menu SCRIPT` | Run the controller script in play or in a menu respectively. |
 | `wait LABEL TICKS playable LEVEL` | Confirm gameplay has started or resumed on that level. |

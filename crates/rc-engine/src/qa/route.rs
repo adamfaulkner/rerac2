@@ -9,7 +9,7 @@ const JUMP_LIMIT_TICKS: u64 = 600;
 #[derive(Debug)]
 enum Step {
     Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16> },
-    Jump { goal: V3, radius: f32 },
+    Jump { goal: V3, radius: f32, high: bool },
     Face(f32),
     Pad(Script),
     Menu(Script),
@@ -205,11 +205,11 @@ impl Route {
                     };
                     Ok(Step::Walk { goal, buttons: 0, obstacles, slalom })
                 }
-                ("jump", []) => Ok(Step::Jump { goal, radius: 0.9 }),
-                ("jump", [radius]) => {
+                ("jump", []) => Ok(Step::Jump { goal, radius: 0.9, high: false }),
+                ("jump", [radius] | [radius, "high"]) => {
                     let radius: f32 = radius.parse()?;
                     anyhow::ensure!(radius.is_finite() && radius > 0.0, "Invalid landing radius: {step:?}");
-                    Ok(Step::Jump { goal, radius })
+                    Ok(Step::Jump { goal, radius, high: rest.len() == 2 })
                 }
                 _ => anyhow::bail!("Invalid route step: {step:?}"),
             }
@@ -314,7 +314,7 @@ impl Route {
                         return steer(pos, steer_to, forward, pace).press(buttons);
                     }
                 }
-                Step::Jump { goal, radius } => {
+                Step::Jump { goal, radius, high } => {
                     let jump = self.jump.get_or_insert(Jump { queued: tick, takeoff: None, airborne: false });
                     if tick - jump.queued >= JUMP_LIMIT_TICKS {
                         println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"jump-stalled\",\"pos\":{pos:?}}}", self.reached);
@@ -328,9 +328,10 @@ impl Route {
                     }
                     let duration = tick - *jump.takeoff.get_or_insert(tick);
                     jump.airborne |= hero.air_ticks > 2;
+                    let last_press = if high { 40 } else { 23 };
                     // A tilting platform can briefly lose contact during jump wind-up.
                     // Wait until both Cross pulses have run before judging the touchdown.
-                    if duration > 23 && jump.airborne && supported {
+                    if duration > last_press && jump.airborne && supported {
                         if !near(pos, goal, radius.max(2.0)) {
                             println!("RC_QA {{\"event\":\"route_miss\",\"level\":{level},\"tick\":{tick},\"index\":{},\"pos\":{pos:?}}}", self.reached);
                             self.abort();
@@ -347,7 +348,8 @@ impl Route {
                         let brake_at = [pos[0] + 7.0 * hero.vel[0], pos[1] + 7.0 * hero.vel[1], pos[2]];
                         let pace = (super::horizontal(brake_at, goal) * 1.4).min(1.0);
                         let input = steer(brake_at, goal, forward, pace);
-                        return if matches!(duration, 0..=6 | 17..=23) { input.press(button::CROSS) } else { input };
+                        let cross = if high { matches!(duration, 0..=16 | 29..=40) } else { matches!(duration, 0..=6 | 17..=23) };
+                        return if cross { input.press(button::CROSS) } else { input };
                     }
                 }
             }
@@ -490,6 +492,8 @@ mod tests {
         assert!(matches!(&fight.steps[0], Step::Wait { input: WaitInput::Fight(classes), condition: Condition::Item(38), .. }
             if classes == &[0x09ca, 0x0b22]));
         assert!(Route::parse("fight arena-win 10000 09ca+xyz item 38").is_err());
+        let jump = Route::parse("jump 423.1 433.5 113.52 1.55 high").unwrap();
+        assert!(matches!(jump.steps[0], Step::Jump { high: true, .. }));
         assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
     }
 

@@ -1,0 +1,12 @@
+# Drop from the cave shelf to the bank and ride the first two lagoon beasts.
+walk 428.15 426.45 113.52;
+jump 430.15 422.30 109.0 1.7;
+walk 433 421.05 109;
+walk 434.3 419.7 109;
+walk 434 417 108.98;
+jump 434.2 413.1 109.2 1.5;
+wait ride-into-central-swamp 480 actor 09fc 356 4;
+wait central-beast-at-turn 860 location 403.75 400.52 109 1.5;
+jump 405.96 397.51 109 1.6;
+wait third-central-beast-starts 480 actor 09fc 357 4;
+wait crossed-central-swamp 860 location 449.4 398.07 109 1.65
