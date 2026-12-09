@@ -29,6 +29,13 @@ pilot. The exact-tick survey batches four simulation ticks per rendered
 frame. Use `--ticks-per-frame 1` to isolate the timing of a visual finding.
 The handheld runs on the real game clock.
 
+Use `--jobs 3` with `--frame-exact` to run independent local cases together.
+Assign each case its own log and capture directory through the runner. Set
+`LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2` when using software GLES to keep
+each case's CPU use bounded. Run wall-clock performance measurements
+alone. A continuous journey and a physical handheld still play one case
+at a time.
+
 ## Campaign journey
 
 Base the main path and branches on the original game's objectives and route.

@@ -2,6 +2,7 @@
 """Run or inspect immortal exploration cases for the RG40XX H profile."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
@@ -714,7 +715,7 @@ def cases(selection, branches, gameplay_only=False, checkpoints_from=None):
                 position = ','.join(str(value) for value in [*point['pos'], point['yaw']])
                 extra = {'RC_HERO_AT': position, 'RC_SCENES': '0'}
                 index = point['index']
-                # Both disc revisions place these Tabora checkpoints in the desert.
+                # The v2.00 disc places these Tabora checkpoints in the desert.
                 # The first wrench upgrade lets the mission controller keep that chunk.
                 if level == 8 and index in {157, 158, 159}:
                     extra['RC_ITEM_ROWS'] = '10:56'
@@ -952,12 +953,13 @@ def local(args):
     probe = subprocess.run([args.engine, '--version-json'], env=env, text=True, capture_output=True, timeout=30)
     if probe.returncode:
         raise SystemExit(f'QA engine did not start (exit {probe.returncode}). {probe.stderr.strip()}')
-    for name, level, extra, required in plan_cases(args):
+    def run_case(case):
+        name, level, extra, required = case
         if args.objectives:
             extra = extra | {'RC_QA_OBJECTIVES': '1'}
         folder = begin_case(args.output, name, level, extra, required, args.ticks, 'local')
         if folder is None:
-            continue
+            return
         overrides = case_environment(level, extra, args.ticks)
         log = folder / 'game.log'
         argv = [str(args.engine), '--data-dir', str(args.data)]
@@ -968,6 +970,15 @@ def local(args):
             except subprocess.TimeoutExpired:
                 status = 124
         finish_case(name, folder, status, log)
+
+    cases = plan_cases(args)
+    if args.jobs == 1:
+        for case in cases:
+            run_case(case)
+    else:
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            for _ in pool.map(run_case, cases):
+                pass
 
 
 def begin_case(output, name, level, extra, required, ticks, backend):
@@ -1137,6 +1148,7 @@ def main():
         if command == 'local':
             mode.add_argument('--engine', type=lambda p: Path(p).resolve(strict=True), default=ROOT / 'target/debug/rerac2')
             mode.add_argument('--data', type=lambda p: Path(p).resolve(strict=True), required=True)
+            mode.add_argument('--jobs', type=int, default=1, help='number of independent local cases to run concurrently')
             mode.add_argument('--frame-exact', action='store_true')
             mode.add_argument('--ticks-per-frame', type=int, choices=range(1, 5), default=4)
             mode.add_argument('--journey', type=lambda p: Path(p).resolve(strict=True), help='drive one controller route across levels in a single game session')
@@ -1155,6 +1167,8 @@ def main():
             mode.add_argument('--wait-for-device', type=int, default=0, metavar='SECONDS')
     args = parser.parse_args()
     if args.task == 'local':
+        if args.jobs < 1:
+            parser.error('--jobs must be positive')
         if args.carried_items and not args.journey:
             parser.error('--carried-items requires --journey')
         if args.journey_feed and (not args.journey or not args.journey_feed.is_dir()):

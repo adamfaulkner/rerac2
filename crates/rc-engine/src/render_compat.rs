@@ -30,13 +30,18 @@ pub struct NativeRenderPlugin;
 impl Plugin for NativeRenderPlugin {
     fn build(&self, app: &mut App) {
         let settings = WgpuSettings { gles3_minor_version: Gles3MinorVersion::Version1, ..default() };
+        // QA sweeps can render several cases at once. Keep GL pipeline creation on
+        // the context owner so a slow startup cannot time out a background worker.
+        let synchronous_pipeline_compilation = cfg!(feature = "qa")
+            && settings.backends == Some(wgpu::Backends::GL)
+            && std::env::var_os("RC_QA_TICKS").is_some();
         #[cfg(all(feature = "gles", not(target_arch = "wasm32")))]
         let creation = if settings.backends == Some(wgpu::Backends::GL) {
             create_gl_renderer(app, &settings)
         } else { RenderCreation::Automatic(Box::new(settings)) };
         #[cfg(any(not(feature = "gles"), target_arch = "wasm32"))]
         let creation = RenderCreation::Automatic(Box::new(settings));
-        app.add_plugins(RenderPlugin { render_creation: creation, ..default() });
+        app.add_plugins(RenderPlugin { render_creation: creation, synchronous_pipeline_compilation, ..default() });
     }
 }
 
