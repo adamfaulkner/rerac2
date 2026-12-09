@@ -1,0 +1,18 @@
+# From the open entry panel, power the first crane and take its controls.
+walk 273.4 241.94 126.99;
+walk 267.9 242.1 126.9 hold CIRCLE;
+walk 264.5 240.6 126.9 hold CIRCLE;
+walk 263 237.8 125.93 hold CIRCLE;
+walk 260.6 234.8 125.91 hold CIRCLE;
+walk 258.4 231.2 125.91 hold CIRCLE;
+walk 256.2 227.8 125.91 hold CIRCLE;
+walk 253.7 224.75 126.10 hold CIRCLE;
+walk 251.4 222.7 126 hold CIRCLE;
+walk 249.3 219.9 126 hold CIRCLE;
+walk 247.0 216.23 126;
+pad 0-6:press TRIANGLE,45:stick 0 0;
+electrolyze endako-power-crane 4400 actor 0896 283 5;
+wait endako-first-crane-powered 300 actor 0949 293 2;
+walk 249.06 214.641 126;
+pad 0-6:press TRIANGLE,45:stick 0 0;
+wait endako-first-crane-control 300 actor 0949 293 3

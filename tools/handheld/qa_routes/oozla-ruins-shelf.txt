@@ -1,8 +1,6 @@
-# From the central rock, step onto the flower and jump before it snaps.
-face -0.8;
-pad 0-116:press CIRCLE,145:stick 0 0;
-walk 416.50 440.64 110.95;
-jump 420.2 436.82 112.69 1.65 high;
+# From the central cave rock, cross the snapping flower to the shelf.
+jump 420.2 436.82 112.69 2.55 high;
+walk 420.0 437.14 112.69;
 wait cave-flytrap-steps 100 actor 0a1e 373 2;
 jump 423.1 433.5 113.52 1.55 high;
 walk 424 432.5 113.52;
