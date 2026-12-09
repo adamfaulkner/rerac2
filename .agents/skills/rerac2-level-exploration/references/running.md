@@ -51,11 +51,13 @@ the same loadout.
 | Step | Behavior |
 | --- | --- |
 | `walk x y z [hold CIRCLE]`, `jump x y z [radius]`, `face yaw` | Drive the normal stick and buttons. Angles use radians. |
+| `walk-sphere x y z [hold CIRCLE]` | Walk along a gravity sphere using the camera and local surface tangent. Reach the destination in three dimensions. |
 | `jump x y z RADIUS high` | Hold Cross longer on takeoff and press it again later for the double jump. |
 | `jump x y z RADIUS single` | Use one Cross press when the first landing needs an immediate follow-up jump. |
 | `walk x y z vault LOW_CLASSES slalom TALL_CLASS` | Jump over low moving obstacles and steer around tall obstacles with an authored open side. Use hexadecimal class IDs and join multiple low classes with `+`. The slalom is optional. |
 | `pad SCRIPT`, `menu SCRIPT` | Run the controller script in play or in a menu respectively. |
 | `wait LABEL TICKS playable LEVEL` | Confirm gameplay has started or resumed on that level. |
+| `travel LABEL TICKS playable LEVEL` | Choose an unlocked destination with the galaxy map controls and wait until gameplay begins there. Open the galaxy map first. |
 | `engage LABEL TICKS playable LEVEL` | Fly and fight using normal ship controls until gameplay starts at the destination. |
 | `fight LABEL TICKS CLASSES item ID` | Approach and attack active enemies with the held weapon or wrench throw until the reward is granted. Join the hexadecimal enemy classes with `+`. |
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |

@@ -1,7 +1,24 @@
-# Approach the Array’s first crank, engage it with the wrench, and raise its transponder.
+# Raise and destroy the first two transponders, then walk to the edge of the magma.
 walk 500 212.0 527.6 hold CIRCLE;
 walk 500.0 210.55 528.15;
 pad 0-9:stick 0 -1,10:stick 0 0,10-14:press SQUARE,15:stick 0 0;
 wait first-crank-held 180 actor 0118 9 2;
 turn-crank first-crank-complete 980 actor 0118 9 4;
-pad 0-7:press SQUARE,90:stick 0 0
+pad 0-7:press SQUARE,90:stick 0 0;
+walk 499.94 204.85 529.6 hold CIRCLE;
+walk 499.97 202.3 529.9 hold CIRCLE;
+pad 0-105:press CIRCLE,108:stick 0 0;
+wait first-transponder-destroyed 400 actor 0a79 94 4;
+walk 500.0 193.0 529.10;
+walk 500.0 184.0 525.32;
+walk 500.0 177.0 519.12;
+walk 499.85 173.0 512.82;
+walk 499.25 171.65 509.90;
+pad 0-9:stick 0 -1,10:stick 0 0,10-14:press SQUARE,15:stick 0 0;
+wait second-crank-held 180 actor 0118 10 2;
+turn-crank second-crank-complete 980 actor 0118 10 4;
+walk 498.95 170.4 504.55 hold CIRCLE;
+wait second-transponder-destroyed 400 actor 0a79 95 4;
+walk-sphere 499.85 170.16 497.24;
+walk-sphere 500.0 171.65 490.45;
+walk-sphere 500.0 175.52 482.75
