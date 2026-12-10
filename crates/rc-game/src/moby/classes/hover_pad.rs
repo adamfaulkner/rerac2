@@ -20,7 +20,7 @@
 
 use crate::hero::physics::{add, dist, scale, sub, V3};
 use crate::moby::classes::props::{bob, sway};
-use crate::moby::{keep_loop, platform, Ctx, MobyWorld};
+use crate::moby::{carry_hero_with, keep_loop, platform, Ctx, MobyWorld};
 
 pub const CLASS: i16 = 0x0e84;
 const DEG_S: f32 = 0.000_290_888_25;
@@ -135,4 +135,6 @@ pub fn update_0e84(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let m = &mut w.mobys[id];
     let (pos, rot) = (m.pos, m.rot);
     platform::write(m, 0x20, sub(pos, old_pos), old_rot, rot);
+    let flags = m.pv_i(0x20 + 0x3c) as u32;
+    carry_hero_with(ctx, id, flags, old_pos, old_rot[2], pos, rot[2]);
 }
