@@ -17,6 +17,7 @@ ROOT = HERE.parents[1]
 EVENT = 'RC_QA '
 LEVELS = range(27)
 DEFAULT_ENTRY_TICKS = 6500
+STATIONARY_ENTRY_TICKS = 120
 
 OOZLA_FIRST_DYNAMO_LIFT = """
     pad 70:stick 0 0;
@@ -814,7 +815,7 @@ ACTOR_ANIMATION = re.compile(r' seq (?P<seq>\d+)/(?P<target_seq>\d+) f (?P<frame
 PVAR_TRACE = re.compile(r' \+0x([0-9a-f]+)=(-?\d+)(?=\s|$)')
 
 
-def cases(selection, branches, gameplay_only=False, checkpoints_from=None):
+def cases(selection, branches, gameplay_only=False, checkpoints_from=None, stationary_entry=False):
     levels = set()
     for token in selection.split(','):
         first, dash, last = token.partition('-')
@@ -843,7 +844,13 @@ def cases(selection, branches, gameplay_only=False, checkpoints_from=None):
                 yield f'level-{level:02d}-checkpoint-{index}', level, extra, {level}
         return
     for level in sorted(levels):
-        yield f'level-{level:02d}', level, {'RC_SCENES': '0'} if gameplay_only else {}, {level}
+        if stationary_entry:
+            yield f'level-{level:02d}-stationary-entry', level, {
+                'RC_SCENES': '0', 'RC_PLAY_SCRIPT': '0:stick 0 0', 'RC_QA_TICKS': str(STATIONARY_ENTRY_TICKS),
+                'RC_QA_CAPTURE_FROM': '1', 'RC_QA_CAPTURE_EVERY': '4',
+            }, {level}
+        else:
+            yield f'level-{level:02d}', level, {'RC_SCENES': '0'} if gameplay_only else {}, {level}
     if branches:
         for name, (level, extra, required) in BRANCHES.items():
             if level in levels:
@@ -851,6 +858,7 @@ def cases(selection, branches, gameplay_only=False, checkpoints_from=None):
 
 
 def plan_cases(args):
+    stationary_entry = getattr(args, 'stationary_entry', False)
     if journey := getattr(args, 'journey', None):
         if args.case or args.branches or args.gameplay_only or args.checkpoints_from:
             raise SystemExit('A journey supplies one continuous controller route with the authored scenes enabled.')
@@ -880,7 +888,8 @@ def plan_cases(args):
             extra['RC_GIVE_ITEMS'] = args.carried_items
         selected = [(journey.stem, level, extra, required)]
     else:
-        selected = list(cases(args.levels, args.branches, args.gameplay_only, args.checkpoints_from))
+        selected = list(cases(args.levels, args.branches, args.gameplay_only, args.checkpoints_from,
+                              stationary_entry))
     if args.case:
         requested = set(args.case)
         unknown = requested - {name for name, *_ in selected}
@@ -888,6 +897,8 @@ def plan_cases(args):
             raise SystemExit(f'Cases unavailable with this selection: {", ".join(sorted(unknown))}')
         selected = [case for case in selected if case[0] in requested]
     plan_ticks = DEFAULT_ENTRY_TICKS if args.ticks is None else args.ticks
+    if stationary_entry:
+        plan_ticks = min(plan_ticks, STATIONARY_ENTRY_TICKS)
     write_identity(args.output / 'suite.json', {'cases': [name for name, *_ in selected], 'ticks': plan_ticks})
     return selected
 
@@ -1279,6 +1290,8 @@ def main():
             mode.add_argument('--frame-exact', action='store_true')
             mode.add_argument('--ticks-per-frame', type=int, choices=(1, 2, 3, 4, 8, 12), default=4,
                               help='simulation ticks per rendered frame in frame-exact mode')
+            mode.add_argument('--stationary-entry', action='store_true',
+                              help='hold neutral input and densely capture the first gameplay view of each level')
             mode.add_argument('--journey', type=lambda p: Path(p).resolve(strict=True), help='drive one controller route across levels in a single game session')
             mode.add_argument('--journey-feed', type=lambda p: Path(p).resolve(strict=True),
                               help='wait for numbered route continuations in this directory while authoring a journey')
@@ -1297,6 +1310,11 @@ def main():
     if args.task == 'local':
         if args.jobs < 1:
             parser.error('--jobs must be positive')
+        if args.stationary_entry:
+            if args.journey or args.branches or args.checkpoints_from:
+                parser.error('--stationary-entry surveys only level entries')
+            if not args.frame_exact or args.ticks_per_frame > 4:
+                parser.error('--stationary-entry requires --frame-exact and at most four ticks per rendered frame')
         if args.carried_items and not args.journey:
             parser.error('--carried-items requires --journey')
         if args.journey_feed and (not args.journey or not args.journey_feed.is_dir()):
