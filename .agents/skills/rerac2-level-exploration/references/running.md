@@ -166,9 +166,11 @@ runs record executable and extracted data hashes in `local-build.json`.
 
 While authoring a long local journey, `--journey-feed DIRECTORY` pauses the
 simulation at the end of each fragment. The `route_waiting` event records
-the reached step count. Atomically rename the next fragment to `<count>.txt`
-in the feed directory. An empty fragment at the end closes the run. Use a
-fresh feed directory and set `--timeout` for the whole authoring session,
+the reached step count. Write the whole fragment to a temporary file in the
+feed directory, then rename it to `<count>.txt`. Writing directly to the
+watched path can briefly expose an empty file, which closes the run. Publish
+an empty fragment when you intend to finish. Use a fresh feed directory and
+set `--timeout` for the whole authoring session,
 including time spent paused for edits. Follow the running `game.log` while
 authoring. The report requires the end marker.
 
@@ -180,8 +182,8 @@ The accepted prefix remains in place. Follow the attempt number from the log
 and renumber any future fragments after inserting or removing steps. The
 report records the live correction as a failure. Assemble the accepted steps
 and run them again from the original start to verify the route.
-When the parser logs `route_feed_rejected` in retry mode, replace the
-same file with the corrected fragment. The simulation stays paused.
+When the parser logs `route_feed_rejected` in retry mode, atomically replace
+the same file with the corrected fragment. The simulation stays paused.
 
 At a blocked step, read `pending_route` after the run exits, or match the
 `route_blocked` or `route_miss` event to its captured view while the run is
