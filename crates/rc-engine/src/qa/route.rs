@@ -698,8 +698,15 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
         .min_by(|a, b| a.1.total_cmp(&b.1));
     let Some((target, range, direction)) = target else { return PadInput::neutral(); };
     let aimed = dot(direction, hero.rows[0]) >= 0.91;
-    let has_shot = hero.items.held_row().is_some_and(|row| row.ammo) && hero.items.ammo_left;
-    let reach = if has_shot { 15.0 } else { 7.5 };
+    // Possessed Receiver Bots fire with Square and do not use Ratchet's ammo.
+    let fire = if hero.mode == 4 && hero.hypno.class == rc_game::hero::hypno::GUNNER {
+        Some(button::SQUARE)
+    } else if hero.items.held_row().is_some_and(|row| row.ammo) && hero.items.ammo_left {
+        Some(button::CIRCLE)
+    } else {
+        None
+    };
+    let reach = if fire.is_some() { 15.0 } else { 7.5 };
     if range > reach || !aimed {
         let pace = if range > reach { 1.0 } else { 0.45 };
         return if on_surface {
@@ -708,8 +715,8 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
             steer(hero.pos, target, camera, pace)
         };
     }
-    if has_shot {
-        PadInput::neutral().press(button::CIRCLE)
+    if let Some(fire) = fire {
+        PadInput::neutral().press(fire)
     } else {
         let mut input = PadInput::neutral().press(button::R1);
         if hero.items.thrown == 0 && play.pad.held & button::SQUARE == 0 {
