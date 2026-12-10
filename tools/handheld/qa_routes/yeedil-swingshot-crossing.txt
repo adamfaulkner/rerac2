@@ -1,0 +1,17 @@
+# Open the Gadgets menu and equip the Swingshot after control returns to Ratchet.
+include yeedil-swingshot-switch.txt
+
+pad 0-5:press START,24:stick 0 0;
+menu 29:stick 0 0;
+menu 2-4:press DOWN,23-26:press CROSS,50:stick 0 0;
+menu 2-5:press CROSS,30:stick 0 0;
+menu 2-6:press TRIANGLE,23-27:press TRIANGLE,44:stick 0 0;
+pad 38:stick 0 0;
+
+# Catch both targets, then delay the glide until the second release carries Ratchet forward.
+face 0.30;
+pad 32:stick 0 0;
+face 1.72;
+pad 0-72:press CIRCLE,32-68:stick 0 -0.65,73:stick 0 0;
+pad 0-52:press CIRCLE,18-52:stick 0 -1,53-112:stick 0 -1,71-116:press CROSS,117:stick 0 0;
+wait yeedil-double-swingshot-landing 150 location 434.4 227.2 101.05 1.3
