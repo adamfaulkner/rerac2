@@ -137,7 +137,7 @@ impl Hero {
                 self.gravity_from(self.eff, 0.006_111_111);
                 return;
             }
-            self.vel[2] -= 0.015;
+            self.gravity(0.015);
             if self.ground_moby.is_some() {
                 self.pos = self.ground_point;
                 self.air_ticks = 0;
