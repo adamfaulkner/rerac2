@@ -252,8 +252,9 @@ challenge and observe the launch and magnetic landing in the second. The
 returns to field controls outside the arena. The fight controller aims and
 moves along the current surface on magnetic walls and spherical terrain.
 The `snivelak-turret-engagement` case follows the native introduction, uses
-both bounce pads to mount a rooftop turret, and observes the mech switch from
-approach to attack while hovering.
+both bounce pads to mount a rooftop turret, and turns the turret toward the
+hovering mech. Require a spawned missile and a drop in the mech's health after
+Ratchet fires at it. The turret aims through the center of its script camera.
 The Barlow hoverbike replay solves the repair board and drives all three
 laps to the native result screen. The Joba case checks track loading, its
 countdown and movement during the first lap.

@@ -16,4 +16,5 @@ pad 0-6:press CROSS,70:stick 0 0;
 wait snivelak-second-bounce 280 actor 0f05 299 2;
 wait snivelak-roof-turret 650 actor 10ee 316 3;
 wait snivelak-mech-attacks-turret 1600 actor 0f79 312 8;
-pad 450:stick 0 0
+pad 0-38:stick -1 0,39:stick 0 0,50-66:stick 0 -.37,67:stick 0 0,80:stick 0 0;
+pad 0-269:press SQUARE,270:stick 0 0
