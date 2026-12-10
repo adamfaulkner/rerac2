@@ -204,9 +204,9 @@ impl Hero {
         if self.mode == 4 { return self.hypno_transitions(env, anim); }
         // The prologue: the hit intake, no health, the fall out of the level; the item trigger (`0x2c96d0`: the wrench).
         if self.transitions_prologue(env, anim) { return; }
-        if self.swingshot_trigger(env, anim) { return; }
-        if self.melee_trigger(env, anim) { return; }
-        if self.chopper_trigger(env, anim) { return; }
+        // The native item dispatcher checks the active body. Clank uses his own punch.
+        if self.mode == 0 && (self.swingshot_trigger(env, anim)
+            || self.melee_trigger(env, anim) || self.chopper_trigger(env, anim)) { return; }
         if self.charge_trigger(env, anim) { return; }
         if self.water_checks(env, anim) { return; }
         // △ (the quick select and the health and bolt counters) is the engine's (its gates are the game's).
