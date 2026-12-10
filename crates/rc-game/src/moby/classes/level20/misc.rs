@@ -45,7 +45,8 @@
 //!   a mission done at it (`0x328248` = L00 `0x3132a8`), `+0x2c` the hero's form switched back at it. Its pulse: 6° a
 //!   tick, its shade `(sin·4 − 3)·128` held to 32..128. **0**: the glow on (mode 0x10); 1. **1**: Ratchet standing on
 //!   it (`0x18a15c`, `0x18a160`) within half its scale over its class's of its joint 0 across (`0x3031a0` = L00
-//!   `0x2ef050`) sets it off: 2, its mobys, the mission. Its glow the shade in red. **2**: its glow the shade in green
+//!   `0x2ef050`) sets it off: 2, its mobys, the mission, and Ratchet's form restored when requested
+//!   (`0x2c5b50(0)`). Its glow the shade in red. **2**: its glow the shade in green
 //!   and blue.
 //! * **0x11e8** ([`update_11e8`], `0x4461f0`, one placed; the decomp's `func_L20_00444CA8`): a drawbridge that falls
 //!   when its hook (the moby `+0x00`, kept 5.7 up its frame and 0.35 along its second row) is pulled. Its pvars: `+0x04`
@@ -59,9 +60,6 @@
 //!     deleted); at −90°, its class sound 1 and 3.
 //!   * **3** / **5**: a bounce up to −75° / −85°, then 4 / 6. **4** / **6**: down again to −90° (on 6's first tick the
 //!     troopers of its group woken, [`wake`], `0x446620`), its class sound 1, then 5 / 7.
-//!
-//! Not ported: 0x1209's switch back of the hero's form (`0x2c5b50(0)`, with `+0x2c`; level 20's own, which the port
-//! lacks).
 
 use crate::hero::physics::{add_rot, dist2, sub};
 use crate::moby::blast::{self, Explosion};
@@ -330,6 +328,9 @@ pub fn update_1209(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 }
                 let event = w.mobys[id].pv_i(0x28) as u8;
                 ctx.game.mission_done(event);
+                if w.mobys[id].pv_i(0x2c) != 0 && ctx.hero.mode != 0 {
+                    ctx.hero.body_back(ctx.game.scenes.mode == crate::scene::SCENE);
+                }
             }
             w.mobys[id].glow = shade | 0x80 << 24;
         }
@@ -338,6 +339,50 @@ pub fn update_1209(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             m.glow = shade << 16 | shade << 8 | 0x80 << 24;
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Host;
+    impl crate::moby::MobyHost for Host {}
+
+    #[test]
+    fn pressure_pad_returns_control_when_authored() {
+        let level = crate::level::LevelData::default();
+        let ratchet_pos = [1.0, 2.0, 3.0];
+        let pad_pos = [4.0, 5.0, 6.0];
+
+        for (restore_form, expected_mode, expected_pos) in [(false, 4, pad_pos), (true, 0, ratchet_pos)] {
+            let mut world = MobyWorld::new(Vec::new());
+            let pad = world.create(PAD);
+            let gunner = world.create(crate::hero::hypno::GUNNER);
+            let placement = &mut world.mobys[pad];
+            placement.state = 1;
+            placement.pos = pad_pos;
+            placement.scale = 1.0;
+            placement.set_pv_i(0x2c, i32::from(restore_form));
+
+            let mut host = Host;
+            let mut hero = crate::hero::Hero::new();
+            let mut game = crate::game::GameState::default();
+            hero.pos = ratchet_pos;
+            hero.hypno_switch(gunner, pad_pos, [0.0; 3], crate::hero::hypno::GUNNER, 600, -100.0);
+            hero.ground_moby = Some(pad);
+            hero.grounded_ticks = 1;
+            let mut ctx = Ctx {
+                host: &mut host, hero: &mut hero, game: &mut game, coll: None, scene: None,
+                hero_moby: None, hero_view: Default::default(), level: &level, parts: None, view: None,
+            };
+
+            update_1209(&mut world, pad, &mut ctx);
+
+            assert_eq!(world.mobys[pad].state, 2);
+            assert_eq!(ctx.hero.mode, expected_mode);
+            assert_eq!(ctx.hero.pos, expected_pos);
+        }
     }
 }
 
