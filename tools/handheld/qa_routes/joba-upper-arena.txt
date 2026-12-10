@@ -1,0 +1,9 @@
+include joba-gravity-boots.txt
+
+# Confirm the results and enter the next challenge selected by the arena.
+wait joba-first-results 2400 actor 0d8a 445 6;
+pad 0-3:press CROSS,35:stick 0 0;
+wait joba-next-challenge-selected 150 flag 73;
+pad 0-3:press CROSS,35:stick 0 0;
+wait joba-second-wave-started 160 actor 0d8a 445 9;
+pad 620:stick 0 0

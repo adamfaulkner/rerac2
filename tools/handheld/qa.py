@@ -481,6 +481,12 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0d8a,0df9,0d4a', 'RC_MOBY_TRACE_EVERY': '35', 'RC_MOBY_PV': '140,188',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-gravity-boots.txt'),
     }, {11}),
+    'joba-upper-arena': (11, {
+        'RC_HERO_AT': '359.751,595.847,157.73347,0.6632251', 'RC_GIVE_ITEMS': '3,30,37', 'RC_ITEM_ROWS': '37:76',
+        'RC_QA_TICKS': '35500', 'RC_QA_CAPTURE_EVERY': '52', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0d8a', 'RC_MOBY_TRACE_EVERY': '35',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-upper-arena.txt'),
+    }, {11}),
     'joba-hoverbike-entry': (11, {
         'RC_SCENES': '0', 'RC_HERO_AT': '495,311.7,100.52,-1.4',
         'RC_QA_TICKS': '300', 'RC_QA_CAPTURE_EVERY': '12',
@@ -879,6 +885,11 @@ MILESTONES = {
         dict(label='the arena opens its first combat wave', match=dict(event='route_gate', level=11, label='joba-first-wave-started')),
         dict(label='the native Megacorp Games objective completes', match=dict(event='objective', level=11, row=0, done=True, initial=False)),
         dict(label='Ratchet earns the Gravity Boots in the arena', match=dict(event='route_gate', level=11, label='joba-first-arena-prize')),
+    ],
+    'joba-upper-arena': [
+        dict(label='Ratchet earns the Gravity Boots', match=dict(event='route_gate', level=11, label='joba-first-arena-prize')),
+        dict(label='the second challenge launches Ratchet', match=dict(event='route_gate', level=11, label='joba-second-wave-started')),
+        dict(label='Ratchet lands on the upper arena wall', match=dict(event='view', level=11, mode=0, state=0, magnetic=True)),
     ],
     'joba-hoverbike-entry': hoverbike_milestones(11),
     'todano-ship-ramp': [

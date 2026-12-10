@@ -55,10 +55,9 @@ pub struct Globals {
     pub shafts_frame: i32,
     /// Joba's arena (arena): the ring's polygon (the path `0x1ff580[master +0x1c8]` the original rescales), the gravity
     /// flags `0x1a8ff0` / `0x1a8ff4` its master sets in the ring's waves (arena::set_gravity also sets them in
-    /// crate::gravity, Ratchet's; the fighters and the crowd read this copy), the launch's strength `0x1a7cd8` (nothing here reads it).
+    /// crate::gravity, Ratchet's; the fighters and the crowd read this copy).
     pub arena_ring: Vec<[f32; 4]>,
     pub arena_gravity: [bool; 2],
-    pub arena_launch: f32,
     /// `$gp+0x185c`: the event chosen (an index of `0x2b6e40`'s records; the grenade carriers read its flags,
     /// carrier::update). No writer in the port: 0.
     pub event: i32,
