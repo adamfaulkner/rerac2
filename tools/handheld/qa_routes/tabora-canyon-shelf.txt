@@ -1,0 +1,14 @@
+include tabora-canyon.txt
+
+# Run across the outer ledge before using the Heli-Pack to cross the lava.
+walk 630.32 140.75 57;
+jump 626.1 138.9 57 1.15;
+walk 624.35 138.7 57;
+jump 613.6 139.15 57 2.4 long;
+wait tabora-lava-gap-crossed 100 location 613.6 139.15 57 1.5;
+walk 614 135.5 57;
+walk 614 132.5 57.0938;
+walk 613 130.5 57.0938;
+pad 0-19:press R1,20-65:press R1+CROSS,66:stick 0 0;
+walk 612.5 129.5 60;
+wait tabora-higher-tunnel-shelf 100 location 612.5 129.5 60 1.25

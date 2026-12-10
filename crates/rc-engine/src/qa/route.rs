@@ -23,11 +23,12 @@ enum JumpTiming {
     Double,
     High,
     Single,
+    Long,
 }
 
 impl JumpTiming {
     fn last_press(self) -> u64 {
-        match self { Self::Double => 23, Self::High => 40, Self::Single => 16 }
+        match self { Self::Double => 23, Self::High => 40, Self::Single => 16, Self::Long => 22 }
     }
 
     fn holds_cross(self, tick: u64) -> bool {
@@ -35,6 +36,7 @@ impl JumpTiming {
             Self::Double => matches!(tick, 0..=6 | 17..=23),
             Self::High => matches!(tick, 0..=16 | 29..=40),
             Self::Single => tick <= 16,
+            Self::Long => tick <= 22,
         }
     }
 }
@@ -281,7 +283,7 @@ impl Route {
                     };
                     Ok(Step::Walk { goal, buttons: 0, obstacles, slalom, on_sphere: false })
                 }
-                ("jump" | "jump-sphere", [] | [_] | [_, "high" | "single"]) => {
+                ("jump" | "jump-sphere", [] | [_] | [_, "high" | "single" | "long"]) => {
                     anyhow::ensure!(buttons & button::CROSS == 0, "A jump controls its own Cross input");
                     let radius: f32 = rest.first().map_or(Ok(0.9), |radius| radius.parse())?;
                     anyhow::ensure!(radius.is_finite() && radius > 0.0, "Invalid landing radius: {step:?}");
@@ -297,6 +299,7 @@ impl Route {
         }).collect::<anyhow::Result<Vec<_>>>()?;
         Ok(Self { steps, reached: 0, jump: None, vault_started: None, pad_tick: 0, wait_started: None, walk_progress: None, mark: None, failed: false })
     }
+                        Some(&"long") => JumpTiming::Long,
 
     pub(super) fn progress(&self) -> (usize, usize) { (self.reached, self.steps.len()) }
 
@@ -436,7 +439,7 @@ impl Route {
                         return input.press(buttons);
                     }
                 }
-                Step::Jump { goal, radius, timing, buttons, on_sphere } => {
+                Step::Jump { goal, radius, timing, mut buttons, on_sphere } => {
                     let jump = self.jump.get_or_insert(Jump { queued: tick, takeoff: None, airborne: false });
                     if tick - jump.queued >= JUMP_LIMIT_TICKS {
                         println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"jump-stalled\",\"pos\":{pos:?}}}", self.reached);
@@ -487,6 +490,9 @@ impl Route {
             self.jump = None;
             self.vault_started = None;
             self.walk_progress = None;
+                        if matches!(timing, JumpTiming::Long) && matches!(duration, 2..=4) {
+                            buttons |= button::R1;
+                        }
         }
         neutral
     }
@@ -804,6 +810,8 @@ mod tests {
         assert!(matches!(crank.steps[0], Step::Wait { input: WaitInput::TurnCrank, .. }));
         assert!(Route::parse("turn-crank transponder 980 actor 0118 9 2").is_err());
         assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
+        let long = Route::parse("jump 615.7 139.17 57 1.4 long").unwrap();
+        assert!(matches!(long.steps[0], Step::Jump { timing: JumpTiming::Long, .. }));
     }
 
     #[test]
