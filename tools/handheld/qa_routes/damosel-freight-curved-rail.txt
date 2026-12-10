@@ -1,0 +1,8 @@
+include damosel-freight-train-roof.txt
+
+# Hop along the roof, then step off onto the curved rail.
+pad 10:stick 0 0;
+pad 0-24:press CROSS,0-24:stick 0 1,25:stick 0 0,47:stick 0 0;
+pad 0-23:stick -1 0,24-42:stick -.28 0,43:stick 0 0,62:stick 0 0;
+wait damosel-curve-landing 125 rail-at 17 400.0 345.2 117.3 38;
+wait damosel-curve-exit 2300 rail-at 17 487.82 301.85 102.992 4.0;

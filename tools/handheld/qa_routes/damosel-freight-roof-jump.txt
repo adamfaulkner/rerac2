@@ -1,46 +1,4 @@
-include damosel-freight-rail-transfers.txt
-# Cross the upper rail gaps and approach the freight trains.
-wait damosel-first-right-rail-needed 75 rail-at 6 510.83 375.2 99.0 .52;
-pad 0-7:press CROSS,0-13:stick 1 0,14:stick 0 0,43:stick 0 0;
-pad 35:stick 0 0;
-wait third-rail-transferred 35 rail-at 7 513.86 380.0 99.0 3.0;
-wait damosel-second-left-rail-needed 105 rail-at 7 513.86 385.6 99.0 .52;
-pad 0-7:press CROSS,0-13:stick -1 0,14:stick 0 0,43:stick 0 0;
-wait fourth-rail-transferred 60 rail-at 8 510.83 395.0 99.0 9.0;
-wait damosel-third-left-rail-needed 80 rail-at 8 510.83 399.6 99.0 .54;
-pad 0-7:press CROSS,0-14:stick -1 0,15:stick 0 0,43:stick 0 0;
-wait fifth-rail-transferred 80 rail-at 9 507.79 411.0 99.0 7.0;
-wait damosel-last-left-rail-needed 90 rail-at 9 507.79 413.1 99.0 .54;
-pad 0-7:press CROSS,0-14:stick -1 0,15:stick 0 0,43:stick 0 0;
-wait sixth-rail-transferred 80 rail-at 10 504.268 426.2 99.0 8.0;
-wait damosel-next-right-rail-needed 140 rail-at 10 504.268 434.7 99.0 .48;
-pad 0-7:press CROSS,0-14:stick 1 0,15:stick 0 0,43:stick 0 0;
-wait seventh-rail-transferred 85 rail-at 11 507.35 446.50 99.0 8.0;
-wait damosel-outer-right-rail-needed 130 rail-at 11 507.35 454.1 99.0 .53;
-pad 0-7:press CROSS,0-14:stick 1 0,15:stick 0 0,43:stick 0 0;
-wait eighth-rail-transferred 85 rail-at 12 510.66 468.7 99.0 8.0;
-wait damosel-outer-east-rail-needed 195 rail-at 12 510.66 492.2 99.0 .53;
-pad 0-7:press CROSS,0-14:stick 1 0,15:stick 0 0,43:stick 0 0;
-wait ninth-rail-transferred 85 rail-at 13 512.66 501.8 99.0 10.0;
-wait damosel-rail-gap-near-bank 2300 rail-at 13 570.02 461.1 114.46 .24;
-pad 0-8:press CROSS,52:stick 0 0;
-wait damosel-rail-gap-crossed 100 rail-at 13 567.6 449.0 114.85 2.0;
-wait damosel-second-gap-near-bank 625 rail-at 13 564.83 398.25 116.8 .45;
-pad 0-8:press CROSS,52:stick 0 0;
-wait damosel-second-rail-gap-crossed 100 rail-at 13 562.4 387.75 117.02 2.0;
-wait damosel-third-gap-near-bank 45 rail-at 13 561.40 384.38 117.06 .37;
-pad 0-8:press CROSS,52:stick 0 0;
-wait damosel-third-rail-gap-crossed 120 rail-at 13 556.2 373.0 117.22 2.0;
-wait damosel-high-rail-transfer-near 200 rail-at 13 543.8 364.76 117.58 .52;
-pad 0-8:press CROSS,0-16:stick -1 0,17:stick 0 0,50:stick 0 0;
-wait damosel-tenth-transfer 38 rail-at 14 534 360.055 117.87 7;
-pad 0-8:press CROSS,0-16:stick -1 0,17:stick 0 0,50:stick 0 0;
-wait damosel-eleventh-transfer 38 rail-at 15 523 356.055 117.87 7;
-wait damosel-lane-clear 110 rail-at 15 509.5 356.055 117.87 .55;
-pad 0-8:press CROSS,0-16:stick -1 0,17:stick 0 0,50:stick 0 0;
-wait damosel-twelfth-transfer 38 rail-at 16 498.5 352.055 117.87 6;
-wait damosel-last-train-passes 100 rail-at 16 488.0 352.055 117.875 .5;
-pad 0-8:press CROSS,0-13:stick -0.80 0.4,14:stick 0 0,50:stick 0 0;
+include damosel-freight-train-roof.txt
 pad 37:stick 0 0;
 
 # Let Ratchet settle on the train roof before pressing Cross again.
