@@ -741,6 +741,8 @@ fn race_input(play: &Play, camera: V3, collision: Option<&Collision>) -> PadInpu
 
 fn flight_combat(play: &Play) -> PadInput {
     use rc_game::moby::classes::level05::ships as feltzin;
+    use rc_game::moby::classes::level10::{carrier, ships as hrugis};
+    use rc_game::moby::classes::level15::bigship;
 
     let (Some(ship), Some(mobys)) = (play.qa_ship(), play.mobys.as_ref()) else {
         return PadInput::neutral();
@@ -748,16 +750,18 @@ fn flight_combat(play: &Play) -> PadInput {
     if ship.mode != 0 { return PadInput::neutral(); }
     let [forward, left, up] = ship.rows;
     let target = mobys.world.mobys.iter().filter_map(|m| {
-        if !matches!(m.o_class, space::FIGHTER | space::GUNSHIP | feltzin::CRUISER | feltzin::FLAMER | feltzin::FIGHTER)
-            || m.state >= 0x80 || m.draw_dist == 0 || m.mode & mode::NO_UPDATE != 0
-        {
-            return None;
-        }
+        if m.state >= 0x80 || m.draw_dist == 0 || m.mode & mode::NO_UPDATE != 0 { return None; }
+        let priority = match (m.o_class, m.state) {
+            (carrier::CLASS, 1) | (bigship::CLASS, 1 | 4) => 95.0,
+            (hrugis::STATION, _) => 70.0,
+            (space::FIGHTER | space::GUNSHIP | feltzin::CRUISER | feltzin::FLAMER | feltzin::FIGHTER, _) => 0.0,
+            _ => return None,
+        };
         let offset = sub(m.pos, ship.pos);
         let distance = len(offset);
         if distance < 2.0 { return None; }
         let alignment = dot(forward, offset) / distance;
-        Some((offset, distance, distance + 90.0 * (1.0 - alignment)))
+        Some((offset, distance, distance + 90.0 * (1.0 - alignment) - priority))
     }).min_by(|a, b| a.2.total_cmp(&b.2));
     let Some((offset, distance, _)) = target else { return PadInput::neutral(); };
     let ahead = dot(offset, forward);
