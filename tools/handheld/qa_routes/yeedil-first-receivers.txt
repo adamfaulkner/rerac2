@@ -1,0 +1,12 @@
+# Take over the first two Receiver Bots and open the first forcefield.
+wait yeedil-control 500 playable 20;
+pad 59:stick 0 0;
+pad 0-245:press CIRCLE,246:stick 0 0;
+wait yeedil-first-receiver-possessed 130 actor 0ee1 445 7;
+face 3.035;
+pad 0-18:rstick -.60 0,19:rstick 0 0,35-105:press CIRCLE,106:stick 0 0;
+pad 0-42:rstick -.6 0,43:rstick 0 0,55-112:press CIRCLE,113:stick 0 0;
+wait yeedil-second-receiver-possessed 320 actor 0ee1 439 7;
+walk 397.1 210.95 101.09;
+walk 396.57 210.9 101.09;
+wait yeedil-first-forcefield-switch 150 actor 0ed0 429 1
