@@ -447,6 +447,12 @@ BRANCHES = {
         'RC_MOBY_TRACE': '096a,08c4', 'RC_MOBY_TRACE_EVERY': '12', 'RC_MOBY_PV': '20,24',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-crystal-pickup.txt'),
     }, {8}),
+    'tabora-crystal-trade-bridge': (8, {
+        'RC_HERO_AT': '573.51,247.17,47.0,1.9', 'RC_GIVE_ITEMS': '2,30,37',
+        'RC_ITEM_ROWS': '10:56,37:76', 'RC_QA_TICKS': '33000', 'RC_QA_CAPTURE_EVERY': '85',
+        'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-crystal-trade-bridge.txt'),
+    }, {8}),
     'tabora-glider-pickup': (8, {
         'RC_HERO_AT': '382.76,265.85,161.5625,1.56', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
         'RC_QA_TICKS': '8500', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -924,6 +930,14 @@ MILESTONES = {
         dict(label='the cave exit loads the desert', match=dict(event='route_gate', level=8, label='tabora-desert-arrival')),
         dict(label='the Lancer breaks the formation', match=dict(event='route_gate', level=8, label='tabora-first-formation-broken')),
         dict(label='Ratchet’s crystal count increases', match=dict(event='route_gate', level=8, label='tabora-first-crystal-picked-up')),
+    ],
+    'tabora-crystal-trade-bridge': [
+        dict(label='Ratchet collects ten crystals in the dunes',
+             match=dict(event='route_gate', level=8, label='tabora-crystal-10')),
+        dict(label='the Mystic’s ship repair objective completes',
+             match=dict(event='objective', level=8, row=3, played_level=8, done=True, initial=False)),
+        dict(label='play resumes after the Mystic repairs the ship',
+             match=dict(event='route_gate', level=8, label='tabora-ship-repaired')),
     ],
     'tabora-glider-pickup': [
         dict(label='Ratchet brought the Swingshot into the room',
