@@ -302,13 +302,13 @@ impl Survey {
         if flight && self.route.is_none() { return flight_pad(self.active); }
         let route_input = self.route_input(play, forward, collision, true);
         // A ledge hang waits for a fresh Cross press. Keep the stick neutral so a
-        // backwards jump cannot pull Ratchet off the ledge.
-        if matches!(hero.state, 0x17..=0x1b)
+        // backwards jump cannot pull the player off the ledge.
+        if matches!(hero.state, 0x17..=0x1b | 0x46..=0x4a)
             && self.route.as_ref().is_none_or(|route| !route.finished() && !route.controls_ledge())
         {
             self.probe_from = None;
             self.jump_at = None;
-            if matches!(hero.state, 0x18..=0x1a) && play.pad.held & button::CROSS == 0 {
+            if matches!(hero.state, 0x18..=0x1a | 0x47) && play.pad.held & button::CROSS == 0 {
                 println!("RC_QA {{\"event\":\"ledge_climb\",\"level\":{},\"tick\":{},\"pos\":{pos:?}}}", game.level, self.ticks);
                 return PadInput::neutral().press(button::CROSS);
             }

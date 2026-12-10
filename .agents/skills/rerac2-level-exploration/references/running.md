@@ -4,7 +4,7 @@ The QA feature adds a controller that probes nearby collision, prefers unvisited
 ground, and periodically surveys the surroundings. Ratchet ignores combat
 damage. An otherwise fatal fall restores the checkpoint and emits a recovery
 event. Ship cases use flight controls. The controller presses Cross when
-Ratchet is hanging from a ledge. An input script can drive authored encounters
+Ratchet or Clank is hanging from a ledge. An input script can drive authored encounters
 directly. Each run uses disposable settings and saves.
 
 ## Local pilot
@@ -149,6 +149,10 @@ Use suites from the same executable or device image and the same extracted
 data. Read the visual report for each suite to review its screenshots. Add
 `--check` to the audit when the same journey must cover every objective and
 every playable location.
+
+Use `aranos-clank-lava-crossing` to verify the prison opening from its
+authored entry. The case waits for the low lava cycle, crosses the southern
+shelves, and checks that Clank climbs onto safe ground beyond the last jump.
 
 For a route with normal interplanetary travel, replace the level and case
 selection with `--journey path/to/route.txt --ticks BUDGET`. To pilot an

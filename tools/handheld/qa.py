@@ -736,6 +736,10 @@ BRANCHES = {
         'RC_QA_TICKS': '250', 'RC_QA_CAPTURE_FROM': '180', 'RC_QA_CAPTURE_EVERY': '4',
         'RC_PLAY_SCRIPT': '0-120:stick 0 -1,250:stick 0 0',
     }, {14}),
+    'aranos-clank-lava-crossing': (14, {
+        'RC_QA_TICKS': '4000', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'aranos-clank-lava-crossing.txt'),
+    }, {14}),
     'snivelak-turret-engagement': (16, {
         'RC_HERO_AT': '632.35,523.75,100.08,3.14', 'RC_GIVE_ITEMS': '3,13,19,37', 'RC_ITEM_ROWS': '37:76',
         'RC_QA_TICKS': '13000', 'RC_QA_CAPTURE_EVERY': '44', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1456,6 +1460,12 @@ MILESTONES = {
         dict(label='first recovered view is close to the restored Clank body',
              match=dict(event='view', level=14, mode=0, state=0x3f, hp=4),
              maximum=dict(eye_distance=4.0, ticks_since_recovery=8)),
+    ],
+    'aranos-clank-lava-crossing': [
+        dict(label='Clank climbs from the ledge above the lava',
+             match=dict(event='ledge_climb', level=14)),
+        dict(label='Clank stands on the east side of the lava room',
+             match=dict(event='route_gate', level=14, label='aranos-east-ledge')),
     ],
     'snivelak-turret-engagement': [
         dict(label='the arena introduction plays', match=dict(event='route_gate', level=16, label='snivelak-boss-film-starts')),
