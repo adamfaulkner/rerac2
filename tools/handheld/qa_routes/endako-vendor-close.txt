@@ -1,0 +1,9 @@
+walk 298.45 244.57 125.5;
+face .43;
+pad 25:stick 0 0;
+pad 0-4:press TRIANGLE,8:stick 0 0;
+menu 60:stick 0 0;
+menu 8:press TRIANGLE,70:stick 0 0;
+wait endako-vendor-closed 120 playable 3;
+walk 298.60 241.50 126.00;
+wait endako-control-back 120 location 298.60 241.50 126.00 1.0

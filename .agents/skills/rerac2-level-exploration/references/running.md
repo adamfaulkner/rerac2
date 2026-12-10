@@ -98,6 +98,11 @@ route file. The case records the expanded route.
 | `wait LABEL TICKS actor-ahead HEX_CLASS PVAR_INDEX RANGE` | Let a moving target come within reach of the current aim before applying the next input. |
 | `wait LABEL TICKS dynamo-lock HEX_CLASS PVAR_INDEX` | Wait for the held Dynamo to lock onto the specified actor before pressing Circle. |
 
+When a menu closes, its remaining scripted inputs are discarded. Use a
+grounded destination after the close to confirm that field controls returned.
+The `endako-vendor-close` case leaves a scheduled input after Triangle and
+checks that Ratchet can still walk away from the vendor.
+
 Use the game's expected outcome to select the witness before running the route.
 At named gates the controller takes a capture, and a timeout records the first
 missing outcome with the level, tick, coordinates, and screenshot. If it stops,

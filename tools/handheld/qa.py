@@ -363,6 +363,11 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0c8a,0985,0c25', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '20',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-gunship.txt'),
     }, {3}),
+    'endako-vendor-close': (3, {
+        'RC_HERO_AT': '297.70,244.99,125.50,.43', 'RC_GIVE_ITEMS': '2,30,42',
+        'RC_QA_TICKS': '900', 'RC_QA_CAPTURE_EVERY': '30',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-vendor-close.txt'),
+    }, {3}),
     'wupash-to-maktar': (25, {
         'RC_QA_TICKS': '20000', 'RC_QA_CAPTURE_EVERY': '135', 'RC_QA_JOURNEY': '1',
         'RC_QA_OBJECTIVES': '1',
@@ -611,6 +616,10 @@ def hoverbike_milestones(level):
 
 
 MILESTONES = {
+    'endako-vendor-close': [
+        dict(label='Ratchet can walk after the shop closes',
+             match=dict(event='route_gate', level=3, label='endako-control-back')),
+    ],
     'endako-rescue-from-arrival': [
         dict(label='the rescue advances the native mission',
              match=dict(event='objective', level=3, row=0, done=True, initial=False)),
