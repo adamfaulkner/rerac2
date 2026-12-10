@@ -11,7 +11,7 @@
 //! first frame; level globals, one crank at a time) the port keeps in its pvars `+0x60..+0xa0`.
 //!
 //! * **0**: with the sphere's frames on (`0x1a8ff0`, crate::gravity) only: its class's scale; its rows kept (mode |
-//!   0x100) and turned up to the up there (`0x325b90` = L00 `0x326448`; twice `0x325fc0` = L00 `0x326878`, [`align`]);
+//!   0x100) and turned away from the local down (`0x325b90(..., 0)`; twice `0x325fc0` = L00 `0x326878`, [`align`]);
 //!   its place and angles kept (`0x3201b8` = L00 `0x320000`); its node gone: the amount 1 and 4, else 0 and 1.
 //! * **1**: 0.3 down its up row (`$gp+0x2f0`). Once the wait is out (`0x2eed80` = L00 `0x2eeab0`) and Ratchet's feet
 //!   are within 1.75, unless his wrench is thrown (`0x18b05a`) or a body plays (`0x18c0d4`): the help text 0x9c7
@@ -102,9 +102,9 @@ fn set_up(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let s = w.class(CLASS).map_or(1.0, |c| c.scale);
     let m = &mut w.mobys[id];
     m.scale = s;
-    let up = ctx.hero.gravity.up_at(m.pos);
+    let down = scale(ctx.hero.gravity.up_at(m.pos), -1.0);
     m.mode |= crate::moby::mode::KEEP_ROWS;
-    m.rows = align(&align(&m.rows, up), up);
+    m.rows = align(&align(&m.rows, down), down);
     m.set_pv_v(BASE, m.pos);
     let a = angles_of(&m.rows);
     m.set_pv_v(ANGLES, a);

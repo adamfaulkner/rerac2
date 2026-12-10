@@ -1,0 +1,8 @@
+# Clear the guard and turn to face the crank before using the wrench.
+fight north-crank-guard-111 1300 0c8e actor 0c8e 111 253;
+walk-sphere 475.45 265.50 499.86;
+walk-sphere 473.90 265.02 499.87;
+pad 20:stick 0 0,22-30:stick .84 0,32:press SQUARE,48:press SQUARE,54:stick 0 0;
+wait north-crank-held 160 actor 0118 14 2;
+turn-crank north-crank-complete 1150 actor 0118 14 4;
+pad 40:stick 0 0
