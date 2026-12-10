@@ -573,6 +573,14 @@ BRANCHES = {
             'wait notak-standing-on-the-ice 120 location 293.5 265.9 50.5 .7'
         ),
     }, {6}),
+    'notak-wharf': (6, {
+        'RC_HERO_AT': '310.4,246.5,50.3,2.18',
+        'RC_GIVE_ITEMS': '2,13,23,36,42,30,39', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '52000', 'RC_QA_CAPTURE_EVERY': '75', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0fb0,0fb2,0e8f,0e90,0849', 'RC_MOBY_TRACE_EVERY': '35',
+        'RC_MOBY_PV': '14,40,54,5c,bc',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'notak-wharf.txt'),
+    }, {6}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
@@ -1035,6 +1043,22 @@ MILESTONES = {
     'wupash-to-maktar': [
         dict(label='Wupash fight ends and Maktar becomes playable',
              match=dict(event='route_gate', level=2, label='wupash-defeated')),
+    ],
+    'notak-wharf': [
+        dict(label='the wharf investigation opens in the tunnel',
+             match=dict(event='route_gate', level=6, label='notak-wharf-objective-open')),
+        dict(label='Ratchet reaches the far ledge above the frozen pool',
+             match=dict(event='route_gate', level=6, label='notak-wharf-first-ledge')),
+        dict(label='Ratchet crosses the upper dock gap with the Heli-Pack',
+             match=dict(event='route_gate', level=6, label='notak-dock-across-gap')),
+        dict(label='the wharf lift carries Ratchet to the rooftop',
+             match=dict(event='route_gate', level=6, label='notak-wharf-lift-top')),
+        dict(label='Investigate Wharf Area completes in the native mission list',
+             match=dict(event='objective', level=6, row=2, played_level=6, done=True, initial=False)),
+        dict(label='the wharf story scene plays',
+             match=dict(event='route_gate', level=6, label='notak-wharf-scene-played')),
+        dict(label='Ratchet regains field controls',
+             match=dict(event='route_gate', level=6, label='notak-wharf-field-controls')),
     ],
     'barlow-western-path': [
         dict(label='second Saur Beast falls',
