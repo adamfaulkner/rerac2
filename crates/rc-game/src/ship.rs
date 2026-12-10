@@ -738,27 +738,32 @@ pub fn update_laser(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     if over || to.iter().any(|&c| !(2.0..=1021.0).contains(&c)) { return w.delete(id); }
     let r = w.mobys[id].pv_f(0x3c) + w.mobys[id].pv_f(0x40);
     w.mobys[id].set_pv_f(0x3c, r);
-    if let Some(h) = ctx.coll.and_then(|c| crate::collision::coll_line_m(c, ctx.scene, from, to, crate::collision::QueryFlags(0), ctx.hero_moby)) {
+    let owner = usize::try_from(w.mobys[id].pv_i(4) - 1).ok();
+    let seg = sub(to, from);
+    let d = unit(seg);
+    let tmpl = HitTemplate::new(1.0, Some(id), 0x0011_0000, [d[0], d[1], d[2], 0.0]);
+    if let Some(h) = ctx.coll.and_then(|c| crate::collision::coll_line_m(c, ctx.scene, from, to, crate::collision::QueryFlags(0), owner.or(ctx.hero_moby))) {
+        // Capital ships have collision meshes. Give a hit on their hull the
+        // same damage as the sphere search used for the smaller fighters.
+        if let Some(target) = h.moby.filter(|&target| w.mobys.get(target).is_some_and(|m| m.mode & mode::TARGET != 0)) {
+            w.deliver_hit(target, &tmpl, [h.point[0], h.point[1], h.point[2], 1.0]);
+        }
         // `0x36cc38(7, 0, laser, 0xfbf)`; its end's burst.
         ctx.host.play_sound_of(&w.mobys[id], SHIP_CLASS, 7, 0);
         laser_burst(ctx, h.point, w.mobys[id].pv_i(0x20) as u32);
         return w.delete(id);
     }
-    let owner = w.mobys[id].pv_i(4) - 1;
-    let seg = sub(to, from);
     let seg_len2 = dot(seg, seg);
     let hit = (0..w.mobys.len()).find(|&i| {
         let m = &w.mobys[i];
         let rock = crate::moby::classes::space::ASTEROIDS.contains(&m.o_class);
-        if i == id || i as i32 == owner || m.state >= 0x80 || (m.mode & mode::TARGET == 0 && !rock) || m.draw_dist == 0 { return false; }
+        if i == id || Some(i) == owner || m.state >= 0x80 || (m.mode & mode::TARGET == 0 && !rock) || m.draw_dist == 0 { return false; }
         // The rocks by their size (the lasers' moby search `0x2f45d0` takes their spheres).
         let r = if rock { r + m.scale * 2.0 } else { r };
         let t = if 0.0 < seg_len2 { (dot(sub(m.pos, from), seg) / seg_len2).clamp(0.0, 1.0) } else { 0.0 };
         crate::hero::physics::dist(add(from, scale(seg, t)), m.pos) < r
     });
     if let Some(t) = hit {
-        let d = unit(seg);
-        let tmpl = HitTemplate::new(1.0, Some(id), 0x0011_0000, [d[0], d[1], d[2], 0.0]);
         let p = w.mobys[t].pos;
         w.deliver_hit(t, &tmpl, [p[0], p[1], p[2], 1.0]);
         ctx.host.play_sound_of(&w.mobys[id], SHIP_CLASS, 7, 0);

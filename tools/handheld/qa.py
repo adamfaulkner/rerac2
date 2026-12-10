@@ -508,6 +508,16 @@ BRANCHES = {
             'wait hrugis-flight-remains-active 30 playable 10'
         ),
     }, {10}),
+    'hrugis-defense-carriers': (10, {
+        'RC_QA_TICKS': '36000', 'RC_QA_CAPTURE_EVERY': '145',
+        'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait hrugis-intro 2400 scene 104;'
+            'wait hrugis-controllable 4500 playable 10;'
+            'pad 0-4:press CROSS,30-34:press CROSS,75:stick 0 0;'
+            'engage hrugis-defenses-disabled 28500 planet 12'
+        ),
+    }, {10}),
     'yeedil-protopet-floors': (20, {
         'RC_HERO_AT': '175.715,607.179,385.8292,1.57', 'RC_GIVE_ITEMS': '3,30,42,37',
         'RC_ITEM_ROWS': '37:76', 'RC_MOBY_TRACE': '11e0', 'RC_MOBY_PV': '1858', 'RC_MOBY_TRACE_EVERY': '60',
@@ -963,6 +973,12 @@ MILESTONES = {
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),
         dict(label='the ship camera keeps Ratchet in pilot state after input',
              match=dict(event='view', level=10, mode=0, ship=True, state=0x31), minimum=dict(tick=1200)),
+    ],
+    'hrugis-defense-carriers': [
+        dict(label='the disposal facility defense objective completes in Hrugis',
+             match=dict(event='objective', level=10, row=1, played_level=10, done=True, initial=False)),
+        dict(label='destroying the defense carriers unlocks Joba',
+             match=dict(event='route_gate', level=10, label='hrugis-defenses-disabled')),
     ],
     'yeedil-protopet-floors': [
         dict(label='the first arena floor breaks', match=dict(event='actor', level=20, moby_class='0x11e0', pvar_1858=1)),
