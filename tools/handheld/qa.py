@@ -460,6 +460,15 @@ BRANCHES = {
         'RC_MOBY_PV': '20,78,f0,104,114,118,350,36c',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'dobbo-repair-generator.txt'),
     }, {9}),
+    'dobbo-pause-swingshot': (9, {
+        'RC_HERO_AT': '316.0,498.36523,369.6979,1.565', 'RC_GIVE_ITEMS': '2,13,23',
+        'RC_QA_TICKS': '1500', 'RC_QA_CAPTURE_EVERY': '27', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'pad 35:stick 0 0;pad 0:press START;'
+            'menu 8-11:press DOWN,28-31:press CROSS,48-51:press CROSS,70-73:press START,96:press SQUARE;'
+            'wait dobbo-swingshot-equipped 360 actor 00d0 -1 1'
+        ),
+    }, {9}),
     'feltzin-cruiser-assault': (5, {
         'RC_QA_TICKS': '22000', 'RC_QA_CAPTURE_EVERY': '80', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': (
@@ -900,6 +909,10 @@ MILESTONES = {
              match=dict(event='route_gate', level=9, label='dobbo-native-glider-landed')),
         dict(label='repairing the generator completes the native mission',
              match=dict(event='objective', level=9, row=3, done=True, initial=False)),
+    ],
+    'dobbo-pause-swingshot': [
+        dict(label='the pause menu equips the Swingshot and returns field controls',
+             match=dict(event='route_gate', level=9, label='dobbo-swingshot-equipped')),
     ],
     'feltzin-cruiser-assault': [
         dict(label='the authored cruiser assault objective completes in Feltzin',

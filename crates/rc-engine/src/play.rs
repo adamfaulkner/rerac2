@@ -1485,6 +1485,9 @@ impl Play {
     pub(crate) fn qa_ship(&self) -> Option<&rc_game::ship::Flight> { self.ship.as_ref() }
 
     #[cfg(feature = "qa")]
+    pub(crate) fn qa_pause_open(&self) -> bool { self.pause.is_some() }
+
+    #[cfg(feature = "qa")]
     pub(crate) fn qa_decoded_movie(&self) -> Option<i32> {
         self.movie.as_ref().filter(|movie| movie.received() > 0).map(|movie| movie.id() as i32)
     }
