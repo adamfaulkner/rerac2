@@ -19,7 +19,7 @@
 //!     (or 2 above it) the big explosion (flashes 6 and 4 past 3, size 2, 20 embers, 6 billows, 32 flares, the shake,
 //!     three debris); three chips from its place; its sound 3; one nanotech carrier (class 0x0e78, [`throw`],
 //!     `0x410f98`) thrown 5 a second a random way, 60..80° up; deleted.
-//! * **0x08c4** ([`update_08c4`], `0x3cdba0`; the decomp's `func_US2_L08_003CDBA0`): the crystal a formation leaves.
+//! * **0x08c4** ([`update_pickup`], `0x3cdba0`; the decomp's `func_US2_L08_003CDBA0`): the crystal a formation leaves.
 //!   * **0**: alpha 0x50, mode | 0x800, sequence 0; 1.
 //!   * **1**: [`glitter`] while drawn; Ratchet within [`PICKUP_RANGE`] across: its pull 0.1, sequence 1 (20 ticks'
 //!     blend) at twice its pull's speed; 2.
@@ -338,18 +338,25 @@ pub fn update_0e78(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     }
 }
 
-pub fn update_08c4(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+/// Grelbin's Moonstone (`0x1266`, L19 `0x424878`) shares the crystal's pull with a shorter range
+/// and a height limit. It stays at its normal flight speed until collected.
+pub fn update_pickup(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+    use crate::moby::classes::level19::props::{take_moonstone, MOONSTONE};
     let m = &mut w.mobys[id];
+    let moonstone = m.o_class == MOONSTONE;
     m.state_ticks = m.state_ticks.wrapping_add(1);
     match m.state {
         0 => {
-            m.alpha = 0x50;
+            m.alpha = if moonstone { 0x80 } else { 0x50 };
+            if moonstone { m.glow = 0xffaa_aaaa; }
             m.mode |= 0x800;
             m.set_state(1, -1);
             set_seq(w, id, ctx, 0, 0, 0);
         }
         1 => {
-            if dist2(m.pos, ctx.hero.pos) < PICKUP_RANGE {
+            let range = if moonstone { 6.0 } else { PICKUP_RANGE };
+            let height_ok = !moonstone || (m.pos[2] - ctx.hero.pos[2]).abs() < 3.0;
+            if height_ok && dist2(m.pos, ctx.hero.pos) < range {
                 m.set_pv_f(0, PULL);
                 set_seq(w, id, ctx, 1, 0, 0x14);
                 ctx.host.set_anim_speed(&w.mobys[id], PULL + PULL);
@@ -359,7 +366,8 @@ pub fn update_08c4(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         }
         2 => {
             let pull = m.pv_f(0);
-            let pull = pull + (1.0 - pull) * PULL_EASE;
+            let ease = if moonstone { 0.029 } else { PULL_EASE };
+            let pull = pull + (1.0 - pull) * ease;
             m.set_pv_f(0, pull);
             ctx.host.set_anim_speed(&w.mobys[id], pull + pull);
             let m = &mut w.mobys[id];
@@ -367,9 +375,10 @@ pub fn update_08c4(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             v[2] += 0.6;
             let d = len(v);
             let mut reach = f32::from_bits(0x3df5_c28f);
-            let speed = if (m.state_ticks as u16) < 180 {
+            let speed = if moonstone || (m.state_ticks as u16) < 180 {
                 if ctx.hero.state != 0x31 {
-                    FLY.0 * (pull * 0.016_666_668)
+                    let speed = if moonstone { 7.75 } else { FLY.0 };
+                    speed * (pull * 0.016_666_668)
                 } else {
                     reach = f32::from_bits(0x3f4c_cccd);
                     FLY.1 * (pull * 0.016_666_668)
@@ -378,12 +387,16 @@ pub fn update_08c4(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 pull + pull
             };
             m.pos = add(m.pos, set_len(v, speed));
-            let base = w.class(LEFT).map_or(1.0, |c| c.scale);
+            let base = w.class(w.mobys[id].o_class).map_or(1.0, |c| c.scale);
             let m = &mut w.mobys[id];
             if 0.1 < m.scale || d < reach || d < speed { m.scale -= SHRINK * base; }
             let h = &*ctx.hero;
             if (d < speed && m.scale < base * 0.01) || h.group == 0x14 || h.group == 0x19 || h.state == 0x39 || h.state == 0x6f {
-                take(w, id, ctx);
+                if moonstone {
+                    take_moonstone(w, id, ctx);
+                } else {
+                    take(w, id, ctx);
+                }
             } else {
                 glitter(w, id, ctx);
             }

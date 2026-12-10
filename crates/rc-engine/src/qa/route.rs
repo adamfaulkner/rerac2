@@ -64,6 +64,7 @@ enum Condition {
     Playable(i32),
     Item(usize),
     Crystals(u16),
+    Moonstones(i32),
     Planet(usize),
     Flag { index: usize, mask: u8 },
     Scene(usize),
@@ -90,6 +91,7 @@ impl Condition {
             ["playable", level] => Self::Playable(level.parse()?),
             ["item", item] => Self::Item(item.parse()?),
             ["crystals", count] => Self::Crystals(count.parse()?),
+            ["moonstones", count] => Self::Moonstones(count.parse()?),
             ["planet", planet] => Self::Planet(planet.parse()?),
             ["flag", index] => Self::Flag { index: index.parse()?, mask: u8::MAX },
             ["flag-bit", index, bit] => {
@@ -139,6 +141,7 @@ impl Condition {
             Self::Playable(level) => traversing && game.level == level,
             Self::Item(item) => game.items.get(item).is_some_and(|&value| value != 0),
             Self::Crystals(count) => game.crystals >= count,
+            Self::Moonstones(count) => game.moonstones >= count,
             Self::Planet(planet) => game.planets.get(planet).is_some_and(|&value| value != 0),
             Self::Flag { index, mask } => game.flags.get(index).is_some_and(|&value| value & mask != 0),
             Self::Scene(scene) => game.scenes_seen.get(scene).copied().unwrap_or(false),

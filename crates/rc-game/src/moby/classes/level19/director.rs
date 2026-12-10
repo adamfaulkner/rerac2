@@ -21,7 +21,7 @@ const PARTNER: usize = 0x124;
 /// The skill point the level's census gives (`0x1a7a6e`) and the classes it counts (and the trader's "left" counts):
 /// the ice 0x11c7, 0x1266 and the frozen 0x0f57.
 const POINT: usize = 6;
-const COUNTED: [i16; 3] = [0x11c7, 0x1266, 0x0f57];
+const COUNTED: [i16; 3] = [super::props::ICE, super::props::MOONSTONE, super::frozen::CLASS];
 /// The class whose first scene actor the talker gives the level's head node (`0x1b2260`) with the actors' big heads,
 /// and the scale (the trader its own class's, the same scale).
 const HEAD_CLASS: i16 = 0x0e3e;
@@ -103,6 +103,10 @@ fn stones(ctx: &Ctx) -> i32 { ctx.game.moonstones }
 
 /// `0x42bba0`'s count, live (as crate::moby::classes::level08::buyer's): the census classes left.
 fn left(w: &MobyWorld) -> i32 { w.mobys.iter().filter(|m| COUNTED.contains(&m.o_class) && m.state != 0xfe && m.state != 0xfd).count() as i32 }
+
+pub(super) fn check_last_moonstone(w: &MobyWorld, ctx: &mut Ctx) {
+    if left(w) == 0 { ctx.game.award_skill_point(POINT); }
+}
 
 /// The bolts' sound: sound 0 of one of the bolt classes 13..17 (`0x35e4a8(0, 0, m, 0x3193d0(13, 17))`).
 fn bolt_sound(w: &MobyWorld, id: usize, ctx: &mut Ctx) {

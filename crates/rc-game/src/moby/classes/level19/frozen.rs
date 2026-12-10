@@ -79,6 +79,7 @@
 //! line's normal); the level's state table `0x21ee44` as a second save test; the moby list `$gp+0x39b8` the lurkers
 //! are looked for in (every 0x10d0 alive, in slot order, here).
 
+use super::props::MOONSTONE;
 use crate::hero::physics::{add, atan2, dist2, ease, set_len, sub, V3};
 use crate::moby::classes::props::{group_alive, set_seq, wrapped};
 use crate::moby::classes::shot::polar;
@@ -87,7 +88,6 @@ use crate::moby::{ai, bolts, countdown, mode, shards, Ctx, Moby, MobyWorld};
 pub const CLASS: i16 = 0x0f57;
 const ICE: i16 = 0x1178;
 const ICE_BROKEN: i16 = 0x1208;
-const REMAINS: i16 = 0x1266;
 const LURKER: i16 = super::lurker::CLASS;
 
 const HEALTH: usize = 0x20;
@@ -208,7 +208,7 @@ fn leave_remains(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let at = ice(w, id).map_or(w.mobys[id].pos, |k| w.mobys[k].pos);
     let uid = w.mobys[id].uid;
     ctx.game.count_uid(uid);
-    let n = w.create(REMAINS);
+    let n = w.create(MOONSTONE);
     let m = &mut w.mobys[n];
     (m.alpha, m.update_dist, m.draw_dist, m.drawn, m.state, m.timer) = (0x50, 0xff, 0xff, 1, 0, 0);
     m.mode |= 0x800;

@@ -39,7 +39,7 @@ pub fn update_for(o_class: i16) -> Option<super::UpdateFn> {
         mission::CLASS => Some(mission::update_0c2a),
         seesaw::CLASS => Some(seesaw::update_090d),
         crystal::CRYSTAL => Some(crystal::update_096a),
-        crystal::LEFT => Some(crystal::update_08c4),
+        crystal::LEFT => Some(crystal::update_pickup),
         crystal::CARRIER => Some(crystal::update_0e78),
         c if geyser::CLASSES.contains(&c) => Some(geyser::update),
         // The liquid lid 0x11fe is crate::water::lid.
