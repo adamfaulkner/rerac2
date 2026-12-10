@@ -54,6 +54,7 @@ enum WaitInput {
     GrabLedge,
     Shimmy,
     Crane,
+    Turret,
     TurnCrank,
 }
 
@@ -220,7 +221,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "aim" | "engage" | "race" | "travel" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "race" | "travel" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -239,6 +240,7 @@ impl Route {
                     ("shimmy", _) => anyhow::bail!("A shimmy needs a hanging location"),
                     ("crane", ["crane-at", ..]) => (WaitInput::Crane, condition),
                     ("crane", _) => anyhow::bail!("A crane move needs a crane location"),
+                    ("turret", _) => (WaitInput::Turret, condition),
                     ("turn-crank", _) => (WaitInput::TurnCrank, condition),
                     ("fight", [classes, witness @ ..]) => {
                         let classes = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
@@ -387,6 +389,7 @@ impl Route {
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
                                 WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
                                 WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
+                                WaitInput::Turret if traversing => turret_combat(play),
                                 WaitInput::TurnCrank if play.hero.state == 0x37 => crank_input(play, condition),
                                 WaitInput::GrabLedge if traversing && !matches!(hero.state, 0x17..=0x1a) => {
                                     let Condition::Hanging { centre, .. } = condition else { return neutral; };
@@ -749,6 +752,25 @@ fn race_input(play: &Play, camera: V3, collision: Option<&Collision>) -> PadInpu
     if turn < 0.7 { input = input.press(button::CROSS); }
     if turn < 0.2 && upcoming < 0.22 { input = input.press(button::R1); }
     input
+}
+
+fn turret_combat(play: &Play) -> PadInput {
+    use rc_game::moby::classes::level16::{boss, turret};
+
+    let neutral = PadInput::neutral();
+    let (Some(riding), Some(mobys)) = (play.hero.riding(), &play.mobys) else { return neutral; };
+    let mobys = &mobys.world.mobys;
+    if !mobys.get(riding).is_some_and(|m| m.o_class == turret::GUN && m.state == 3) { return neutral; }
+    let Some(mech) = mobys.iter().find(|m| m.o_class == boss::CLASS && m.sub_state != 0 && m.state < 17) else {
+        return neutral;
+    };
+    // The walker origin follows the ground at its feet. Target the chassis above it.
+    let (eye, [forward, _, _]) = play.game.cameras.last_view;
+    let to = sub(add(mech.pos, [0.0, 0.0, 24.0]), eye);
+    let yaw = sub_rot(to[1].atan2(to[0]), forward[1].atan2(forward[0]));
+    let pitch = to[2].atan2(to[0].hypot(to[1])) - forward[2].atan2(forward[0].hypot(forward[1]));
+    let pad = neutral.stick((-yaw * 3.0).clamp(-1.0, 1.0), (pitch * 4.0).clamp(-1.0, 1.0));
+    if yaw.abs() < 0.23 && pitch.abs() < 0.18 && len(to) <= 120.0 { pad.press(button::SQUARE) } else { pad }
 }
 
 fn flight_combat(play: &Play) -> PadInput {
