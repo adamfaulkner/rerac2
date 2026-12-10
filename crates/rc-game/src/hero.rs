@@ -542,6 +542,8 @@ impl Hero {
             self.stick = [x as f32, y as f32];
         }
         self.stick_mag = self.stick_magnitude();
+        // Scripted vehicles still read the decoded stick while they own the pose.
+        if self.no_update { return true; }
         // `0x18be50` and `0x2d37a0`: the tick's start and the frame mode (crate::gravity); the moby's rows as the last
         // write-back left them.
         self.gravity.tick_start = self.pos;
@@ -673,9 +675,9 @@ pub fn hero_update(hero: &mut Hero, env: &Env, anim: &mut dyn AnimCtl) -> HeroTi
     hero.anim_frame = anim.view().frame;
     // `0x2d2888`'s `0x2d2278`: the back plays at his speed in its table's sequences (crate::hero::back).
     hero.back_advance(anim.view().seq_b);
+    hero.input_physics_move(env, anim);
     // The ship and other scripted controls own Ratchet's pose in state 0x31.
     if hero.no_update { return HeroTick::Ran; }
-    hero.input_physics_move(env, anim);
     if hero.height < 4.0 {
         // `0x2d3b18(0.5)`: 0.5 up (in a frame against his down).
         hero.aim_point = if hero.gravity.mode == 0 {
