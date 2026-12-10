@@ -1610,7 +1610,7 @@ fn robot_tail(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         crate::moby::ai::hold(w, id, ctx);
     }
     let m = &mut w.mobys[id];
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    if m.state_ticks != -1 { m.state_ticks = m.state_ticks.wrapping_add(1); }
     let mut c = m.pv_i(COOLDOWN);
     countdown(&mut c);
     m.set_pv_i(COOLDOWN, c);
