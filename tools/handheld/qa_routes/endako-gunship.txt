@@ -2,5 +2,23 @@
 walk 436.22 372.32 155;
 wait endako-gunship-start 800 scene 54;
 wait endako-gunship-control-returned 3000 playable 3;
-fight endako-gunship-defeated 12000 0c8a flag 11;
-pad 12:stick 0 0
+fight endako-gunship-dying 9000 0c8a actor 0c8a 487 14;
+wait endako-gunship-defeated 650 flag 11;
+
+# Use the teleporter after it has opened and Ratchet is standing on it.
+walk 440.85 366.60 155.0;
+pad 100:stick 0 0;
+pad 0-4:press TRIANGLE,125:stick 0 0;
+wait endako-apartment-arrival 300 location 427.91 236.86 160.5 2.1;
+walk 426.1 237.62 160.5;
+walk 424.1 238.57 160.5;
+walk 421.0 239.7 160.5;
+walk 418.7 240.8 160;
+walk 415.3 242.0 160;
+walk 413.02 242.74 160;
+walk 411.48 241.62 160;
+wait endako-apartment-scene 300 scene 52;
+wait endako-apartment-swingshot 3200 item 13;
+wait endako-grind-boots 400 item 20;
+wait endako-after-apartment 450 playable 3;
+pad 45:stick 0 0
