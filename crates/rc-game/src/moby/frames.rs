@@ -8,7 +8,7 @@
 //! **The move** ([`move_to`], `0x334830(m, goal, goal − place)`): none without the block (8); a second call in a frame
 //! returns its flags. The frame's transform is the rows' transpose as they come in (`0x2efc00`); then:
 //! * **the upright** (`0x32ade0` → `0x32ae08`): the rows turned so row 2 heads for the up at its place — the quaternion
-//!   ½·(up × row 2), w −√(1 − its length²) (the game's arithmetic, not a true half angle) — and the velocity `+0xa0`
+//!   ½·(row 2 × up), w −√(1 − its length²) in the port's row rotation convention — and the velocity `+0xa0`
 //!   turned with them;
 //! * the flags moved to `+0x98`; after a frame or more without a move, the floor (`0x3346b0`) and the turn, the stuck
 //!   ticks and the velocity cleared (as [`ai::move_step`]);
@@ -189,7 +189,7 @@ pub(super) fn reaction_flight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx, react
 
 /// [`upright`] with the cross product scaled by `k` (the wall walk's `0x40aa38`: 0.05).
 fn upright_by(rows: &[V3; 3], up: V3, k: f32) -> Q {
-    let a = scale(cross(set_len(up, 1.0), rows[2]), k);
+    let a = scale(cross(rows[2], set_len(up, 1.0)), k);
     let w = -(1.0 - dot(a, a)).sqrt();
     [a[0], a[1], a[2], w]
 }
@@ -496,4 +496,22 @@ fn mover(w: &mut MobyWorld, id: usize, ctx: &mut Ctx, goal: V3, kind: Kind) -> i
     }
     w.changed = true;
     w.mobys[id].pv_i(o + 0x94)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gravity_frame_rotates_toward_surface() {
+        let rows = rows_of([0.0; 3]);
+        for up in [[0.0, 0.6, 0.8], [0.8, 0.0, 0.6], [0.0, -0.6, 0.8]] {
+            let initial = dot(rows[2], up);
+            let sphere = turn_rows(&rows, upright(&rows, up));
+            let wall = turn_rows(&rows, upright_by(&rows, up, 0.05));
+
+            assert!(dot(sphere[2], up) > initial, "sphere up row {:?} turned away from {up:?}", sphere[2]);
+            assert!(dot(wall[2], up) > initial, "wall up row {:?} turned away from {up:?}", wall[2]);
+        }
+    }
 }
