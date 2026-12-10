@@ -436,7 +436,7 @@ impl Route {
                             }
                         }
                         let input = if on_sphere && hero.gravity.mode == 2 {
-                            steer_on_sphere(play, pos, steer_to, if full_stick { 1.0 } else { pace }, full_stick)
+                            steer_on_surface(play, pos, steer_to, if full_stick { 1.0 } else { pace }, full_stick)
                         } else {
                             steer(pos, steer_to, forward, pace)
                         };
@@ -462,7 +462,7 @@ impl Route {
                     let steer_to_goal = |from: V3, speed: f32| {
                         if on_sphere {
                             let pace = (len(hero.flat(sub(goal, from))) * speed).min(1.0);
-                            steer_on_sphere(play, from, goal, pace, false)
+                            steer_on_surface(play, from, goal, pace, false)
                         } else {
                             let pace = (super::horizontal(from, goal) * speed).min(1.0);
                             steer(from, goal, forward, pace)
@@ -524,7 +524,7 @@ fn aim_at_actor(play: &Play, pos: V3, forward: V3, condition: &Condition) -> Pad
     actor.map_or_else(PadInput::neutral, |m| steer(pos, m.pos, forward, 0.45))
 }
 
-fn steer_on_sphere(play: &Play, from: V3, goal: V3, pace: f32, full_stick: bool) -> PadInput {
+fn steer_on_surface(play: &Play, from: V3, goal: V3, pace: f32, full_stick: bool) -> PadInput {
     let hero = &play.hero;
     let neutral = PadInput::neutral();
     let rows = play.game.cameras.hero_view().map_or(play.camera.rows, |view| view.1);
@@ -640,13 +640,13 @@ fn electrolyzer_input(play: &Play) -> PadInput {
 fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     let Some(mobys) = &play.mobys else { return PadInput::neutral(); };
     let hero = &play.hero;
-    let on_sphere = hero.gravity.mode == 2;
+    let on_surface = hero.gravity.mode != 0;
     let target = mobys.world.mobys.iter()
         .filter(|m| m.state < 0x80 && m.mode & mode::TARGET != 0 && classes.contains(&m.o_class))
         .filter_map(|m| {
             let offset = sub(m.pos, hero.pos);
             let range = len(offset);
-            let lateral = if on_sphere { hero.flat(offset) } else { [offset[0], offset[1], 0.0] };
+            let lateral = hero.flat(offset);
             (range < 36.0 && len(sub(offset, lateral)) < 6.0).then_some((m.pos, range, unit(lateral)))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1));
@@ -656,8 +656,8 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     let reach = if has_shot { 15.0 } else { 7.5 };
     if range > reach || !aimed {
         let pace = if range > reach { 1.0 } else { 0.45 };
-        return if on_sphere {
-            steer_on_sphere(play, hero.pos, target, pace, false)
+        return if on_surface {
+            steer_on_surface(play, hero.pos, target, pace, false)
         } else {
             steer(hero.pos, target, camera, pace)
         };
