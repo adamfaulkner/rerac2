@@ -115,6 +115,22 @@ unreached objectives. Focused replays may model an earned loadout or start
 near an encounter. An objective is credited when it changes to complete
 during play. An objective already complete at boot supplies context only.
 
+Run independent planet cases with `--offscreen --frame-exact --jobs 3`
+while the journey runs in its own process. Use a named case for each mission
+and keep a continuous route for the travel, inventory and checkpoint handoffs.
+Read the mission receipts across completed suites without rebuilding the
+contact sheets:
+
+```sh
+python3 -B tools/handheld/qa.py objectives work/qa/campaign-audit \
+  work/qa/early-missions work/qa/later-missions work/qa/journey
+```
+
+Use suites from the same executable or device image and the same extracted
+data. Read the visual report for each suite to review its screenshots. Add
+`--check` to the audit when the same journey must cover every objective and
+every playable location.
+
 For a route with normal interplanetary travel, replace the level and case
 selection with `--journey path/to/route.txt --ticks BUDGET`. To pilot an
 isolated leg, add `--levels LEVEL` and, if needed, `--carried-items IDS`.

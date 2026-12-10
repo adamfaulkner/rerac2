@@ -3,18 +3,34 @@
 import json
 
 
-def report_objectives(output, required_levels):
+def build_identity(suite):
+    receipt_types = {'local-build.json': 'engine_sha256', 'device-build.json': 'sha256'}
+    receipts = [(suite / name, field) for name, field in receipt_types.items() if (suite / name).is_file()]
+    if len(receipts) != 1:
+        raise SystemExit(f'Expected one QA build receipt in {suite}.')
+    path, field = receipts[0]
+    receipt = json.loads(path.read_text())
+    return path.name, receipt[field], receipt['data_manifest_sha256']
+
+
+def report_objectives(output, required_levels, suites=()):
+    suites = tuple(dict.fromkeys(suites or (output,)))
+    combined = len(suites) > 1
+    if combined and len({build_identity(suite) for suite in suites}) != 1:
+        raise SystemExit('The suites use different builds, backends or extracted data.')
     catalogue = None
     receipts = {}
     blocked = []
     completed_routes = {}
     playable_levels = {}
-    for path in sorted(output.glob('*/result.json')):
+    results = (path for suite in suites for path in sorted(suite.glob('*/result.json')))
+    for path in results:
         result = json.loads(path.read_text())
         events = result.get('objectives', [])
         if not events:
             continue
         case = json.loads((path.parent / 'case.json').read_text())
+        name = str(path.parent) if combined else case['name']
         env = case['env']
         continuous = (
             env.get('RC_LEVEL') == '0' and env.get('RC_SCENES') != '0'
@@ -26,19 +42,19 @@ def report_objectives(output, required_levels):
             raise SystemExit('The runs have different authored objective catalogues.')
         catalogue = found
         if 'pending_route' in result:
-            blocked.append({'case': case['name'], **result['pending_route']})
+            blocked.append({'case': name, **result['pending_route']})
         if continuous:
-            playable_levels[case['name']] = {event['level'] for event in result['progress']}
+            playable_levels[name] = {event['level'] for event in result['progress']}
         if continuous and not result['failures']:
-            completed_routes[case['name']] = set()
+            completed_routes[name] = set()
         for event in events:
             if event['event'] != 'objective' or event['initial'] or not event['done']:
                 continue
             key = event['level'], event['row']
-            receipts.setdefault(key, []).append(dict(case=case['name'], tick=event['tick'],
+            receipts.setdefault(key, []).append(dict(case=name, tick=event['tick'],
                                                     played_level=event['played_level'], continuous=continuous))
-            if case['name'] in completed_routes:
-                completed_routes[case['name']].add(key)
+            if name in completed_routes:
+                completed_routes[name].add(key)
     if not catalogue:
         raise SystemExit('No authored mission catalogue was recorded. Run local QA with --objectives or --journey.')
 
@@ -57,6 +73,7 @@ def report_objectives(output, required_levels):
                 if catalogue.keys() <= seen and required <= playable_levels[case]]
     journeys = {case: {'playable_levels': sorted(played), 'missing_levels': sorted(required - played)}
                 for case, played in playable_levels.items()}
+    output.mkdir(parents=True, exist_ok=True)
     (output / 'objective-coverage.json').write_text(json.dumps(
         dict(objectives=rows, journeys=journeys, blocked=blocked, complete_campaigns=complete), indent=2) + '\n')
     for status in ('continuous', 'isolated', 'unreached', 'needs completion witness'):
