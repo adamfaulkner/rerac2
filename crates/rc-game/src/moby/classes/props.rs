@@ -1557,13 +1557,16 @@ pub fn update_stub(w: &mut MobyWorld, id: usize, _ctx: &mut Ctx) {
 pub fn update_empty(_w: &mut MobyWorld, _id: usize, _ctx: &mut Ctx) {}
 
 /// `0x29fc20[level]` (Oozla's copy `0x2a1820`, read live): the scene lists of the level's scene triggers (0x0f6e's
-/// `+0x68`[8]; scenes 0x20.., movies below), Aranos's, Oozla's (the store's: a scene, the TV's movie 2, a scene; then
-/// Maktar's coordinates) and Maktar's.
+/// `+0x68`[8]; scenes 0x20 and up, movies below).
 fn scene_lists(level: i32) -> &'static [&'static [i32]] {
     match level {
         0 => &[&[0x21], &[0x23], &[0x22], &[0x16]],
         1 => &[&[0x29, 0x02, 0x2a]],
         2 => &[&[0x2b], &[0x2c]],
+        5 => &[&[0x44], &[0x45, 0x06, 0x46], &[0x47, 0x18, 0x48]],
+        6 => &[&[0x49], &[0x4e, 0x00, 0x4d]],
+        10 => &[&[0x68], &[0x69, 0x0c, 0x6a]],
+        15 => &[&[0x81], &[0x82, 0x10, 0x83]],
         _ => &[],
     }
 }
