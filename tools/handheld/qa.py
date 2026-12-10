@@ -385,6 +385,17 @@ BRANCHES = {
         'RC_QA_TICKS': '900', 'RC_QA_CAPTURE_EVERY': '30',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-vendor-close.txt'),
     }, {3}),
+    'endako-travel-pad-handoff': (3, {
+        'RC_HERO_AT': '300.0,212.2,128.953,-1.57',
+        'RC_QA_JOURNEY': '1', 'RC_QA_TICKS': '3200', 'RC_QA_CAPTURE_EVERY': '100',
+        'RC_QA_ROUTE': (
+            'wait endako-ship-approach 80 playable 3;'
+            'pad 1:press TRIANGLE,170:stick 0 0;'
+            'wait endako-travel-menu 1200 travel-menu;'
+            'menu 12:press TRIANGLE;'
+            'wait endako-return-to-pad 1500 playable 3'
+        ),
+    }, {3}),
     'wupash-to-maktar': (25, {
         'RC_QA_TICKS': '20000', 'RC_QA_CAPTURE_EVERY': '135', 'RC_QA_JOURNEY': '1',
         'RC_QA_OBJECTIVES': '1',
@@ -1014,6 +1025,12 @@ MILESTONES = {
              match=dict(event='objective', level=3, row=2, played_level=3, done=True, initial=False)),
         dict(label='field controls restored after the rescue',
              match=dict(event='route_gate', level=3, label='ratchet-playable-after-rescue')),
+    ],
+    'endako-travel-pad-handoff': [
+        dict(label='the ship opens the galaxy map',
+             match=dict(event='route_gate', level=3, label='endako-travel-menu')),
+        dict(label='closing the map returns to native play',
+             match=dict(event='route_gate', level=3, label='endako-return-to-pad')),
     ],
     'wupash-to-maktar': [
         dict(label='Wupash fight ends and Maktar becomes playable',
