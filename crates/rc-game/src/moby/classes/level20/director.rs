@@ -147,7 +147,10 @@ pub fn update_0c36(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             let cuboid = p(w, pv::PLACES.wrapping_add((k as usize).wrapping_mul(4)));
             ctx.switch_chunk(p(w, pv::CHUNK), p(w, pv::TRACK));
             ctx.game.mission_done(p(w, pv::MISSION_SWITCH) as u8);
-            if let Some((pos, rot)) = ctx.level.cuboid_place(cuboid) { place_hero(ctx, pos, rot, 0x6f); }
+            if let Some((pos, rot)) = ctx.level.cuboid_place(cuboid) {
+                place_hero(ctx, pos, rot, 0x6f);
+                ctx.game.cameras.reset();
+            }
             body_idle(ctx);
             ctx.game.scenes.fade = 1.0;
             let m = &mut w.mobys[id];
