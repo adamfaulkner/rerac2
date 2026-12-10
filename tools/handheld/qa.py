@@ -519,6 +519,13 @@ BRANCHES = {
         'RC_QA_TICKS': '5500', 'RC_QA_CAPTURE_EVERY': '28', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-to-fourth.txt'),
     }, {26}),
+    'jamming-array-spinner-knockback': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '474.91,265.42,500,3.0',
+        'RC_GIVE_ITEMS': '10,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '1150', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '0c8e', 'RC_MOBY_TRACE_EVERY': '6',
+        'RC_QA_ROUTE': 'fight north-crank-guard-111 1100 0c8e actor 0c8e 111 253',
+    }, {26}),
 }
 
 
@@ -549,6 +556,11 @@ MILESTONES = {
              match=dict(event='route_gate', level=26, label='fourth-crank-complete')),
         dict(label='the fourth transponder is destroyed',
              match=dict(event='route_gate', level=26, label='fourth-node-destroyed')),
+    ],
+    'jamming-array-spinner-knockback': [
+        dict(label='the north crank guard is knocked back', match=dict(event='actor', level=26, moby_class='0x0c8e', index=103, state=7)),
+        dict(label='the guard’s knockback finishes and the actor is removed',
+             match=dict(event='route_gate', level=26, label='north-crank-guard-111')),
     ],
     'aranos-opening-ladder': [
         dict(label='grounded above the first lift', match=dict(event='route_step', level=0, index=1)),
