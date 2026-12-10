@@ -442,6 +442,12 @@ BRANCHES = {
         'RC_MOBY_TRACE': '096a,08c4', 'RC_MOBY_TRACE_EVERY': '12', 'RC_MOBY_PV': '20,24',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-crystal-pickup.txt'),
     }, {8}),
+    'tabora-glider-pickup': (8, {
+        'RC_HERO_AT': '382.76,265.85,161.5625,1.56', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_QA_TICKS': '8500', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0e5b,0905,0988', 'RC_MOBY_TRACE_EVERY': '4',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-glider-pickup.txt'),
+    }, {8}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
@@ -834,6 +840,16 @@ MILESTONES = {
         dict(label='the cave exit loads the desert', match=dict(event='route_gate', level=8, label='tabora-desert-arrival')),
         dict(label='the Lancer breaks the formation', match=dict(event='route_gate', level=8, label='tabora-first-formation-broken')),
         dict(label='Ratchet’s crystal count increases', match=dict(event='route_gate', level=8, label='tabora-first-crystal-picked-up')),
+    ],
+    'tabora-glider-pickup': [
+        dict(label='Ratchet brought the Swingshot into the room',
+             match=dict(event='route_gate', level=8, label='tabora-glider-has-swingshot')),
+        dict(label='the Glider scene starts', match=dict(event='route_gate', level=8, label='tabora-glider-scene')),
+        dict(label='the scene awards the Glider', match=dict(event='item', level=8, item=21)),
+        dict(label='Ratchet can move with the Glider in his inventory',
+             match=dict(event='route_gate', level=8, label='tabora-glider-control-returned')),
+        dict(label='the Glider enters its launch dive', match=dict(event='route_gate', level=8, label='tabora-glider-dive')),
+        dict(label='Ratchet reaches sustained flight', match=dict(event='route_gate', level=8, label='tabora-glider-airborne')),
     ],
     'hrugis-flight-after-intro': [
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),

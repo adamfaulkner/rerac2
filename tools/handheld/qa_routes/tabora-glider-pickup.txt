@@ -1,0 +1,16 @@
+# Enter the pickup volume with the Swingshot already in Ratchet's inventory.
+wait tabora-glider-has-swingshot 30 item 13;
+walk 382.76 268.5 161.56;
+wait tabora-glider-scene 1500 scene 91;
+wait tabora-glider-awarded 5000 item 21;
+wait tabora-glider-control-returned 600 playable 8;
+pad 35:stick 0 0;
+
+# Step onto the launch pad and press Cross after Ratchet settles on it.
+walk 382.43 277.42 161.56;
+wait tabora-glider-pad-ready 450 actor 0905 198 2;
+pad 18:stick 0 0;
+pad 0-4:press CROSS,12:stick 0 0;
+wait tabora-glider-dive 200 actor 0905 198 5;
+wait tabora-glider-airborne 400 actor 0905 198 6;
+pad 60:stick 0 0
