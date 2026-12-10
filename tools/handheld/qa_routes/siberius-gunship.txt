@@ -1,0 +1,7 @@
+walk 312.34 723.65 210;
+wait siberius-gunship-intro 750 scene 79;
+wait siberius-gunship-playable 2500 playable 7;
+walk 312.894 708.42 210;
+pad 45:stick 0 0;
+shoot siberius-gunship-defeated 21000 0e5f 265 1.5 34 planet 8;
+wait tabora-arrival 6000 playable 8

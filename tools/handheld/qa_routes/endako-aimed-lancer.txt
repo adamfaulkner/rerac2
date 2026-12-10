@@ -1,0 +1,7 @@
+walk 436.22 372.32 155;
+wait endako-gunship-start 800 scene 54;
+wait endako-gunship-control-returned 3000 playable 3;
+walk 437.85 369.1 155;
+shoot endako-gunship-dying 12000 0c8a 487 0.25 34 actor 0c8a 487 14;
+wait endako-gunship-defeated 650 flag 11;
+pad 30:stick 0 0

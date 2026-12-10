@@ -51,6 +51,7 @@ enum WaitInput {
     Travel,
     Electrolyzer,
     Fight(Vec<i16>),
+    Shoot { class: i16, placement: i32, height: f32, range: f32 },
     GrabLedge,
     Shimmy,
     Crane,
@@ -221,7 +222,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "aim" | "engage" | "race" | "travel" | "electrolyze" | "fight" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "race" | "travel" | "electrolyze" | "fight" | "shoot" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -246,6 +247,16 @@ impl Route {
                         let classes = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
                         (WaitInput::Fight(classes), witness)
                     }
+                    ("shoot", [class, placement, height, range, witness @ ..]) => {
+                        let class = i16::from_str_radix(class.trim_start_matches("0x"), 16)?;
+                        let placement = placement.parse()?;
+                        let height: f32 = height.parse()?;
+                        let range: f32 = range.parse()?;
+                        anyhow::ensure!(height.is_finite() && range.is_finite() && range > 0.0,
+                            "A shooting target needs a finite height and positive finite range");
+                        (WaitInput::Shoot { class, placement, height, range }, witness)
+                    }
+                    ("shoot", _) => anyhow::bail!("A shooting target needs an actor class, placement, height, range and witness"),
                     _ => (WaitInput::Neutral, condition),
                 };
                 let condition = Condition::parse(condition)?;
@@ -388,6 +399,8 @@ impl Route {
                                 WaitInput::Travel => travel_input(play, condition),
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
                                 WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
+                                WaitInput::Shoot { class, placement, height, range } if traversing =>
+                                    aimed_shot(play, collision, *class, *placement, *height, *range),
                                 WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
                                 WaitInput::Turret if traversing => turret_combat(play),
                                 WaitInput::TurnCrank if play.hero.state == 0x37 => crank_input(play, condition),
@@ -693,6 +706,33 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     }
 }
 
+fn aimed_shot(play: &Play, collision: Option<&Collision>, class: i16, placement: i32, height: f32, range: f32) -> PadInput {
+    let neutral = PadInput::neutral();
+    let hero = &play.hero;
+    let Some(actor) = play.mobys.as_ref().and_then(|mobys| mobys.world.mobys.iter().find(|m| {
+        m.o_class == class && m.pvar_index as i32 == placement && m.mode & mode::TARGET != 0 && m.state < 0x80
+    })) else { return neutral; };
+    if !hero.items.ammo_left || !hero.items.held_row().is_some_and(|row| row.ammo) { return neutral; }
+
+    let aim = neutral.press(button::L1);
+    if hero.view_lock == 0 { return aim; }
+    let [forward, _, _] = play.game.cameras.fp.rows;
+    let eye = play.game.cameras.fp.pos;
+    let point = add(actor.pos, [0.0, 0.0, height]);
+    let offset = sub(point, eye);
+    let angle = |v: V3| v[2].atan2(v[0].hypot(v[1]));
+    let yaw = sub_rot(offset[1].atan2(offset[0]), forward[1].atan2(forward[0]));
+    let pitch = angle(offset) - angle(forward);
+    let input = aim.rstick((-yaw * 8.0).clamp(-1.0, 1.0), (pitch * 8.0).clamp(-1.0, 1.0));
+    if yaw.abs() < 0.045 && pitch.abs() < 0.055 && len(offset) <= range
+        && collision.is_none_or(|mesh| coll_line(mesh, eye, point, QueryFlags(4)).is_none())
+    {
+        input.press(button::CIRCLE)
+    } else {
+        input
+    }
+}
+
 fn race_input(play: &Play, camera: V3, collision: Option<&Collision>) -> PadInput {
     let neutral = PadInput::neutral();
     let Some(mobys) = &play.mobys else { return neutral; };
@@ -842,6 +882,12 @@ mod tests {
         assert!(matches!(&fight.steps[0], Step::Wait { input: WaitInput::Fight(classes), condition: Condition::Item(38), .. }
             if classes == &[0x09ca, 0x0b22]));
         assert!(Route::parse("fight arena-win 10000 09ca+xyz item 38").is_err());
+        let shooting = Route::parse("shoot gunship-down 9000 0c8a 487 1.5 30 flag 11").unwrap();
+        assert!(matches!(shooting.steps[0], Step::Wait {
+            input: WaitInput::Shoot { class: 0x0c8a, placement: 487, height: 1.5, range: 30.0 },
+            condition: Condition::Flag { index: 11, .. }, ..
+        }));
+        assert!(Route::parse("shoot gunship-down 9000 0c8a 487 0 NaN flag 11").is_err());
         let jump = Route::parse("jump 423.1 433.5 113.52 1.55 high").unwrap();
         assert!(matches!(jump.steps[0], Step::Jump { timing: JumpTiming::High, .. }));
         let single = Route::parse("jump 350.15 344.91 110.65 1.4 single").unwrap();
