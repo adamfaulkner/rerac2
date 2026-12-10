@@ -1,0 +1,59 @@
+include boldan-silver-city.txt
+
+# Mount the right-hand rail and hop left twice to pass the first banks of coils.
+walk 254.04 421.52 135.95;
+face 3.14159;
+pad 0-14:press CROSS,0-67:stick 0 -1,68:stick 0 0;
+pad 207:stick 0 0;
+pad 0-6:press CROSS,0-10:stick 1 0,11:stick 0 0;
+pad 72:stick 0 0;
+pad 0-6:press CROSS,0-10:stick 1 0,11:stick 0 0;
+
+# Rejoin the centre rail and jump the two gaps before the curved section.
+pad 94:stick 0 0;
+pad 0-6:press CROSS,0-10:stick -1 0,11:stick 0 0;
+pad 271:stick 0 0;
+pad 0-20:press CROSS,21:stick 0 0;
+pad 137:stick 0 0;
+pad 0-20:press CROSS,21:stick 0 0;
+
+# Clear the curve and switch onto the long downhill rail before the straight line ends.
+pad 250:stick 0 0;
+pad 0-6:press CROSS,0-10:stick 1 0,11:stick 0 0;
+pad 299:stick 0 0;
+pad 0-6:press CROSS,0-10:stick 1 0,11:stick 0 0;
+pad 80:stick 0 0;
+pad 0-20:press CROSS,21:stick 0 0;
+pad 255:stick 0 0;
+pad 0-20:press CROSS,21:stick 0 0;
+
+# Stay clear of the staggered coils through the loop around the city.
+pad 109:stick 0 0;
+pad 0-6:press CROSS,0-10:stick 1 0,11:stick 0 0;
+pad 83:stick 0 0;
+pad 0-6:press CROSS,0-10:stick -1 0,11:stick 0 0;
+pad 133:stick 0 0;
+pad 0-6:press CROSS,0-10:stick -1 0,11:stick 0 0;
+pad 121:stick 0 0;
+pad 0-6:press CROSS,0-10:stick 1 0,11:stick 0 0;
+
+# Hop to the lower line, then jump the two gaps in its straight section.
+pad 655:stick 0 0;
+pad 0-6:press CROSS,0-10:stick 1 0,11:stick 0 0;
+pad 52:stick 0 0;
+pad 0-24:press CROSS,25:stick 0 0;
+pad 95:stick 0 0;
+pad 0-20:press CROSS,21:stick 0 0;
+pad 106:stick 0 0;
+pad 0-20:press CROSS,21:stick 0 0;
+
+# Take the centre line of the final group and let the landing scene finish.
+pad 64:stick 0 0;
+pad 0-6:press CROSS,0-10:stick 1 0,11:stick 0 0;
+pad 50:stick 0 0;
+pad 0-24:press CROSS,25:stick 0 0;
+pad 109:stick 0 0;
+pad 0-6:press CROSS,0-10:stick -1 0,11:stick 0 0;
+pad 750:stick 0 0;
+wait boldan-power-lines-complete 250 flag 40;
+wait boldan-power-line-landing 250 location 127.00 259.43 103.91 1.5
