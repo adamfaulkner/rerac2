@@ -139,6 +139,8 @@ impl Hero {
                 (g.dir, g.stance, g.off, g.high, g.side) = (1, -PI / 2.0, 0, 0, 0);
                 if self.prev_group != 0xf {
                     (g.slope_speed, g.lean, g.base) = (0.0, -1, 0.0);
+                    // The rail now carries Ratchet. Stop applying the previous platform's drift.
+                    self.plat = None;
                 }
                 (g.pull_v, g.jump_req, g.jump_ok) = (0.0, 0, 0);
                 let path = env.rails.get(g.path).map(|r| r.points.as_slice()).unwrap_or(&[]);
