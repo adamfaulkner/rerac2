@@ -1298,8 +1298,16 @@ mod missile {
     pub const LOCK_TICKS: i32 = 75;
     pub const LOCK_CONE: f32 = 25.0;
     pub const LOCK_PIXELS: f32 = 20.0;
-    /// `0x2b3280`: the classes locked on, their pixels added to `+0x262c`'s and their range (others: 40, 60).
-    pub const LOCK_CLASSES: [(i16, f32, f32); 2] = [(0x0957, 40.0, 60.0), (0x097c, 60.0, 60.0)];
+    /// `0x2b3280`: class, additional pixels around the aim point, and lock range.
+    /// Feltzin, Hrugis, and Gorn use the same table as Wupash.
+    pub const LOCK_CLASSES: [(i16, f32, f32); 6] = [
+        (0x0957, 40.0, 60.0),
+        (0x097c, 60.0, 60.0),
+        (0x1211, 200.0, 100.0),
+        (0x10f5, 60.0, 80.0),
+        (0x0f93, 60.0, 80.0),
+        (0x0f8e, 60.0, 80.0),
+    ];
 }
 
 impl Flight {
