@@ -669,6 +669,19 @@ BRANCHES = {
             'wait smolg-resume-after-purchase 1200 playable 17'
         ),
     }, {17}),
+    'smolg-distribution-part': (17, {
+        'RC_HERO_AT': '402.6,367.1,143.213,-1.80',
+        'RC_QA_TICKS': '5800', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'walk 401.35 363.3 143.213;'
+            'walk 400.19 358.98 143.213;'
+            'wait smolg-hypnomatic-part 200 flag 132;'
+            'wait smolg-part-scene 400 scene 140;'
+            'wait smolg-back-at-controls 4500 playable 17;'
+            'walk 399.1 354.0 143.213;'
+            'wait smolg-left-pickup-site 120 location 399.1 354.0 143.213 0.7'
+        ),
+    }, {17}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
                                  'RC_QA_WAYPOINTS': '263.5,197.6,13',
@@ -1215,6 +1228,14 @@ MILESTONES = {
              match=dict(event='route_gate', level=17, label='smolg-coordinates-sale-started')),
         dict(label='field controls return on Smolg',
              match=dict(event='route_gate', level=17, label='smolg-resume-after-purchase')),
+    ],
+    'smolg-distribution-part': [
+        dict(label='the Hypnomatic part completes the Distribution Facility objective',
+             match=dict(event='objective', level=17, row=0, done=True, initial=False)),
+        dict(label='the native pickup scene plays',
+             match=dict(event='route_gate', level=17, label='smolg-part-scene')),
+        dict(label='Ratchet can leave the pickup site',
+             match=dict(event='route_gate', level=17, label='smolg-left-pickup-site')),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),
