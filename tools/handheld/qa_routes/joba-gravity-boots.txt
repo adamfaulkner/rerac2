@@ -1,0 +1,4 @@
+# Enter from the arena desk with the Heavy Bouncer and fight through the first event.
+pad 48-52:press TRIANGLE,53:stick 0 0;
+wait joba-first-wave-started 4500 actor 0d8a 445 8;
+fight joba-first-arena-prize 28200 0d98+0dcf+0df4+0df7+0df9+0d37+0d4a+0d4b+0b3a item 19
