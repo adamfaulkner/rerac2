@@ -752,6 +752,11 @@ BRANCHES = {
             'wait todano-silo-hacker-controls-return 600 playable 12'
         ),
     }, {12}),
+    'todano-rocket-silo': (12, {
+        'RC_HERO_AT': '227.74,225.90,158.95,3.14', 'RC_GIVE_ITEMS': '3,51',
+        'RC_QA_TICKS': '41000', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'todano-rocket-silo.txt'),
+    }, {12}),
     'todano-interior-first-fence': (12, {
         'RC_HERO_AT': '249.0,295.02,161.5,-1.57', 'RC_GIVE_ITEMS': '3,13,32,37,51,27,46',
         'RC_QA_TICKS': '2600', 'RC_QA_CAPTURE_EVERY': '48', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1600,6 +1605,16 @@ MILESTONES = {
              match=dict(event='route_gate', level=12, label='todano-silo-field-open')),
         dict(label='Ratchet regains control after the board closes',
              match=dict(event='route_gate', level=12, label='todano-silo-hacker-controls-return')),
+    ],
+    'todano-rocket-silo': [
+        dict(label='the first Hacker panel opens the minefield',
+             match=dict(event='route_gate', level=12, label='todano-silo-field-open')),
+        dict(label='the second Hacker panel opens the exit passage',
+             match=dict(event='route_gate', level=12, label='todano-silo-inner-panel-solved')),
+        dict(label='Search the rocket silo completes',
+             match=dict(event='objective', level=12, row=2, played_level=12, done=True, initial=False)),
+        dict(label='Ratchet regains control after Boldan unlocks',
+             match=dict(event='route_gate', level=12, label='todano-silo-control-returns')),
     ],
     'todano-interior-first-fence': [
         dict(label='the entrance opens the authored interior objective',
