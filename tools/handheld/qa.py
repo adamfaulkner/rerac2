@@ -904,6 +904,8 @@ MILESTONES = {
              match=dict(event='route_gate', level=26, label='north-crank-held')),
         dict(label='Ratchet fully turns the north crank',
              match=dict(event='route_gate', level=26, label='north-crank-complete')),
+        dict(label='the north transponder is destroyed',
+             match=dict(event='route_gate', level=26, label='north-transponder-destroyed')),
     ],
     'jamming-array-spinner-knockback': [
         dict(label='the north crank guard is knocked back', match=dict(event='actor', level=26, moby_class='0x0c8e', index=103, state=7)),
