@@ -88,6 +88,105 @@ enum Kind {
 /// `0x32ae08(rows, up, out)`: the quaternion that turns row 2 toward `up` (module docs).
 pub fn upright(rows: &[V3; 3], up: V3) -> Q { upright_by(rows, up, 0.5) }
 
+/// L26 `0x328e28`: knockback on the gravity sphere. Heights and surface
+/// normals use the radial axis at the actor instead of world Z.
+pub(super) fn reaction_flight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx, reaction: usize) -> u32 {
+    use crate::collision::{coll_line_m, coll_sphere_m, QueryFlags};
+
+    let gravity = ctx.hero.gravity;
+    let moby = &mut w.mobys[id];
+    let phase = moby.pv_b(reaction + 0x1a);
+    let up = gravity.up_at(moby.pos);
+    moby.rows = turn_rows(&moby.rows, upright(&moby.rows, up));
+    let acceleration = moby.pv_f(reaction + if phase == 0 { 0x4c } else { 0x50 });
+    let mut velocity = sub(moby.pv_v(reaction + 0x80), scale(up, acceleration));
+    let radial_speed = dot(velocity, up);
+    let tangent = sub(velocity, scale(up, radial_speed));
+    let mut speed = len(tangent);
+    approach(if phase < 2 { 1.0 / 30.0 } else { 0.0 }, moby.pv_f(reaction + 0x2c), &mut speed);
+    velocity = add(set_len(tangent, speed), scale(up, radial_speed));
+    let height = gravity.height(moby.pos);
+    let outside = moby.pos.iter().any(|value| !(2.0..=1021.0).contains(value));
+    let too_low = phase != 0 && height < moby.pv_f(reaction + 0x40);
+    let mut result = u32::from(outside || too_low);
+
+    let body_offset = scale(up, moby.pv_f(reaction + 0x34));
+    let body = add(moby.pos, body_offset);
+    let radius = moby.pv_f(reaction + 0x30);
+    let flags = moby.pv_s(reaction + 0x38) as u32;
+    let end_key = moby.pv_f(reaction + 0x60);
+    if phase == 1 && end_key >= 0.0 && moby.pv_f(reaction + 0x54) >= 0.0 {
+        let frame = ctx.host.frame_time(moby);
+        let floor_height = ctx.coll.and_then(|mesh| {
+            coll_line_m(mesh, ctx.scene, add(moby.pos, scale(up, 0.5)),
+                sub(moby.pos, scale(up, 10.0)), QueryFlags(2), Some(id))
+        }).map_or(height, |hit| gravity.height(hit.point));
+        let b = radial_speed + acceleration * 0.5;
+        let discriminant = b * b + 2.0 * acceleration * (height - floor_height);
+        let landing_ticks = if acceleration > 0.0 && discriminant >= 0.0 {
+            ((b + discriminant.sqrt()) / acceleration).clamp(0.0001, 60.0)
+        } else { 60.0 };
+        let target_speed = (2.0 * (end_key - frame) / landing_ticks).clamp(0.0, 2.0);
+        let mut animation_speed = ctx.host.anim(moby).map_or(1.0, |animation| animation.speed);
+        approach(target_speed, 0.1, &mut animation_speed);
+        ctx.host.set_anim_speed(moby, animation_speed);
+    }
+
+    moby.pos = add(moby.pos, velocity);
+    let mut body_next = add(body, velocity);
+    ai::attack_sphere(w, id, ctx, radius, 1.0, 1.0, add(body_next, velocity), 0x400_0000, 0, 1, 0);
+    let mask = QueryFlags(0x24);
+    if let Some(mesh) = ctx.coll {
+        if radius < len(velocity) {
+            if let Some(hit) = coll_line_m(mesh, ctx.scene, body, body_next, mask, Some(id)) {
+                body_next = hit.point;
+            }
+        }
+        let pushed = coll_sphere_m(mesh, ctx.scene, body_next, radius, mask, Some(id));
+        let moby = &mut w.mobys[id];
+        let line = pushed.is_none();
+        let hit = pushed.or_else(|| coll_line_m(mesh, ctx.scene, body_next, moby.pos, mask, Some(id)));
+        if let Some(hit) = hit {
+            result |= 4;
+            moby.pos = if line { hit.point } else { sub(hit.pushed_centre.unwrap_or(body_next), body_offset) };
+            let normal = unit(hit.normal);
+            let impact = dot(velocity, normal);
+            if impact < 0.0 {
+                if dot(normal, up) >= f32::from_bits(0x3f34_fdf4) {
+                    let a = add(moby.pos, scale(moby.rows[2], 0.2));
+                    let b = sub(moby.pos, scale(moby.rows[2], 2.0));
+                    if (hit.moby.is_none() || hit.kind > 0)
+                        && coll_line_m(mesh, ctx.scene, a, b, QueryFlags(2), Some(id)).is_some()
+                    {
+                        moby.set_pv_b(reaction + 0x1a, 2);
+                    }
+                    velocity = sub(velocity, scale(normal, impact));
+                    if moby.pv_b(reaction + 0x1a) == 2 {
+                        let mut remaining = len(velocity);
+                        approach(0.0, moby.pv_f(reaction + 0x50), &mut remaining);
+                        velocity = set_len(velocity, remaining);
+                    }
+                } else {
+                    velocity = sub(velocity, scale(normal, impact * (1.0 + moby.pv_f(reaction + 0x3c))));
+                }
+            }
+        }
+    }
+
+    let moby = &mut w.mobys[id];
+    if moby.pv_b(reaction + 0x1a) == 0 && radial_speed <= 0.0 { moby.set_pv_b(reaction + 0x1a, 1); }
+    if flags & 2 != 0 {
+        if result & 4 != 0 && radial_speed <= 0.0 { result |= 1; }
+    } else if (phase != 0 || radial_speed >= 0.0)
+        && super::classes::props::wrapped(w, id, ctx)
+    {
+        result |= if flags & 1 == 0 { 2 } else { 3 };
+    }
+    w.mobys[id].set_pv_v(reaction + 0x80, velocity);
+    w.changed = true;
+    result
+}
+
 /// [`upright`] with the cross product scaled by `k` (the wall walk's `0x40aa38`: 0.05).
 fn upright_by(rows: &[V3; 3], up: V3, k: f32) -> Q {
     let a = scale(cross(set_len(up, 1.0), rows[2]), k);

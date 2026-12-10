@@ -1225,7 +1225,13 @@ pub fn floor_under(ctx: &Ctx, id: usize, p: V3) -> V3 {
 /// the world, or under the kill height), 2 over, 4 it hit something.
 pub fn flight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) -> u32 {
     let r = react(&w.mobys[id]);
-    let res = if w.mobys[id].pv_b(r + 0x1a) < 3 { fly(w, id, ctx) } else { 0 };
+    let res = if w.mobys[id].pv_b(r + 0x1a) >= 3 {
+        0
+    } else if ctx.hero.gravity.on {
+        super::frames::reaction_flight(w, id, ctx, r)
+    } else {
+        fly(w, id, ctx)
+    };
     if res & 2 != 0 { w.mobys[id].set_pv_b(r + 0x18, 0); }
     if death_log() && w.mobys[id].pv_s(r + 0x38) & 1 != 0 { println!("dying flight tick {}: res {res:#x} {}", ctx.game.frame, death_line(w, id, ctx)); }
     res
