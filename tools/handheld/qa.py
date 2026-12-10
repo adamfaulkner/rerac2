@@ -363,6 +363,11 @@ BRANCHES = {
         'RC_MOBY_TRACE': '08ba,0d61,0ff8', 'RC_MOBY_TRACE_EVERY': '60',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-western-path.txt'),
     }, {4}),
+    'barlow-fire-ring-door': (4, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '243.35,237.87,54.26,0.0', 'RC_GIVE_ITEMS': '2,5,30',
+        'RC_QA_TICKS': '10000', 'RC_QA_CAPTURE_EVERY': '65', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-fire-ring-door.txt'),
+    }, {4}),
     'barlow-hoverbike-entry': (4, {
         'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
         'RC_QA_TICKS': '1880', 'RC_QA_CAPTURE_EVERY': '12',
@@ -384,6 +389,21 @@ BRANCHES = {
         'RC_QA_TICKS': '7400', 'RC_QA_CAPTURE_FROM': '4200', 'RC_QA_CAPTURE_EVERY': '63',
         'RC_QA_ROUTE': (HERE / 'qa_routes' / 'tabora-canyon.txt').read_text(),
     }, {8}),
+    'tabora-canyon-shelf': (8, {
+        'RC_SCENES': '0', 'RC_GIVE_ITEMS': '2,30',
+        'RC_QA_TICKS': '9600', 'RC_QA_CAPTURE_EVERY': '70', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-canyon-shelf.txt'),
+    }, {8}),
+    'hrugis-flight-after-intro': (10, {
+        'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'wait hrugis-intro 300 scene 104;'
+            'wait hrugis-flight-start 2000 playable 10;'
+            'pad 6:stick 0 0;'
+            'pad 0-180:stick .5 -.5,30-120:press SQUARE,250:stick 0 0;'
+            'wait hrugis-flight-remains-active 30 playable 10'
+        ),
+    }, {10}),
     'joba-arena-entry': (11, {
         'RC_HERO_AT': '359.751,595.847,157.73347,0.6632251',
         'RC_PLAY_SCRIPT': '48-52:press TRIANGLE',
@@ -625,6 +645,11 @@ MILESTONES = {
         dict(label='western path riders fall',
              match=dict(event='route_gate', level=4, label='western-path-second-rider')),
     ],
+    'barlow-fire-ring-door': [
+        dict(label='the guards’ gate lowers', match=dict(event='route_gate', level=4, label='fire-ring-gate-lowered')),
+        dict(label='Ratchet passes through the fire-ring door',
+             match=dict(event='route_gate', level=4, label='traversed-fire-ring-door')),
+    ],
     'barlow-hoverbike-entry': [
         dict(label='bike repair board opened', match=dict(event='view', level=4, mode=7)),
         dict(label='bike repair puzzle solved',
@@ -641,6 +666,15 @@ MILESTONES = {
         dict(label='grounded above the first high jump', match=dict(event='route_step', level=8, index=11)),
         dict(label='long jump across the magma channel', match=dict(event='route_step', level=8, index=32)),
         dict(label='grounded on the upper canyon platform', match=dict(event='route_step', level=8, index=34)),
+    ],
+    'tabora-canyon-shelf': [
+        dict(label='the outer lava gap is crossed', match=dict(event='route_gate', level=8, label='tabora-lava-gap-crossed')),
+        dict(label='Ratchet reaches the higher shelf', match=dict(event='route_gate', level=8, label='tabora-higher-tunnel-shelf')),
+    ],
+    'hrugis-flight-after-intro': [
+        dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),
+        dict(label='the ship camera keeps Ratchet in pilot state after input',
+             match=dict(event='view', level=10, mode=0, ship=True, state=0x31), minimum=dict(tick=1200)),
     ],
     'joba-arena-entry': [
         dict(label='checkpoint active outside the arena', match=dict(event='progress', level=11, checkpoint=162)),

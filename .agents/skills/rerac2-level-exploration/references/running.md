@@ -65,6 +65,7 @@ route file. The case records the expanded route.
 | `jump x y z RADIUS high` | Hold Cross longer on takeoff and press it again later for the double jump. |
 | `jump x y z RADIUS high hold CIRCLE` | Keep the Tractor Beam held while jumping and settling on the destination. |
 | `jump x y z RADIUS single` | Use one Cross press when the first landing needs an immediate follow-up jump. |
+| `jump x y z RADIUS long` | Take a running approach and press R1 immediately after Cross to use Clank's equipped pack for a long jump. |
 | `walk x y z vault LOW_CLASSES slalom TALL_CLASS` | Jump over low moving obstacles and steer around tall obstacles with an authored open side. Use hexadecimal class IDs and join multiple low classes with `+`. The slalom is optional. |
 | `pad SCRIPT`, `menu SCRIPT` | Run the controller script in play or in a menu respectively. |
 | `wait LABEL TICKS playable LEVEL` | Confirm gameplay has started or resumed on that level. |

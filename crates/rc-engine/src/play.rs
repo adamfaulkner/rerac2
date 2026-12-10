@@ -2363,6 +2363,11 @@ fn end_scene(p: &mut Play, lv: &mut crate::level_load::LoadedLevel) {
     let at = p.hero.pos;
     let ground = lv.collision.as_ref().and_then(|c| rc_game::collision::coll_line(c, [at[0], at[1], at[2] + 0.5], [at[0], at[1], 0.01], rc_game::collision::QueryFlags(2))).map(|o| o.point[2]);
     p.game.scenes.end_scene(&mut p.hero, ground);
+    // The ship camera stays selected across a space encounter's scene. Restore
+    // its hidden driver state before field input resumes.
+    if p.ship.is_some() && p.game.cameras.current_class() == rc_game::ship::CLASS {
+        p.hero.request_state(0x31, true);
+    }
     // `0x3711e8`: the speech stopped, the music back 30 ticks later.
     rc_game::audio::scene::post(rc_game::audio::scene::SceneAudioCmd::StopSpeech);
     rc_game::audio::scene::post(rc_game::audio::scene::SceneAudioCmd::ResumeMusic { after: 30 });

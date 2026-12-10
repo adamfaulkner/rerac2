@@ -1,0 +1,15 @@
+# Defeat the five placed guards and cross the gate they lower.
+fight fire-ring-guard-613 2200 0fb6+0ff8 actor 0ff8 613 253;
+fight fire-ring-guard-614 2200 0fb6+0ff8 actor 0ff8 614 253;
+fight fire-ring-guard-615 2200 0fb6+0ff8 actor 0ff8 615 253;
+fight fire-ring-guard-616 2200 0fb6+0ff8 actor 0ff8 616 253;
+fight fire-ring-guard-617 2200 0fb6+0ff8 actor 0ff8 617 253;
+wait fire-ring-gate-lowered 550 actor 0d61 446 4;
+walk 250 235.5 54;
+walk 253.5 235.0 54.05;
+jump 255.4 233.8 55.25 1.15 high;
+walk 257.5 233.0 55.25;
+walk 258.5 230.0 55.25;
+walk 261.5 229.0 55.25;
+walk 265.5 229.0 55.25;
+wait traversed-fire-ring-door 120 location 267.0 229.0 55.25 2
