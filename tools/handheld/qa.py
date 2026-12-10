@@ -369,6 +369,11 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0c8a', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '20',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-aimed-lancer.txt'),
     }, {3}),
+    'endako-first-person-swingshot': (3, {
+        'RC_HERO_AT': '401.1,223.1,154,-2.195', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_TICKS': '3300', 'RC_QA_CAPTURE_EVERY': '4', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-first-person-swingshot.txt'),
+    }, {3}),
     'siberius-gunship': (7, {
         'RC_HERO_AT': '312.35,727,210,-1.571', 'RC_GIVE_ITEMS': '2,30', 'RC_ITEM_ROWS': '30:60',
         'RC_QA_TICKS': '30000', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -838,6 +843,14 @@ MILESTONES = {
         dict(label='the Heavy Lancer takes down the gunship',
              match=dict(event='route_gate', level=3, label='endako-gunship-dying')),
         dict(label='the gunship sets its defeat flag', match=dict(event='route_gate', level=3, label='endako-gunship-defeated')),
+    ],
+    'endako-first-person-swingshot': [
+        dict(label='Ratchet aims the Swingshot in first person',
+             match=dict(event='view', level=3, state=0x1d)),
+        dict(label='the Swingshot fires at the elevated anchor',
+             match=dict(event='view', level=3, state=0x23)),
+        dict(label='the Swingshot reaches the roof above the terrace',
+             match=dict(event='route_gate', level=3, label='endako-first-person-swing-landing')),
     ],
     'siberius-gunship': [
         dict(label='the native Siberius gunship scene starts',

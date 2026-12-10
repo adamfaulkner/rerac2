@@ -1,0 +1,13 @@
+# With Swingshot already acquired, Endako places Ratchet at the apartment exit.
+wait endako-first-person-ready 350 playable 3;
+pad 36:stick 0 0;
+walk 407.0 231.0 160;
+walk 405.2 229.2 154;
+walk 404 227 154;
+walk 402 224 154;
+walk 401.15 223.12 154;
+face -2.195;
+
+# Enter first person, look up to the anchor, turn toward it, and fire.
+pad 0-267:press L1,26-72:rstick 0 1,73-93:rstick 0 0,94-122:rstick 1 0,123-267:rstick 0 0,147-267:press L1+CIRCLE;
+wait endako-first-person-swing-landing 350 location 396.97 218.22 161 2.1
