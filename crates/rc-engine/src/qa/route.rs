@@ -289,6 +289,7 @@ impl Route {
                     anyhow::ensure!(radius.is_finite() && radius > 0.0, "Invalid landing radius: {step:?}");
                     let timing = match rest.get(1) {
                         Some(&"high") => JumpTiming::High,
+                        Some(&"long") => JumpTiming::Long,
                         Some(&"single") => JumpTiming::Single,
                         _ => JumpTiming::Double,
                     };
@@ -299,7 +300,6 @@ impl Route {
         }).collect::<anyhow::Result<Vec<_>>>()?;
         Ok(Self { steps, reached: 0, jump: None, vault_started: None, pad_tick: 0, wait_started: None, walk_progress: None, mark: None, failed: false })
     }
-                        Some(&"long") => JumpTiming::Long,
 
     pub(super) fn progress(&self) -> (usize, usize) { (self.reached, self.steps.len()) }
 
@@ -480,6 +480,9 @@ impl Route {
                     } else {
                         // Re-aim on every tick and start braking before reaching the pad.
                         let brake_at = add(pos, scale(hero.vel, 7.0));
+                        if matches!(timing, JumpTiming::Long) && matches!(duration, 2..=4) {
+                            buttons |= button::R1;
+                        }
                         let input = steer_to_goal(brake_at, 1.4).press(buttons);
                         return if timing.holds_cross(duration) { input.press(button::CROSS) } else { input };
                     }
@@ -490,9 +493,6 @@ impl Route {
             self.jump = None;
             self.vault_started = None;
             self.walk_progress = None;
-                        if matches!(timing, JumpTiming::Long) && matches!(duration, 2..=4) {
-                            buttons |= button::R1;
-                        }
         }
         neutral
     }
