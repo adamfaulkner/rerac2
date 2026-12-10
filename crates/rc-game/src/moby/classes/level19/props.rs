@@ -23,7 +23,7 @@ use crate::moby::{ai, shards, Ctx, MobyWorld};
 
 pub const WATCHER: i16 = 0x0629;
 pub const ICE: i16 = 0x11c7;
-const ICE_LEFT: i16 = 0x1266;
+pub const MOONSTONE: i16 = 0x1266;
 
 pub fn update_0629(w: &mut MobyWorld, id: usize, _ctx: &mut Ctx) {
     let alive_as = |w: &MobyWorld, i: i32, c: i32| usize::try_from(i).ok().and_then(|i| w.mobys.get(i)).is_some_and(|o| o.state < 0xfd && o.o_class as i32 == c);
@@ -79,12 +79,24 @@ pub fn update_11c7(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     ai::flash(&mut w.mobys[id], 0x50);
     if 0.0 < w.mobys[id].pv_f(0x20) { return; }
     shards::break_into(w, id, ctx, (3.0, 6.0), (3.0, 6.0), 15, [0.0, 0.0, 0.15], 0xff);
-    crate::moby::classes::level08::crystal::leave(w, id, ctx, ICE_LEFT);
+    crate::moby::classes::level08::crystal::leave(w, id, ctx, MOONSTONE);
     ctx.host.play_sound(&w.mobys[id], 3, 0);
     let m = &mut w.mobys[id];
     m.set_state(2, -1);
     m.mode = (m.mode | 0x41) & 0xefff;
     m.has_collision = false;
+}
+
+/// The end of `0x424878`: retire the source formation and credit the pickup.
+pub(crate) fn take_moonstone(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+    if let Some(source) = ai::link(&w.mobys[id], 4).filter(|&source| source < w.mobys.len()) {
+        ctx.game.count_uid(w.mobys[source].uid);
+        w.delete(source);
+    }
+    ctx.game.moonstones = ctx.game.moonstones.wrapping_add(1);
+    ctx.host.play_sound_of(&w.mobys[id], ICE, 3, 0);
+    w.delete(id);
+    super::director::check_last_moonstone(w, ctx);
 }
 
 pub const TELEPORTER: i16 = 0x0edc;

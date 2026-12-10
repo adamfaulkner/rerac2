@@ -775,6 +775,20 @@ BRANCHES = {
         'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-ice-field-mystic.txt'),
     }, {19}),
+    'grelbin-native-moonstone': (19, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '233.1,375.187,300.85,0.0',
+        'RC_QA_JOURNEY': '1', 'RC_QA_TICKS': '1600', 'RC_QA_CAPTURE_EVERY': '25',
+        'RC_MOBY_TRACE': '11c7,1266,09f3', 'RC_MOBY_TRACE_EVERY': '16', 'RC_MOBY_PV': '0,4,20,24',
+        'RC_QA_ROUTE': (
+            'wait grelbin-ice-playable 500 playable 19;'
+            'walk 234.65 375.187 300.8;'
+            'pad 0-4:press SQUARE,36-40:press SQUARE,72-76:press SQUARE,108-112:press SQUARE,'
+            '144-148:press SQUARE,180-184:press SQUARE,216-220:press SQUARE,252-256:press SQUARE,265:stick 0 0;'
+            'wait grelbin-ice-shattered 150 actor 11c7 1136 2;'
+            'wait grelbin-moonstone-collected 320 actor 11c7 1136 253;'
+            'wait grelbin-moonstone-credited 25 moonstones 1'
+        ),
+    }, {19}),
     'grelbin-find-angela': (19, {
         'RC_HERO_AT': '386.8,289.15,307.42,3.03',
         'RC_QA_TICKS': '26000', 'RC_QA_CAPTURE_EVERY': '130', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1465,6 +1479,14 @@ MILESTONES = {
              match=dict(event='objective', level=19, row=1, done=True, initial=False)),
         dict(label='Ratchet regains control by the Mystic',
              match=dict(event='route_gate', level=19, label='grelbin-mystic-road-open')),
+    ],
+    'grelbin-native-moonstone': [
+        dict(label='the formation shatters from wrench hits',
+             match=dict(event='route_gate', level=19, label='grelbin-ice-shattered')),
+        dict(label='the picked-up Moonstone retires the formation',
+             match=dict(event='route_gate', level=19, label='grelbin-moonstone-collected')),
+        dict(label='the pickup credits one Moonstone',
+             match=dict(event='route_gate', level=19, label='grelbin-moonstone-credited')),
     ],
     'grelbin-find-angela': [
         dict(label='meeting Angela completes the native Grelbin objective',
