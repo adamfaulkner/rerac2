@@ -1,0 +1,17 @@
+# Approach the talker, then accept the Giant Clank fight in orbit.
+wait dobbo-talker-approach 1700 playable 9;
+walk 480.15 490.35 422.50;
+face 1.57;
+pad 0-19:stick 0 -0.6,20:stick 0 0;
+wait dobbo-orbit-trip-scene 5200 scene 99;
+wait dobbo-orbit-arrival 6500 playable 22;
+pad 0-5:press CROSS,28-35:press CROSS,58-63:press CROSS,95:stick 0 0;
+wait dobbo-giant-clank-control 250 playable 22;
+
+# Require the boss's defeat, the return to Dobbo, and the victory scene's reward.
+fight dobbo-thug-leader-defeated 90000 0e0b actor 0e0b 304 38;
+wait dobbo-orbit-victory-flag 1400 flag 46;
+wait dobbo-return-from-orbit 8500 playable 9;
+wait dobbo-victory-scene 1600 scene 103;
+wait dobbo-victory-next-planet 9200 planet 11;
+wait dobbo-victory-controls-return 1000 playable 9
