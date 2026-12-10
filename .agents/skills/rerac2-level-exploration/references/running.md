@@ -301,6 +301,9 @@ Use the default four ticks per rendered frame for this flight replay.
 The `dobbo-pause-swingshot` case opens the pause screen with Start, equips the
 Swingshot from Gadgets, and returns to field controls. Use a `pad` step to open
 the pause screen and a `menu` step for the controls inside it.
+A `menu` step whose screen never opens reports `menu-did-not-open` after
+1,800 simulation ticks. A live route can then retry that step. The capture
+at the blocked step shows the mode and view left by the opening input.
 Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
 Set `RC_QA_CAPTURE_FROM` to start periodic captures at the relevant game
