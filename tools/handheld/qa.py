@@ -349,6 +349,14 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0940,0964,097a,0ffd,0a08,0ef9', 'RC_MOBY_TRACE_EVERY': '24',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-clank-rescue.txt'),
     }, {3}),
+    'endako-rescue-from-arrival': (3, {
+        'RC_GIVE_ITEMS': '38', 'RC_QA_TICKS': '39000', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1',
+        'RC_QA_OBJECTIVES': '1', 'RC_MOBY_TRACE': '0940,0964,097a,0ffd,0a08,0ef9', 'RC_MOBY_TRACE_EVERY': '25',
+        'RC_QA_ROUTE': ';\n'.join(read_route(HERE / 'qa_routes' / name) for name in (
+            'endako-entry-panel.txt', 'endako-first-crane.txt', 'endako-first-crane-crate.txt',
+            'endako-first-crane-exit.txt', 'endako-crane-to-clank-rescue.txt',
+        )),
+    }, {3}),
     'wupash-to-maktar': (25, {
         'RC_QA_TICKS': '20000', 'RC_QA_CAPTURE_EVERY': '135', 'RC_QA_JOURNEY': '1',
         'RC_QA_OBJECTIVES': '1',
@@ -405,6 +413,11 @@ BRANCHES = {
         'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
         'RC_QA_TICKS': '1300', 'RC_QA_CAPTURE_EVERY': '10', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-first-swingshot.txt'),
+    }, {8}),
+    'tabora-native-tunnel-exit': (8, {
+        'RC_HERO_AT': '550.0,201.55,70,1.08', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_QA_TICKS': '4200', 'RC_QA_CAPTURE_EVERY': '14', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-native-tunnel-exit.txt'),
     }, {8}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
@@ -545,6 +558,15 @@ def hoverbike_milestones(level):
 
 
 MILESTONES = {
+    'endako-rescue-from-arrival': [
+        dict(label='the rescue advances the native mission',
+             match=dict(event='objective', level=3, row=0, done=True, initial=False)),
+        dict(label='the Electrolyzer repair makes Clank playable',
+             match=dict(event='objective', level=3, row=1, done=True, initial=False)),
+        dict(label='Clank punches with his own animation after the repair', match=dict(event='view', level=3, state=77)),
+        dict(label='both Microbots open the door', match=dict(event='route_gate', level=3, label='microbots-open-exit')),
+        dict(label='Clank frees Ratchet', match=dict(event='objective', level=3, row=2, done=True, initial=False)),
+    ],
     'jamming-array-west-pads': [
         dict(label='Ratchet lands on the second western pad',
              match=dict(event='route_gate', level=26, label='array-second-outer-platform')),
@@ -746,6 +768,13 @@ MILESTONES = {
         dict(label='Ratchet swings from the authored cavern hook', match=dict(event='view', level=8, state=43)),
         dict(label='Ratchet deploys the Heli-Pack after releasing', match=dict(event='view', level=8, state=8)),
         dict(label='Ratchet lands across the lava', match=dict(event='route_gate', level=8, label='tabora-across-first-hook')),
+    ],
+    'tabora-native-tunnel-exit': [
+        dict(label='Ratchet swings from the second cavern hook', match=dict(event='view', level=8, state=43)),
+        dict(label='Ratchet glides toward the cavern exit', match=dict(event='view', level=8, state=8)),
+        dict(label='the transporter awards the native Dobbo coordinates',
+             match=dict(event='objective', level=8, row=1, done=True, initial=False)),
+        dict(label='the lift carries Ratchet up into the desert', match=dict(event='route_gate', level=8, label='tabora-desert-arrival')),
     ],
     'hrugis-flight-after-intro': [
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),

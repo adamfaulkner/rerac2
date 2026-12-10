@@ -1,0 +1,6 @@
+# Start on the second hook's ledge with the Swingshot. Steer around the cave
+# wall during the long glide and ride the lift after the transporter activates.
+pad 62:stick 0 0;
+pad 0-69:press CIRCLE,30-204:stick .18 -1,205-584:stick -.32 -1,585-900:stick .15 -1,86-899:press CROSS,901:stick 0 0;
+wait tabora-dobbo-unlocked 2400 planet 9;
+wait tabora-desert-arrival 2300 location 562.9 271.2 170.4 3.4
