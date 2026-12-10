@@ -1,0 +1,47 @@
+# The seller briefs Ratchet. Clear the gunship before launching the Glider.
+wait dobbo-seller-blackout 150 scene 95;
+wait dobbo-seller-briefed 4800 actor 0e10 305 3;
+walk 316.0 584.3 394.0;
+fight dobbo-gunship-destroyed 4500 0cbc actor 0cbc 204 253;
+walk 316.0 577.0 394.0;
+wait dobbo-ready-for-glider 240 actor 0905 150 2;
+pad 0-5:press CROSS,30:stick 0 0;
+wait dobbo-path-guide-running 240 actor 0e1a 306 1;
+wait dobbo-glider-initial-dive 240 actor 0905 150 5;
+pad 135:stick 0 0;
+wait dobbo-sustained-glide 220 actor 0905 150 6;
+
+# Dive under the first rail, climb over the raised floor, and center in the long channel.
+pad 95-160:stick 0 -0.5,245:stick 0 0;
+wait dobbo-first-tunnel-bend 85 actor 0905 150 6;
+pad 0-80:stick .09 0,88-128:stick 0 .44,166:stick 0 0;
+wait dobbo-past-crossbar 80 actor 0905 150 6;
+pad 0-53:stick 0 0,54-91:stick -.26 -.35,92-131:stick -.26 0,132:stick 0 0,214-252:stick 0.39 0,253:stick 0 0,260:stick 0 0;
+wait dobbo-past-raised-edge 65 actor 0905 150 6;
+pad 135-166:stick 0 .37,167:stick 0 0,331:stick 0 0;
+wait dobbo-channel-still-gliding 80 actor 0905 150 6;
+
+# Follow the two left turns into the return passage and dive into the lower tunnel.
+pad 0-72:stick 0.93 0,73:stick 0 0,152:stick 0 0;
+wait dobbo-first-half-of-u-turn 80 actor 0905 150 6;
+pad 0-24:stick .31 0,25:stick 0 0,89-150:stick 0.99 0,151:stick 0 0,232:stick 0 0;
+wait dobbo-in-return-passage 80 actor 0905 150 6;
+pad 0-22:stick -.17 -0.81,23-131:stick 0 -0.81,132:stick 0 0,258:stick 0 0;
+wait dobbo-descent-complete 80 actor 0905 150 6;
+pad 0-12:stick -0.09 0,13-33:stick -0.09 0.36,34-51:stick 0 0.36,52:stick 0 0,280:stick 0 0;
+wait dobbo-lower-passage-cleared 80 actor 0905 150 6;
+
+# Steer around the last corner and let the landing volume take over.
+pad 0-22:stick -0.26 0,23:stick 0 0,33-62:stick 0 0.35,63:stick 0 0,138-172:stick .59 0,173:stick 0 0,231:stick 0 0;
+wait dobbo-native-glider-landed 350 location 227.07 463.05 325 5;
+walk 227.05 470.0 324.83;
+walk 227.1 476.4 324.83;
+
+# Open the Electrolyzer panel and observe the native generator flag.
+walk 227.06 477.9 324.8125;
+face 1.57;
+pad 0-5:press TRIANGLE,46:stick 0 0;
+electrolyze dobbo-generator-panel-solved 4800 actor 0896 149 5;
+wait dobbo-generator-repaired 500 flag 31;
+wait dobbo-after-repair 800 playable 9;
+pad 45:stick 0 0

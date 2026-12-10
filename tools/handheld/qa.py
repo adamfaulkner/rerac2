@@ -453,6 +453,13 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0e5b,0905,0988', 'RC_MOBY_TRACE_EVERY': '4',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-glider-pickup.txt'),
     }, {8}),
+    'dobbo-repair-generator': (9, {
+        'RC_HERO_AT': '316,590.3,394.05,-1.57', 'RC_GIVE_ITEMS': '2,21,38,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '11500', 'RC_QA_CAPTURE_EVERY': '40', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0896,0905,0e1a,0e10,0cbc', 'RC_MOBY_TRACE_EVERY': '20',
+        'RC_MOBY_PV': '20,78,f0,104,114,118,350,36c',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'dobbo-repair-generator.txt'),
+    }, {9}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
@@ -877,6 +884,14 @@ MILESTONES = {
              match=dict(event='route_gate', level=8, label='tabora-glider-control-returned')),
         dict(label='the Glider enters its launch dive', match=dict(event='route_gate', level=8, label='tabora-glider-dive')),
         dict(label='Ratchet reaches sustained flight', match=dict(event='route_gate', level=8, label='tabora-glider-airborne')),
+    ],
+    'dobbo-repair-generator': [
+        dict(label='Ratchet destroys the gunship that crosses the launch path',
+             match=dict(event='route_gate', level=9, label='dobbo-gunship-destroyed')),
+        dict(label='Ratchet lands the Glider at the generator',
+             match=dict(event='route_gate', level=9, label='dobbo-native-glider-landed')),
+        dict(label='repairing the generator completes the native mission',
+             match=dict(event='objective', level=9, row=3, done=True, initial=False)),
     ],
     'hrugis-flight-after-intro': [
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),
