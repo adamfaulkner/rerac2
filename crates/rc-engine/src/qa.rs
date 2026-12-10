@@ -160,8 +160,14 @@ impl Survey {
 
     pub(crate) fn waiting_for_route(&self) -> bool { self.route_waiting }
 
-    fn read_route_feed(&mut self) {
-        if !self.route_waiting || Instant::now() < self.feed_check_at { return; }
+    fn read_route_feed(&mut self, offscreen_replay: bool) {
+        if !self.route_waiting { return; }
+        let delay = self.feed_check_at.saturating_duration_since(Instant::now());
+        if !delay.is_zero() {
+            // Give the waiting frame its capture before pacing idle updates.
+            if !offscreen_replay || !self.pending.is_empty() { return; }
+            std::thread::sleep(delay);
+        }
         self.feed_check_at = Instant::now() + Duration::from_millis(200);
         let (Some(route), Some(dir)) = (&mut self.route, &self.route_feed) else { return; };
         let (reached, total) = route.progress();
@@ -461,7 +467,7 @@ fn publish(
     framebuffer: Res<crate::display::GameFrame>, output: Option<Res<crate::display::QaPresentation>>,
     windows: Query<(), With<bevy::window::PrimaryWindow>>,
 ) {
-    qa.read_route_feed();
+    qa.read_route_feed(windows.is_empty() && crate::determinism::deterministic());
     let surveyed = qa.ticks.min(qa.budget);
     let periodic = surveyed >= qa.next_sample;
     let due = qa.done_at.is_none() && (periodic || !qa.pending.is_empty());
