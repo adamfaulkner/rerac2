@@ -1,0 +1,21 @@
+include boldan-entrance-switch.txt
+
+# Return through the entrance and ride the city lift to the ladder.
+walk 303.8 423.1 108;
+walk 299.1 423.1 109.2;
+walk 295.0 423.1 110.35;
+walk 290.0 423.1 111.9;
+walk 286.0 423.1 113.1;
+walk 281.0 423.1 114;
+walk 276.0 423.1 114;
+walk 270.4 423.1 114;
+walk 266.2 423.1 114;
+walk 264.20 423.145 114.15;
+wait boldan-city-lift-top 700 location 264.20 423.145 129.86 1.9;
+pad 40:stick 0 0;
+walk 260.2 423.14 130;
+walk 257.99 423.1 130;
+face 3.14;
+pad 0-7:press CROSS,0-80:stick 0 -1,81-88:press CROSS,81-238:stick 0 -1,239:stick 0 0;
+wait boldan-silver-city-entered 500 flag 39;
+wait boldan-silver-city-walkable 500 location 256.46 423.08 135.95 1.3
