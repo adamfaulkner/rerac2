@@ -702,11 +702,22 @@ fn race_input(play: &Play, camera: V3, collision: Option<&Collision>) -> PadInpu
     };
     let near = ahead(7.0);
     let far = ahead(19.0);
+    let forward = unit(sub(near, bike.pos));
+    let pickup = world.groups.get(bike.pv_i(0x25c) as usize).into_iter().flatten()
+        .filter_map(|&id| world.mobys.get(id as usize))
+        .filter(|m| m.o_class == 0x0a99 && m.pv_i(0) == 0)
+        .filter_map(|m| {
+            let offset = sub(m.pos, bike.pos);
+            let alongside = dot(offset, forward);
+            let off_course = len(sub(offset, scale(forward, alongside)));
+            (alongside > 0.0 && alongside < 17.0 && off_course < 6.0).then_some((m.pos, len(offset)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1));
     // Route progress is measured down the centre of the track, even through obstacles.
     // Try lanes on either side with the same height as the route's authored points.
     let bend = sub(far, near);
     let side = unit(cross([0.0, 0.0, 1.0], bend));
-    let target = collision.and_then(|mesh| {
+    let lane = collision.and_then(|mesh| {
         let source = add(bike.pos, [0.0, 0.0, 0.7]);
         [0.0, -5.0, 5.0, -9.0, 9.0].into_iter().find_map(|offset| {
             let lane = scale(side, offset);
@@ -717,6 +728,7 @@ fn race_input(play: &Play, camera: V3, collision: Option<&Collision>) -> PadInpu
                 && coll_line(mesh, point, end, QueryFlags(4)).is_none()).then_some(waypoint)
         })
     }).unwrap_or(near);
+    let target = if bike.pv_i(0x33c) < 3 { pickup.map_or(lane, |(point, _)| point) } else { lane };
     let to = sub(target, bike.pos);
     let heading = to[1].atan2(to[0]);
     let turn = sub_rot(heading, bike.rot[2]).abs();

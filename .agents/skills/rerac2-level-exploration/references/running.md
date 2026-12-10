@@ -256,6 +256,8 @@ challenge and observe the launch and magnetic landing in the second. The
 `joba-infiltrator` case fights on the upper wall, earns the Infiltrator and
 returns to field controls outside the arena. The fight controller aims and
 moves along the current surface on magnetic walls and spherical terrain.
+The `barlow-hoverbike-race` case collects turbo pickups, verifies first place, and returns to the Desert Rider for the Feltzin unlock. A standings screen also appears after a loss, so use the win flag and the mission completion event to verify the race.
+
 The `snivelak-turret-engagement` case follows the native introduction, uses
 both bounce pads to mount a rooftop turret, and turns the turret toward the
 hovering mech. Require a spawned missile and a drop in the mech's health after

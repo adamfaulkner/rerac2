@@ -16,4 +16,9 @@ pad 0-5:press TRIANGLE,55:stick 0 0;
 wait hoverbike-mounted 220 actor 0bbc 423 2;
 pad 0-5:press CROSS,180:stick 0 0;
 race barlow-first-race-finished 17000 actor 0bbc 423 3;
-pad 330:stick 0 0
+wait barlow-first-race-won 60 flag 77;
+pad 90:stick 0 0;
+pad 0-5:press TRIANGLE,40:stick 0 0;
+wait barlow-win-reward-scene 1200 scene 57;
+wait barlow-feltzin-unlocked 8500 planet 5;
+wait barlow-post-race-control 600 playable 4
