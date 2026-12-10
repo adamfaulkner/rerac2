@@ -5,4 +5,10 @@ walk-sphere 473.90 265.02 499.87;
 pad 20:stick 0 0,22-30:stick .84 0,32:press SQUARE,48:press SQUARE,54:stick 0 0;
 wait north-crank-held 160 actor 0118 14 2;
 turn-crank north-crank-complete 1150 actor 0118 14 4;
-pad 40:stick 0 0
+pad 40:stick 0 0;
+
+# Equip the Heavy Lancer and move to the rim to get within range.
+pad 0-10:press TRIANGLE,11-22:press TRIANGLE+UP,38:stick 0 0;
+walk-sphere 477.7 266.28 500.0;
+pad 0-150:press CIRCLE,154:stick 0 0;
+wait north-transponder-destroyed 245 actor 0a79 96 4
