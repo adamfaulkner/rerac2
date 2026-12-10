@@ -293,7 +293,9 @@ impl Hero {
         if self.state == 1 || self.state == 0x1d {
             let c = env.cam_pos;
             a_yaw = rot_dist(atan2(at[0] - c[0], at[1] - c[1]), env.cam_yaw);
-            a_pitch = rot_dist(atan2(dist2(c, at), at[2] - c[2]), 0.0);
+            let forward = env.cam_rows[0];
+            let view_pitch = atan2(len2(forward), forward[2]);
+            a_pitch = rot_dist(atan2(dist2(c, at), at[2] - c[2]), view_pitch);
             off = a_yaw + a_pitch;
             a_yaw = a_yaw.max(a_pitch);
         }
