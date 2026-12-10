@@ -153,6 +153,9 @@ every playable location.
 Use `aranos-clank-lava-crossing` to verify the prison opening from its
 authored entry. The case waits for the low lava cycle, crosses the southern
 shelves, and checks that Clank climbs onto safe ground beyond the last jump.
+The `aranos-clank-hammer-bot` case continues through the first barrier. It
+frees the bot, rides the lift with it, uses the command ring, and checks
+that Clank reaches the other side of the cleared doorway.
 
 For a route with normal interplanetary travel, replace the level and case
 selection with `--journey path/to/route.txt --ticks BUDGET`. To pilot an
