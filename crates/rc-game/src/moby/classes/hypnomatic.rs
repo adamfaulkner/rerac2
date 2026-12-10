@@ -39,8 +39,7 @@
 //! `0x3b9938`); the hand's barrel aim (`0x324208` on the record `0x23db20`); the classes the line test sees through
 //! (`0x3ba5b8`: 0x1146, 0x1185, 0x119b, 0x11a4, 0x1204, 0x11fc, 0x120c, 0x1135, 0x1148, their collision `+0x98` off
 //! for the search); the search with ○ held preferring the target (its own list's second pass is the same test); the
-//! hold flag `0x1afc90` (0 on every level, never set); the body's branches (the beam from the body's joint 5 and its
-//! gun's aim record `0x25be10`: the item pass does not run while a body plays).
+//! hold flag `0x1afc90` (0 on every level, never set); and the controlled Receiver Bot's gun aim record `0x25be10`.
 
 use super::capturable::{GUNNER, PVARS};
 use crate::hero::physics::{add, dist, dist2, scale, set_len, sub, V3};
@@ -87,6 +86,62 @@ const TICK: f32 = 0.016_666_668;
 const RETICLE: u16 = 0x26;
 
 fn gone(s: u8) -> bool { s == 0xfe || s == 0xfd }
+
+/// The gunner's copy of the Hypnomatic record (L18 `0x257120`, L20 `0x259930`), separate from Ratchet's item.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ReceiverBeam {
+    candidate: Option<usize>,
+    lock_ticks: i32,
+    rest: i32,
+    target: Option<usize>,
+    length: f32,
+}
+
+/// L18 `0x4295f0` / L20 `0x437780`: the controlled gunner uses the Hypnomatic from joint 5 without the hand-item
+/// pose or equip delay.
+pub(crate) fn receiver_pass(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+    let Some(receiver) = w.mobys.get(id).filter(|m| m.o_class == GUNNER) else { return; };
+    if ctx.hero.hypno.capturing { return; }
+    let origin = add(ctx.hero.pos, scale(ctx.hero.rows[2], 0.75));
+    let start = ctx.host.joint(receiver, 5).unwrap_or(origin);
+    let direction = set_len(ctx.host.camera_rows()[0], 1.0);
+    let angle = 15.0 * 0.017_453_294;
+    let mut beam = std::mem::take(&mut ctx.hero.hypno.beam);
+    beam.target = beam.target.filter(|&t| {
+        w.mobys.get(t).is_some_and(|m| m.drawn != 0)
+            && capturable(w, t, true, |m| dist2(origin, m.pos))
+    });
+    if countdown(&mut beam.rest) && ctx.hero.land_lag == 0 {
+        let candidate = search(w, id, ctx, origin, direction, angle, angle, REACH);
+        if candidate != beam.candidate || candidate.is_none() {
+            beam.candidate = candidate;
+            beam.lock_ticks = LOCK_TICKS;
+        } else if countdown(&mut beam.lock_ticks) {
+            beam.target = candidate;
+            beam.rest = i32::from(REST_TICKS);
+        }
+        if candidate.is_none() { beam.target = None; }
+    }
+    let target = beam.target;
+    if let Some(t) = target {
+        let at = aim::aim_point(w, t);
+        let d = dist(ctx.host.camera_pos(), at);
+        crate::hud::marker(&mut ctx.game.markers, (0.9 - d * 0.006_666_667 * 0.65).abs(),
+            id, 0xff0f_ff0f, Some(at), RETICLE);
+    }
+    let buttons = &ctx.hero.items;
+    let grounded = ctx.hero.grounded_ticks != 0 && ctx.hero.air_ticks == 0 && ctx.hero.land_lag == 0;
+    let on = grounded && buttons.no_use == 0 && buttons.held & crate::pad::button::CIRCLE != 0;
+    if on && buttons.pressed & crate::pad::button::CIRCLE != 0 { beam.length = 0.0; }
+    let reach = target.map_or(BARE, |t| dist2(start, w.mobys[t].pos));
+    beam.length = beam_length(beam.length, reach, on);
+    if let Some(t) = target.filter(|_| on && reach - 0.5 < beam.length) {
+        w.mobys[t].once |= 4;
+        ctx.hero.land_lag = 30;
+        beam = ReceiverBeam::default();
+    }
+    ctx.hero.hypno.beam = beam;
+}
 
 /// A gunner of endless lives (with health when `health`), its own reach (`+0x3e4`, 0: any) beyond the distance
 /// across `d(it)` (`0x3b8e58`'s test; the line's fallback measures from the beam's start to the hand).
@@ -236,13 +291,31 @@ fn search(w: &MobyWorld, id: usize, ctx: &Ctx, origin: V3, dir: V3, angle: f32, 
     // The Lock On mod's lock (`0x18b270`) while it lives (crate::moby::lock_on::live).
     if let Some(t) = lock_on::live(w, ctx) { return Some(t); }
     let c = aim::Cone { yaw: angle, pitch: cone, range: reach, near_pitch: std::f32::consts::FRAC_PI_4, near_yaw: f32::from_bits(0x3f1c_61aa) };
-    let list = aim::search_list(w, ctx, c, origin, dir, false, 20);
+    let receiver = ctx.hero.mode == 4;
+    let excluded = [id];
+    let list = if receiver {
+        aim::search_list_except(w, ctx, c, origin, dir, false, 20, &excluded, &[])
+    } else {
+        aim::search_list(w, ctx, c, origin, dir, false, 20)
+    };
     if let Some(&k) = list.iter().find(|&&k| capturable(w, k, true, |m| dist2(origin, m.pos))) { return Some(k); }
     let to = add(scale(dir, REACH), origin);
-    let hit = ctx.coll.and_then(|c| crate::collision::coll_line_m(c, ctx.scene, origin, to, crate::collision::QueryFlags(0), ctx.hero_moby))?;
+    let ignored = if receiver { Some(id) } else { ctx.hero_moby };
+    let hit = ctx.coll.and_then(|c| crate::collision::coll_line_m(c, ctx.scene, origin, to, crate::collision::QueryFlags(0), ignored))?;
     let k = hit.moby?;
     let at = w.mobys[id].pos;
     capturable(w, k, false, |_| dist2(origin, at)).then_some(k)
+}
+
+fn beam_length(length: f32, reach: f32, on: bool) -> f32 {
+    let (grow, fall) = (GROW * TICK, FALL * TICK);
+    if length < reach - grow && on {
+        length + grow
+    } else if reach + fall < length || !on {
+        (length - fall).clamp(0.0, reach)
+    } else {
+        reach
+    }
 }
 
 /// The beam's length and its hook (module docs).
@@ -252,16 +325,8 @@ fn beam(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let on = it.held & it.trigger != 0 && grounded && ctx.hero.land_lag == 0;
     let target = ai::link(&w.mobys[id], TARGET).filter(|&t| w.mobys.get(t).is_some_and(|m| m.drawn != 0));
     let reach = target.map_or(BARE, |t| dist2(w.mobys[id].pos, w.mobys[t].pos));
-    let (grow, fall) = (GROW * TICK, FALL * TICK);
     let m = &mut w.mobys[id];
-    let mut l = m.pv_f(LENGTH);
-    if l < reach - grow && on {
-        l += grow;
-    } else if reach + fall < l || !on {
-        l = (l - fall).max(0.0);
-    } else {
-        l = reach;
-    }
+    let mut l = beam_length(m.pv_f(LENGTH), reach, on);
     let mut scroll = m.pv_f(SCROLL);
     if let (true, Some(t)) = (on && reach - 0.5 < l, ai::link(m, TARGET)) {
         l = 0.0;
@@ -271,7 +336,6 @@ fn beam(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         if ctx.hero.mode == 0 { ctx.game.save_checkpoint(ctx.hero.pos, ctx.hero.rot); }
     }
     let m = &mut w.mobys[id];
-    if reach < l { l = reach; }
     scroll += SCROLL_SPEED * TICK;
     if SPACING + SPACING < scroll { scroll -= SPACING + SPACING; }
     m.set_pv_f(LENGTH, l);
