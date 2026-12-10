@@ -1,0 +1,24 @@
+# Drag the battery through the L-shaped track and wait for the charger to clear the bulkhead.
+wait todano-battery-room-playable 1300 playable 12;
+face 2.37;
+aim todano-battery-at-wall 260 actor-ahead 0fc6 624 7.6;
+pad 0-27:press CIRCLE+L2;
+walk 251.6 334.3 139.75 hold CIRCLE+L2;
+walk 255.2 330.5 139.75 hold CIRCLE+L2;
+walk 258.85 324.36 140.0 hold CIRCLE+L2;
+pad 0-185:press CIRCLE+L2,186:stick 0 0;
+wait todano-battery-charged 300 actor 0fc6 624 4;
+wait todano-battery-opens-bulkhead 900 actor 0f6a 525 253;
+
+# Center on the open doorway and cross the ledge into the lower corridor.
+jump 261.85 328.0 139.75 1.7 high;
+walk 259.6 327.92 139.75;
+face 0.01;
+jump 264.05 327.99 140.5 1.4 high;
+wait todano-past-bulkhead 170 location 264.05 327.99 140.5 1.5;
+walk 274.0 327.95 140.5 vault 11eb+0e7d;
+walk 286.5 327.95 140.5 vault 11eb+0e7d;
+walk 291.0 328.0 140.5;
+jump 295.4 328.0 140.0 1.55 single;
+walk 301.4 325.5 140.0;
+wait todano-reached-second-inspector 90 location 301.4 325.5 140.0 1.2
