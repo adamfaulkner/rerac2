@@ -700,6 +700,19 @@ BRANCHES = {
         'RC_QA_TICKS': '24000', 'RC_QA_CAPTURE_EVERY': '75', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'smolg-warehouse-lift.txt'),
     }, {17}),
+    'grelbin-find-angela': (19, {
+        'RC_HERO_AT': '386.8,289.15,307.42,3.03',
+        'RC_QA_TICKS': '26000', 'RC_QA_CAPTURE_EVERY': '130', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait grelbin-house-approach 500 playable 19;'
+            'walk 382.8 289.6 307.2;pad 0-38:stick 0 -.9,39:stick 0 0;'
+            'wait grelbin-angela-meeting 600 scene 150;'
+            'wait grelbin-angela-film 7500 scene 20;'
+            'wait grelbin-angela-yeedil-info 10000 scene 151;'
+            'wait grelbin-angela-coordinates 6000 planet 20;'
+            'wait grelbin-angela-control-returned 1200 playable 19'
+        ),
+    }, {19}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
                                  'RC_QA_WAYPOINTS': '263.5,197.6,13',
@@ -1282,6 +1295,16 @@ MILESTONES = {
              match=dict(event='objective', level=17, row=1, done=True, initial=False)),
         dict(label='the warehouse cinematic has played and Ratchet can continue',
              match=dict(event='route_gate', level=17, label='smolg-warehouse-exit')),
+    ],
+    'grelbin-find-angela': [
+        dict(label='meeting Angela completes the native Grelbin objective',
+             match=dict(event='objective', level=19, row=0, done=True, initial=False)),
+        dict(label='the interlude movie plays after meeting Angela',
+             match=dict(event='route_gate', level=19, label='grelbin-angela-film')),
+        dict(label='the meeting and film lead to Angela giving Yeedil’s coordinates',
+             match=dict(event='route_gate', level=19, label='grelbin-angela-coordinates')),
+        dict(label='Ratchet regains control outside Angela’s house',
+             match=dict(event='route_gate', level=19, label='grelbin-angela-control-returned')),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),
