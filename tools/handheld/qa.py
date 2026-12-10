@@ -498,6 +498,17 @@ BRANCHES = {
         'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-crystal-trade-bridge.txt'),
     }, {8}),
+    'tabora-lava-glide': (8, {
+        # The wrench upgrade puts the mission director on the upper chunk.
+        'RC_HERO_AT': '402.32202,227.3003,170.5766,2.60', 'RC_GIVE_ITEMS': '2', 'RC_ITEM_ROWS': '10:56',
+        'RC_QA_TICKS': '900', 'RC_QA_CAPTURE_EVERY': '30', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'wait tabora-lava-overlook 120 location 402.32 227.30 170.58 0.8;'
+            'pad 8:stick 0 0;'
+            'jump 398.0 237.75 162.04 3.0 glide;'
+            'wait tabora-glider-chamber-approach 120 location 398.0 237.75 162.04 4.0'
+        ),
+    }, {8}),
     'tabora-glider-pickup': (8, {
         'RC_HERO_AT': '382.76,265.85,161.5625,1.56', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
         'RC_QA_TICKS': '8500', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1380,6 +1391,10 @@ MILESTONES = {
              match=dict(event='objective', level=8, row=3, played_level=8, done=True, initial=False)),
         dict(label='play resumes after the Mystic repairs the ship',
              match=dict(event='route_gate', level=8, label='tabora-ship-repaired')),
+    ],
+    'tabora-lava-glide': [
+        dict(label='Ratchet lands on the far side of the lava gap',
+             match=dict(event='route_gate', level=8, label='tabora-glider-chamber-approach')),
     ],
     'tabora-glider-pickup': [
         dict(label='Ratchet brought the Swingshot into the room',
