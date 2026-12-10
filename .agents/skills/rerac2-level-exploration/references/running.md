@@ -284,6 +284,10 @@ Tabora starts at the authored arrival with the carried Heli-Pack and Lancer.
 The replay crosses the canyon to the upper platforms. Its longer budget
 includes the opening scenes. The local frame-exact comparison through the
 wrench award is recorded in `work/handheld/qa-tabora-route/`.
+The `dobbo-repair-generator` case clears the gunship before launching,
+flies through both tunnel turns, and lands at the generator. It solves the
+Electrolyzer panel and requires the authored repair objective to complete.
+Use the default four ticks per rendered frame for this flight replay.
 Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
 Set `RC_QA_CAPTURE_FROM` to start periodic captures at the relevant game
