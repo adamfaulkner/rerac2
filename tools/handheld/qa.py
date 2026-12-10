@@ -507,6 +507,12 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0118,0a79', 'RC_MOBY_TRACE_EVERY': '20', 'RC_MOBY_PV': '34,48',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-fourth-transponder.txt'),
     }, {26}),
+    'jamming-array-west-to-fourth': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '445.61795,174.55524,500.1682,1.8',
+        'RC_GIVE_ITEMS': '10,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '5500', 'RC_QA_CAPTURE_EVERY': '28', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-to-fourth.txt'),
+    }, {26}),
 }
 
 
@@ -795,6 +801,13 @@ MILESTONES = {
              minimum=dict(tick=144), maximum=dict(eye_distance=3.8)),
     ],
 }
+
+MILESTONES['jamming-array-west-to-fourth'] = [
+    *MILESTONES['jamming-array-west-pads'],
+    dict(label='Ratchet lands on the last western pad',
+         match=dict(event='route_gate', level=26, label='array-last-west-pad')),
+    *MILESTONES['jamming-array-fourth-transponder'],
+]
 
 # Match the device's render workload in the local GLES lane. The handheld
 # uses its PortMaster profile directly.

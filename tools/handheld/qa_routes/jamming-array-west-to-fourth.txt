@@ -1,0 +1,11 @@
+include jamming-array-west-pads.txt
+
+# Back up enough to reach full tangent speed while still on the pad.
+walk-sphere 440.10 203.85 499.70;
+pad 20:stick 0 0;
+run-sphere 440.00 207.50 499.37;
+jump-sphere 445.50 225.10 499.50 4.4 high;
+walk-sphere 445.5 224.80 499.60;
+wait array-last-west-pad 160 location 445.5 224.80 499.60 1.0
+
+include jamming-array-fourth-transponder.txt
