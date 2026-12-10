@@ -686,6 +686,7 @@ fn electrolyzer_input(play: &Play) -> PadInput {
 fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     let Some(mobys) = &play.mobys else { return PadInput::neutral(); };
     let hero = &play.hero;
+    if hero.mode == 2 { return giant_combat(play, classes); }
     let on_surface = hero.gravity.mode != 0;
     let target = mobys.world.mobys.iter()
         .filter(|m| m.state < 0x80 && m.mode & mode::TARGET != 0 && classes.contains(&m.o_class))
@@ -724,6 +725,36 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
         }
         input
     }
+}
+
+fn giant_combat(play: &Play, classes: &[i16]) -> PadInput {
+    let neutral = PadInput::neutral();
+    let Some(mobys) = &play.mobys else { return neutral; };
+    let hero = &play.hero;
+    // Rivals can be below the player's tangent plane on the far side of an arena.
+    let target = mobys.world.mobys.iter()
+        .filter(|m| m.state < 0x80 && m.mode & 1 == 0 && classes.contains(&m.o_class))
+        .filter_map(|m| {
+            let offset = sub(m.pos, hero.pos);
+            let range = len(offset);
+            (range < 120.0).then_some((m.pos, range, unit(hero.flat(offset))))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let Some((target, range, direction)) = target else { return neutral; };
+    let aimed = dot(direction, hero.rows[0]) >= 0.91;
+    let mut input = if range > 8.0 || !aimed {
+        steer_on_surface(play, hero.pos, target, if range > 8.0 { 0.9 } else { 0.42 }, false)
+    } else {
+        neutral
+    };
+    if aimed && range < 8.0 {
+        if play.pad.held & button::SQUARE == 0 { input = input.press(button::SQUARE); }
+    } else if aimed && range < 28.0 && hero.giant.counts[3] > 0 && hero.giant.special.is_none() {
+        if play.pad.held & button::TRIANGLE == 0 { input = input.press(button::TRIANGLE); }
+    } else if aimed && range < 55.0 && hero.giant.counts[2] > 0 {
+        input = input.press(button::CIRCLE);
+    }
+    input
 }
 
 fn aimed_shot(play: &Play, collision: Option<&Collision>, class: i16, placement: i32, height: f32, range: f32) -> PadInput {

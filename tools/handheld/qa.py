@@ -511,6 +511,11 @@ BRANCHES = {
         'RC_MOBY_PV': '20,78,f0,104,114,118,350,36c',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'dobbo-repair-generator.txt'),
     }, {9}),
+    'dobbo-thug-leader': (9, {
+        'RC_HERO_AT': '480.15,487.9,422.5,1.57', 'RC_GIVE_ITEMS': '2,13,21,36,38,30,23',
+        'RC_QA_TICKS': '105000', 'RC_QA_CAPTURE_EVERY': '480', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'dobbo-thug-leader.txt'),
+    }, {9, 22}),
     'dobbo-transmission-purchase': (9, {
         'RC_HERO_AT': '316,590.3,394.05,-1.57', 'RC_GIVE_ITEMS': '2,21,38,30', 'RC_ITEM_ROWS': '30:60',
         'RC_QA_STARTING_BOLTS': '12000', 'RC_QA_TICKS': '17000',
@@ -1337,6 +1342,16 @@ MILESTONES = {
              match=dict(event='route_gate', level=9, label='dobbo-native-glider-landed')),
         dict(label='repairing the generator completes the native mission',
              match=dict(event='objective', level=9, row=3, done=True, initial=False)),
+    ],
+    'dobbo-thug-leader': [
+        dict(label='Ratchet takes the authored trip to Dobbo orbit',
+             match=dict(event='route_gate', level=22, label='dobbo-orbit-arrival')),
+        dict(label='Giant Clank defeats the Thug Leader',
+             match=dict(event='route_gate', level=22, label='dobbo-thug-leader-defeated')),
+        dict(label='the authored Dobbo objective completes on return',
+             match=dict(event='objective', level=9, row=5, done=True, initial=False)),
+        dict(label='the victory scene unlocks Joba and returns field controls',
+             match=dict(event='route_gate', level=9, label='dobbo-victory-controls-return')),
     ],
     'dobbo-transmission-purchase': [
         dict(label='Ratchet repairs the generator', match=dict(event='objective', level=9, row=3, done=True, initial=False)),
