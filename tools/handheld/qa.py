@@ -523,6 +523,12 @@ BRANCHES = {
         'RC_QA_TICKS': '250', 'RC_QA_CAPTURE_FROM': '180', 'RC_QA_CAPTURE_EVERY': '4',
         'RC_PLAY_SCRIPT': '0-120:stick 0 -1,250:stick 0 0',
     }, {14}),
+    'snivelak-turret-engagement': (16, {
+        'RC_HERO_AT': '632.35,523.75,100.08,3.14', 'RC_GIVE_ITEMS': '3,13,19,37', 'RC_ITEM_ROWS': '37:76',
+        'RC_QA_TICKS': '13000', 'RC_QA_CAPTURE_EVERY': '44', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0f79,10ee,0f4e', 'RC_MOBY_TRACE_EVERY': '28', 'RC_MOBY_PV': '20,24,64,90,198,200,204,208,244,248,264',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'snivelak-turret-engagement.txt'),
+    }, {16}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
                                  'RC_QA_WAYPOINTS': '263.5,197.6,13',
@@ -928,6 +934,12 @@ MILESTONES = {
         dict(label='first recovered view is close to the restored Clank body',
              match=dict(event='view', level=14, mode=0, state=0x3f, hp=4),
              maximum=dict(eye_distance=4.0, ticks_since_recovery=8)),
+    ],
+    'snivelak-turret-engagement': [
+        dict(label='the arena introduction plays', match=dict(event='route_gate', level=16, label='snivelak-boss-film-starts')),
+        dict(label='Ratchet reaches the rooftop turret', match=dict(event='route_gate', level=16, label='snivelak-roof-turret')),
+        dict(label='the mech reaches its waypoint and switches to the attack',
+             match=dict(event='route_gate', level=16, label='snivelak-mech-attacks-turret')),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),

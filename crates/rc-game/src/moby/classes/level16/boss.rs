@@ -61,7 +61,7 @@
 //! Not ported: the camera records' resets (`0x4370f0`), the prints (`0x2a6170`), the
 //! missile's class-sphere write (`0x30b158`), the glints' byte 9, the turret global's clear at the set-up.
 
-use crate::hero::physics::{add, add_rot, approach, approach_angle, atan2, cross, dist, dot, ease, ease_speed, len, len2, rot_dist, scale, set_len, set_len2, sub, sub_rot, through, turn_ease, V3};
+use crate::hero::physics::{add, add_rot, approach, approach_angle, atan2, cross, dist, dist2, dot, ease, ease_speed, len, len2, rot_dist, scale, set_len, set_len2, sub, sub_rot, through, turn_ease, V3};
 use crate::moby::classes::props::wrapped;
 use crate::moby::{ai, blast, countdown, shards, Ctx, Moby, MobyWorld};
 use crate::particles;
@@ -313,7 +313,7 @@ pub fn update_0f79(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             nearest(w, id, ctx, hero);
             walk(w, id, ctx, WALK * TICK);
             let m = &w.mobys[id];
-            if dist(m.pos, m.pv_v(pv::DEST)) < 32.0 {
+            if dist2(m.pos, m.pv_v(pv::DEST)) < 32.0 {
                 let f = ctx.host.frame_time(m);
                 if (f - 5.0).abs() < 1.0 || (f - 21.0).abs() < 1.0 {
                     ctx.host.play_sound(&w.mobys[id], 8, 0);
@@ -366,7 +366,7 @@ pub fn update_0f79(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 w.mobys[id].set_pv_i(pv::FIRE_T, t);
             }
             let m = &w.mobys[id];
-            if 16.0 < dist(m.pos, hero) || 10.0 < (hero[2] - m.pv_f(pv::FLOOR)).abs() { w.mobys[id].set_state(2, -1); }
+            if 16.0 < dist2(m.pos, hero) || 10.0 < (hero[2] - m.pv_f(pv::FLOOR)).abs() { w.mobys[id].set_state(2, -1); }
         }
         6 => {
             if w.mobys[id].first() {
@@ -407,7 +407,8 @@ pub fn update_0f79(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             }
             walk(w, id, ctx, RUN * TICK);
             let m = &w.mobys[id];
-            if dist(m.pos, m.pv_v(pv::DEST)) < 1.0 { w.mobys[id].set_state(8, -1); }
+            // The graph lies on the floor while the mech can hover above it (`0x2e83e0` compares x and y).
+            if dist2(m.pos, m.pv_v(pv::DEST)) < 1.0 { w.mobys[id].set_state(8, -1); }
             hover_check(w, id, ctx);
         }
         9 => {
@@ -433,7 +434,7 @@ pub fn update_0f79(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             }
             walk(w, id, ctx, RUN * TICK);
             let m = &w.mobys[id];
-            if dist(m.pos, m.pv_v(pv::DEST)) < 1.0 {
+            if dist2(m.pos, m.pv_v(pv::DEST)) < 1.0 {
                 let high = target(w, id).is_some_and(|t| (w.mobys[t].pos[2] - 120.0).abs() < 1.0);
                 w.mobys[id].set_state(if high { 12 } else { 11 }, -1);
             }
@@ -593,9 +594,9 @@ fn stand(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let m = &w.mobys[id];
     if ctx.hero.state == 0x81 {
         w.mobys[id].set_state(6, -1);
-    } else if 48.0 < dist(m.pos, m.pv_v(pv::DEST)) {
+    } else if 48.0 < dist2(m.pos, m.pv_v(pv::DEST)) {
         w.mobys[id].set_state(2, -1);
-    } else if dist(m.pos, hero) < 12.0 && (hero[2] - m.pv_f(pv::FLOOR)).abs() < 10.0 {
+    } else if dist2(m.pos, hero) < 12.0 && (hero[2] - m.pv_f(pv::FLOOR)).abs() < 10.0 {
         w.mobys[id].set_state(5, -1);
     } else {
         let to = yaw_to(m, hero);
@@ -972,7 +973,7 @@ fn nearest(w: &mut MobyWorld, id: usize, ctx: &Ctx, p: V3) {
             if v < row as i32 { continue; }
             let (Some(a), Some(b)) = (node(ctx, path, row as i32), node(ctx, path, v)) else { continue };
             let (q, t) = closest(a, b, p);
-            let g = dist(p, q);
+            let g = dist2(p, q);
             if g < best {
                 best = g;
                 m.set_pv_i(pv::NEAR_B, v);
@@ -993,7 +994,7 @@ fn pick(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let (mut best, mut bestf) = (-1, 1024.0);
     for i in 0..8 {
         let Some(p) = node(ctx, path, i) else { continue };
-        let f = dist(pos, p);
+        let f = dist2(pos, p);
         if f < bestf { bestf = f; best = i; }
     }
     let zone = target(w, id).map_or(-1, |t| w.mobys[t].pv_i(0x60));

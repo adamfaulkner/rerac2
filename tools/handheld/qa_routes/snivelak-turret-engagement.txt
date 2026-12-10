@@ -1,0 +1,19 @@
+wait snivelak-boss-film-starts 300 scene 132;
+wait snivelak-boss-intro-ends 8000 playable 16;
+wait snivelak-walker-active 300 actor 0f79 312 3;
+pad 35:stick 0 0;
+walk 636.0 520.2 100;
+walk 628.3 514.7 100;
+walk 621.0 507.8 100;
+walk 615.0 502.0 100.35;
+pad 24:stick 0 0;
+pad 0-6:press CROSS,70:stick 0 0;
+wait snivelak-first-bounce 180 actor 0f05 292 2;
+pad 550:stick 0 0;
+wait snivelak-first-rooftop 160 location 642 501 120 4;
+walk 642.0 502.0 120.35;
+pad 0-6:press CROSS,70:stick 0 0;
+wait snivelak-second-bounce 280 actor 0f05 299 2;
+wait snivelak-roof-turret 650 actor 10ee 316 3;
+wait snivelak-mech-attacks-turret 1600 actor 0f79 312 8;
+pad 450:stick 0 0
