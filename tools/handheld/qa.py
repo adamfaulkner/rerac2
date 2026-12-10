@@ -635,6 +635,11 @@ BRANCHES = {
         'RC_QA_TICKS': '5500', 'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'yeedil-swingshot-switch.txt'),
     }, {20}),
+    'yeedil-swingshot-crossing': (20, {
+        'RC_HERO_AT': '435.2927,186.6282,101.078125,2.11', 'RC_GIVE_ITEMS': '3,13,27,37,55',
+        'RC_QA_TICKS': '5500', 'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'yeedil-swingshot-crossing.txt'),
+    }, {20}),
     'yeedil-protopet-floors': (20, {
         'RC_HERO_AT': '175.715,607.179,385.8292,1.57', 'RC_GIVE_ITEMS': '3,30,42,37',
         'RC_ITEM_ROWS': '37:76', 'RC_MOBY_TRACE': '11e0', 'RC_MOBY_PV': '1858', 'RC_MOBY_TRACE_EVERY': '60',
@@ -1389,6 +1394,12 @@ MILESTONES = {
              match=dict(event='route_gate', level=20, label='yeedil-swingshot-targets-raised')),
         dict(label='control returns to Ratchet as the targets finish rising',
              match=dict(event='route_gate', level=20, label='yeedil-return-to-ratchet')),
+    ],
+    'yeedil-swingshot-crossing': [
+        dict(label='control returns to Ratchet as the targets finish rising',
+             match=dict(event='route_gate', level=20, label='yeedil-return-to-ratchet')),
+        dict(label='Ratchet crosses both Swingshot targets and lands on the headquarters platform',
+             match=dict(event='route_gate', level=20, label='yeedil-double-swingshot-landing')),
     ],
     'yeedil-protopet-floors': [
         dict(label='the first arena floor breaks', match=dict(event='actor', level=20, moby_class='0x11e0', pvar_1858=1)),
