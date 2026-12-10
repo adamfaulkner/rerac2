@@ -114,6 +114,8 @@ impl Hero {
     /// `0x2adda8`: the pole probe — in a jump going up, falling or grinding: a path within 0.9 of the hands, the
     /// hands 0.7 (□ just pressed: 1.2) below to 0.4 above it.
     pub fn pole_probe(&mut self, env: &Env) {
+        // While riding, the pole physics owns the active path and updates its position along it.
+        if self.state == 0x71 { return; }
         self.grind.pole = None;
         if self.grind.pole_rest != 0 || env.rails.is_empty() { return; }
         if !((self.group == 4 && self.jump.descending == 0) || self.group == 2 || self.group == 0xf) { return; }
