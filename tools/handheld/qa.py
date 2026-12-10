@@ -789,6 +789,11 @@ BRANCHES = {
             'wait grelbin-moonstone-credited 25 moonstones 1'
         ),
     }, {19}),
+    'grelbin-first-moonstone-trade': (19, {
+        'RC_GIVE_ITEMS': '2,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '32000', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-first-moonstone-trade.txt'),
+    }, {19}),
     'grelbin-find-angela': (19, {
         'RC_HERO_AT': '386.8,289.15,307.42,3.03',
         'RC_QA_TICKS': '26000', 'RC_QA_CAPTURE_EVERY': '130', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1487,6 +1492,12 @@ MILESTONES = {
              match=dict(event='route_gate', level=19, label='grelbin-moonstone-collected')),
         dict(label='the pickup credits one Moonstone',
              match=dict(event='route_gate', level=19, label='grelbin-moonstone-credited')),
+    ],
+    'grelbin-first-moonstone-trade': [
+        dict(label='the Mystic accepts nine Moonstones earned in the ice field',
+             match=dict(event='objective', level=19, row=2, done=True, initial=False)),
+        dict(label='the Mystic debits the Moonstones and opens the next deal',
+             match=dict(event='route_gate', level=19, label='grelbin-second-deal-offered')),
     ],
     'grelbin-find-angela': [
         dict(label='meeting Angela completes the native Grelbin objective',
