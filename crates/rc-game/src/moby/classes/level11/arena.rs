@@ -36,8 +36,7 @@
 //!   `0x4488e0`, the pvars `+0x90..+0xbc`), the ring's flashes (`+0xd0..+0xdc`), the falling drops of a wave's flag
 //!   `+0x18` (`0x448bd0` → `0x461850`);
 //! * what the gravity's cylinder mode (`0x1a8ff0` / `0x1a8ff4` set above 480 in state 9, [`set_gravity`]) resets
-//!   (`0x448d88`), the
-//!   launch's strength `0x1a7cd8` (80 / 5, [`super::Globals::arena_launch`]), the fall word `0x18a010` = 1 in the band
+//!   (`0x448d88`), the fall word `0x18a010` = 1 in the band
 //!   460..463, Ratchet's pickup radius `0x18c2c4` (300 / 200 after a challenge; crate::moby::classes::bolt's is
 //!   constant), the Zapper's word `0x18b6f4` kept off in challenges 7 / 8, the no-△ byte `0x18c0d7` in 7;
 //! * the boss HUD's owner (`0x1ba780 + 0x284`) and its records (`0x1b3770`, `0x1ffa78`), the restart's path straight
@@ -1379,10 +1378,11 @@ fn ring_fight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 if lamp.is_some() && ctx.hero.ground_moby == lamp && ctx.hero.grounded_ticks != 0 && (ctx.hero.state == 7 || 0x12d <= w.mobys[id].state_ticks) {
                     ctx.hero.vel[0] = 0.0;
                     ctx.hero.vel[1] = 0.0;
-                    w.level11.arena_launch = 80.0;
+                    ctx.hero.bounce[0] = 80.0;
                     if ctx.hero.state == 7 { ctx.hero.request_state(0x81, true); } else if ctx.hero.state != 0x81 { ctx.hero.request_state(7, true); }
                     let l = w.mobys[lamp.unwrap()].pos;
-                    if dist(ctx.hero.pos, l) < 0.01 { ctx.hero.pos[1] += 0.01; }
+                    // The launch starts just off the cylinder axis (`0x3013f0` compares x and y).
+                    if dist2(ctx.hero.pos, l) < 0.01 { ctx.hero.pos[1] += 0.01; }
                 }
                 send_wave(w, id, ctx, [(1, DCF, 4), (2, DF4, 4), (0, D98, 4), (3, DF7, 0), (4, DF9, 0), (5, D37, 0)]);
                 // Above 480 and slow: Ratchet's `+0x180` (`0x189fa0`) is read here as his vertical speed (not traced).
@@ -1432,7 +1432,7 @@ fn ring_fight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 ring_step(w, id, ctx);
                 if 0xb5 <= w.mobys[id].state_ticks {
                     ctx.hero.surf.boots = 0;
-                    w.level11.arena_launch = 5.0;
+                    ctx.hero.bounce[0] = 5.0;
                     ctx.hero.request_state(0x81, true);
                     w.mobys[id].timer = 3;
                 }

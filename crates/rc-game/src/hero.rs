@@ -326,7 +326,7 @@ pub struct Hero {
     /// pass touched (cleared at the move). The TNT crates read them.
     pub wall_moby: Option<usize>,
     pub push_moby: Option<usize>,
-    /// `$gp − 0x7318` / `$gp − 0x7314`: the bounce pad's height and gravity (× 1/3600), set by the pad.
+    /// `$gp − 0x7318` / `$gp − 0x7314`: the bounce height and gravity (× 1/3600). Joba's arena sets the height.
     pub bounce: [f32; 2],
     /// `0x18a8b8`: the glide's vertical spring velocity; `0x18c2e8`: its sink factor override (0: none).
     pub glide_vz: f32,
