@@ -75,11 +75,12 @@ route file. The case records the expanded route.
 | `walk-surface x y z [hold CIRCLE]` | Walk along a magnetic wall or gravity sphere using the camera and local surface tangent. Reach the destination in three dimensions. `walk-sphere` is an alias. |
 | `run-sphere x y z` | Use full stick deflection along the same tangent for bounce-pad run-ups that need the incoming speed. Follow it with a grounded landing witness. |
 | `aim LABEL TICKS actor-ahead CLASS PVAR_INDEX RANGE` | Turn toward the specified targetable actor once it comes in range and continue when Ratchet faces it. |
-| `jump-surface x y z [RADIUS [high\|single]]` | Jump along the local gravity tangent and require a supported landing near the destination in three dimensions. `jump-sphere` is an alias. |
+| `jump-surface x y z [RADIUS [high\|single\|long\|glide]]` | Jump along the local gravity tangent and require a supported landing near the destination in three dimensions. `jump-sphere` is an alias. |
 | `jump x y z RADIUS high` | Hold Cross longer on takeoff and press it again later for the double jump. |
 | `jump x y z RADIUS high hold CIRCLE` | Keep the Tractor Beam held while jumping and settling on the destination. |
 | `jump x y z RADIUS single` | Use one Cross press when the first landing needs an immediate follow-up jump. |
 | `jump x y z RADIUS long` | Take a running approach and press R1 immediately after Cross to use Clank's equipped pack for a long jump. |
+| `jump x y z RADIUS glide` | Hold Cross on the second jump through the landing to glide with Clank's equipped pack. Use this for the final lava gap before Tabora's Glider pickup. |
 | `walk x y z vault LOW_CLASSES slalom TALL_CLASS` | Jump over low moving obstacles and steer around tall obstacles with an authored open side. Use hexadecimal class IDs and join multiple low classes with `+`. The slalom is optional. |
 | `pad SCRIPT`, `menu SCRIPT` | Run the controller script in play or in a menu respectively. |
 | `wait LABEL TICKS playable LEVEL` | Confirm gameplay has started or resumed on that level. |

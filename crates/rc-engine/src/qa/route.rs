@@ -25,11 +25,12 @@ enum JumpTiming {
     High,
     Single,
     Long,
+    Glide,
 }
 
 impl JumpTiming {
-    fn last_press(self) -> u64 {
-        match self { Self::Double => 23, Self::High => 40, Self::Single => 16, Self::Long => 22 }
+    fn landing_check_after(self) -> u64 {
+        match self { Self::Double => 23, Self::High | Self::Glide => 40, Self::Single => 16, Self::Long => 22 }
     }
 
     fn holds_cross(self, tick: u64) -> bool {
@@ -38,6 +39,7 @@ impl JumpTiming {
             Self::High => matches!(tick, 0..=16 | 29..=40),
             Self::Single => tick <= 16,
             Self::Long => tick <= 22,
+            Self::Glide => matches!(tick, 0..=16 | 29..),
         }
     }
 }
@@ -318,7 +320,7 @@ impl Route {
                     };
                     Ok(Step::Walk { goal, buttons: 0, obstacles, slalom, along_surface: false, full_stick: false })
                 }
-                ("jump" | "jump-surface" | "jump-sphere", [] | [_] | [_, "high" | "single" | "long"]) => {
+                ("jump" | "jump-surface" | "jump-sphere", [] | [_] | [_, "high" | "single" | "long" | "glide"]) => {
                     anyhow::ensure!(buttons & button::CROSS == 0, "A jump controls its own Cross input");
                     let radius: f32 = rest.first().map_or(Ok(0.9), |radius| radius.parse())?;
                     anyhow::ensure!(radius.is_finite() && radius > 0.0, "Invalid landing radius: {step:?}");
@@ -326,6 +328,7 @@ impl Route {
                         Some(&"high") => JumpTiming::High,
                         Some(&"long") => JumpTiming::Long,
                         Some(&"single") => JumpTiming::Single,
+                        Some(&"glide") => JumpTiming::Glide,
                         _ => JumpTiming::Double,
                     };
                     Ok(Step::Jump { goal, radius, timing, buttons, along_surface: *action != "jump" })
@@ -526,8 +529,8 @@ impl Route {
                         }
                     };
                     // A tilting platform can briefly lose contact during jump wind-up.
-                    // Wait until the scripted Cross input has run before judging the touchdown.
-                    if duration > timing.last_press() && jump.airborne && supported {
+                    // Give the jump input time to take effect before judging the touchdown.
+                    if duration > timing.landing_check_after() && jump.airborne && supported {
                         if !at_goal(radius.max(2.0)) {
                             println!("RC_QA {{\"event\":\"route_miss\",\"level\":{level},\"tick\":{tick},\"index\":{},\"pos\":{pos:?}}}", self.reached);
                             self.abort();
@@ -990,6 +993,13 @@ mod tests {
         assert!(Route::parse("wait landing 180 location 450 420 120 NaN").is_err());
         let long = Route::parse("jump 615.7 139.17 57 1.4 long").unwrap();
         assert!(matches!(long.steps[0], Step::Jump { timing: JumpTiming::Long, .. }));
+        let glide = Route::parse("jump 398 237.75 162.04 3 glide").unwrap();
+        let Step::Jump { timing: timing @ JumpTiming::Glide, .. } = glide.steps[0] else {
+            panic!("expected a glide");
+        };
+        assert!(!timing.holds_cross(17));
+        assert!(timing.holds_cross(29));
+        assert!(timing.holds_cross(100));
     }
 
     #[test]
