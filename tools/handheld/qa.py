@@ -808,6 +808,13 @@ BRANCHES = {
         'RC_QA_TICKS': '5500', 'RC_QA_CAPTURE_EVERY': '28', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-to-fourth.txt'),
     }, {26}),
+    'jamming-array-north-crank': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '474.91,265.42,500,3.0',
+        'RC_GIVE_ITEMS': '10,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '4400', 'RC_QA_CAPTURE_EVERY': '22', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '0118,0a79,0c8e', 'RC_MOBY_TRACE_EVERY': '18', 'RC_MOBY_PV': '34,48',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-north-crank.txt'),
+    }, {26}),
     'jamming-array-spinner-knockback': (26, {
         'RC_SCENES': '0', 'RC_HERO_AT': '474.91,265.42,500,3.0',
         'RC_GIVE_ITEMS': '10,30', 'RC_ITEM_ROWS': '30:60',
@@ -889,6 +896,14 @@ MILESTONES = {
              match=dict(event='route_gate', level=26, label='fourth-crank-complete')),
         dict(label='the fourth transponder is destroyed',
              match=dict(event='route_gate', level=26, label='fourth-node-destroyed')),
+    ],
+    'jamming-array-north-crank': [
+        dict(label='Ratchet defeats the north crank guard',
+             match=dict(event='route_gate', level=26, label='north-crank-guard-111')),
+        dict(label='Ratchet engages the north crank',
+             match=dict(event='route_gate', level=26, label='north-crank-held')),
+        dict(label='Ratchet fully turns the north crank',
+             match=dict(event='route_gate', level=26, label='north-crank-complete')),
     ],
     'jamming-array-spinner-knockback': [
         dict(label='the north crank guard is knocked back', match=dict(event='actor', level=26, moby_class='0x0c8e', index=103, state=7)),
