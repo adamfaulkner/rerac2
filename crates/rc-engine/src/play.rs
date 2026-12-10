@@ -548,6 +548,8 @@ fn tick(
                 // Items 2 / 3 (the Heli-Pack, the Thruster-Pack): Clank on the back (`0x1a7b02`, `0x1a7a11`).
                 if i == 2 || i == 3 { p.game.clank = true; }
                 if i == 3 { p.game.thruster = true; }
+                // Endako's Grind Boots reward also enables the rail probe.
+                if i == 0x14 { p.game.grind_boots = true; }
                 let Some(b) = p.game.items.get_mut(i as usize) else { continue };
                 *b = 1;
                 if let Some(r) = rc_game::hero::items::row(&p.game, i).filter(|r| r.ammo) {

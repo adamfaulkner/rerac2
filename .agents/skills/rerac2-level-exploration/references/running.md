@@ -63,6 +63,8 @@ A journey file in `tools/handheld/qa_routes/` contains semicolon-separated
 steps with optional `#` comments. It runs in one process with normal scenes,
 travel, checkpoints, and inventory. Start at Aranos for continuous campaign
 evidence. An isolated later start may supply the loadout brought to that level.
+For a focused rail case, carried item 20 enables the Grind Boots. Require a
+grind state beyond the entry before checking the route's reward.
 Reuse such a leg in the journey once the preceding leg reaches its entry with
 the same loadout. Put `include filename.txt` on its own line to reuse a nearby
 route file. The case records the expanded route.
