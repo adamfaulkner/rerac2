@@ -948,6 +948,10 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0118,0a79', 'RC_MOBY_TRACE_EVERY': '24', 'RC_MOBY_PV': '30,34,38',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-first-crank.txt'),
     }, {26}),
+    'jamming-array-three-transponders': (26, {
+        'RC_QA_TICKS': '5200', 'RC_QA_CAPTURE_EVERY': '85', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-three-transponders.txt'),
+    }, {26}),
     'jamming-array-west-pads': (26, {
         'RC_SCENES': '0', 'RC_HERO_AT': '445.61795,174.55524,500.1682,1.8',
         'RC_QA_TICKS': '2500', 'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_JOURNEY': '1',
@@ -1050,6 +1054,16 @@ MILESTONES = {
         dict(label='defeating the gunship completes the Siberius objective',
              match=dict(event='objective', level=7, row=0, done=True, initial=False)),
         dict(label='Ratchet regains control on Tabora', match=dict(event='route_gate', level=8, label='tabora-arrival')),
+    ],
+    'jamming-array-three-transponders': [
+        dict(label='the first transponder is destroyed',
+             match=dict(event='route_gate', level=26, label='first-transponder-destroyed')),
+        dict(label='the second transponder is destroyed',
+             match=dict(event='route_gate', level=26, label='second-transponder-destroyed')),
+        dict(label='Ratchet defeats the spinner by the third crank',
+             match=dict(event='route_gate', level=26, label='third-crank-spinner-down')),
+        dict(label='the third transponder is destroyed',
+             match=dict(event='route_gate', level=26, label='third-transponder-destroyed')),
     ],
     'jamming-array-west-pads': [
         dict(label='Ratchet lands on the second western pad',
