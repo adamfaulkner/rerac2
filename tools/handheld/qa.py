@@ -513,6 +513,8 @@ BRANCHES = {
     }, {9}),
     'dobbo-thug-leader': (9, {
         'RC_HERO_AT': '480.15,487.9,422.5,1.57', 'RC_GIVE_ITEMS': '2,13,21,36,38,30,23',
+        # The chase inputs were verified at 12 simulation ticks per render.
+        'RC_DUMP_TICKS': '12',
         'RC_QA_TICKS': '105000', 'RC_QA_CAPTURE_EVERY': '480', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'dobbo-thug-leader.txt'),
     }, {9, 22}),
