@@ -499,6 +499,13 @@ BRANCHES = {
         'RC_QA_TICKS': '2500', 'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-pads.txt'),
     }, {26}),
+    'jamming-array-fourth-transponder': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '445.45,224.78,499.63,1.11',
+        'RC_GIVE_ITEMS': '10,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '8500', 'RC_QA_CAPTURE_EVERY': '28', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '0118,0a79', 'RC_MOBY_TRACE_EVERY': '20', 'RC_MOBY_PV': '34,48',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-fourth-transponder.txt'),
+    }, {26}),
 }
 
 
@@ -523,6 +530,12 @@ MILESTONES = {
              match=dict(event='route_gate', level=26, label='array-second-outer-platform')),
         dict(label='Ratchet lands on the next western pad',
              match=dict(event='route_gate', level=26, label='array-next-outer-platform')),
+    ],
+    'jamming-array-fourth-transponder': [
+        dict(label='Ratchet fully turns the fourth crank',
+             match=dict(event='route_gate', level=26, label='fourth-crank-complete')),
+        dict(label='the fourth transponder is destroyed',
+             match=dict(event='route_gate', level=26, label='fourth-node-destroyed')),
     ],
     'aranos-opening-ladder': [
         dict(label='grounded above the first lift', match=dict(event='route_step', level=0, index=1)),
@@ -1264,7 +1277,8 @@ def main():
             mode.add_argument('--jobs', type=int, default=1, help='number of independent local cases to run concurrently')
             mode.add_argument('--offscreen', action='store_true', help='render and capture the game frame without Wayland presentation')
             mode.add_argument('--frame-exact', action='store_true')
-            mode.add_argument('--ticks-per-frame', type=int, choices=range(1, 5), default=4)
+            mode.add_argument('--ticks-per-frame', type=int, choices=(1, 2, 3, 4, 8, 12), default=4,
+                              help='simulation ticks per rendered frame in frame-exact mode')
             mode.add_argument('--journey', type=lambda p: Path(p).resolve(strict=True), help='drive one controller route across levels in a single game session')
             mode.add_argument('--journey-feed', type=lambda p: Path(p).resolve(strict=True),
                               help='wait for numbered route continuations in this directory while authoring a journey')

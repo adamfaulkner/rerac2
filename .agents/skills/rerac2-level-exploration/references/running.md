@@ -28,6 +28,9 @@ own budgets based on input and milestone timing. Pass `--ticks` to cap them. Use
 `--levels 0-1,5,22,25 --ticks 1280` without `--branches` for a short entry
 pilot. The exact-tick survey batches four simulation ticks per rendered
 frame. Use `--ticks-per-frame 1` to isolate the timing of a visual finding.
+Use `--offscreen` with `--ticks-per-frame 12` for reconnaissance and routes
+that pass at that cadence. Keep timing-sensitive routes at the default four
+ticks per frame. The Tabora lava jump is sensitive to this change.
 The handheld runs on the real game clock.
 
 Use `--offscreen` to give parallel workers private render targets. Their

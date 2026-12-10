@@ -1,0 +1,16 @@
+# Start at the last western pad with the Heavy Lancer. Return to the pad to fire within range.
+walk-sphere 446.72 227.05 499.95;
+fight fourth-crank-guard-38 1000 0a4e actor 0a4e 38 253;
+fight fourth-crank-guard-39 1000 0a4e actor 0a4e 39 253;
+fight fourth-crank-guard-40 1000 0a4e actor 0a4e 40 253;
+fight fourth-crank-guard-41 1000 0a4e actor 0a4e 41 253;
+fight fourth-crank-guard-42 1000 0a4e actor 0a4e 42 253;
+walk-sphere 447.36 228.80 499.97;
+pad 15:stick 0 0,16-21:press SQUARE,50:stick 0 0,51-56:press SQUARE,88:stick 0 0;
+wait fourth-crank-engaged 220 actor 0118 12 2;
+turn-crank fourth-crank-complete 1100 actor 0118 12 4;
+walk-sphere 447.01 227.98 500.00;
+walk-sphere 445.80 224.88 499.65;
+pad 0-10:press TRIANGLE,11-22:press TRIANGLE+UP,38:stick 0 0;
+pad 0-174:press L1,18-48:rstick -.22 -.25,49:rstick 0 0,70-168:press L1+CIRCLE,175:stick 0 0;
+wait fourth-node-destroyed 400 actor 0a79 97 4
