@@ -11,8 +11,8 @@ const MENU_OPEN_LIMIT_TICKS: u64 = 1800;
 
 #[derive(Debug)]
 enum Step {
-    Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16>, on_sphere: bool, full_stick: bool },
-    Jump { goal: V3, radius: f32, timing: JumpTiming, buttons: u32, on_sphere: bool },
+    Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16>, along_surface: bool, full_stick: bool },
+    Jump { goal: V3, radius: f32, timing: JumpTiming, buttons: u32, along_surface: bool },
     Face(f32),
     Pad(Script),
     Menu(Script),
@@ -294,9 +294,9 @@ impl Route {
                 _ => (rest, 0),
             };
             match (*action, rest) {
-                ("walk" | "walk-sphere" | "run-sphere", []) => Ok(Step::Walk {
+                ("walk" | "walk-surface" | "walk-sphere" | "run-sphere", []) => Ok(Step::Walk {
                     goal, buttons, obstacles: Vec::new(), slalom: None,
-                    on_sphere: *action != "walk", full_stick: *action == "run-sphere",
+                    along_surface: *action != "walk", full_stick: *action == "run-sphere",
                 }),
                 ("walk", ["vault", classes, options @ ..]) if buttons == 0 => {
                     let obstacles = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
@@ -305,9 +305,9 @@ impl Route {
                         ["slalom", class] => Some(i16::from_str_radix(class, 16)?),
                         _ => anyhow::bail!("Invalid route vault options: {step:?}"),
                     };
-                    Ok(Step::Walk { goal, buttons: 0, obstacles, slalom, on_sphere: false, full_stick: false })
+                    Ok(Step::Walk { goal, buttons: 0, obstacles, slalom, along_surface: false, full_stick: false })
                 }
-                ("jump" | "jump-sphere", [] | [_] | [_, "high" | "single" | "long"]) => {
+                ("jump" | "jump-surface" | "jump-sphere", [] | [_] | [_, "high" | "single" | "long"]) => {
                     anyhow::ensure!(buttons & button::CROSS == 0, "A jump controls its own Cross input");
                     let radius: f32 = rest.first().map_or(Ok(0.9), |radius| radius.parse())?;
                     anyhow::ensure!(radius.is_finite() && radius > 0.0, "Invalid landing radius: {step:?}");
@@ -317,7 +317,7 @@ impl Route {
                         Some(&"single") => JumpTiming::Single,
                         _ => JumpTiming::Double,
                     };
-                    Ok(Step::Jump { goal, radius, timing, buttons, on_sphere: *action == "jump-sphere" })
+                    Ok(Step::Jump { goal, radius, timing, buttons, along_surface: *action != "jump" })
                 }
                 _ => anyhow::bail!("Invalid route step: {step:?}"),
             }
@@ -452,9 +452,9 @@ impl Route {
                         return steer(pos, [pos[0] + yaw.cos(), pos[1] + yaw.sin(), pos[2]], forward, 0.45);
                     }
                 }
-                Step::Walk { goal, mut buttons, ref obstacles, slalom, on_sphere, full_stick } => {
+                Step::Walk { goal, mut buttons, ref obstacles, slalom, along_surface, full_stick } => {
                     let distance = dist(pos, goal);
-                    let at_destination = if on_sphere { distance <= 0.55 } else { near(pos, goal, 0.35) };
+                    let at_destination = if along_surface { distance <= 0.55 } else { near(pos, goal, 0.35) };
                     if !supported || !at_destination {
                         let progress = self.walk_progress.get_or_insert(WalkProgress { closest: distance, stalled_ticks: 0 });
                         if progress.stalled(distance) {
@@ -465,7 +465,7 @@ impl Route {
                         }
                         // Keep a running approach when the next step is a jump.
                         let run_up = matches!(self.steps.get(self.reached + 1), Some(Step::Jump { .. }));
-                        let remaining = if on_sphere { distance } else { super::horizontal(pos, goal) };
+                        let remaining = if along_surface { distance } else { super::horizontal(pos, goal) };
                         let pace = if run_up { 1.0 } else { (remaining * 1.5).min(1.0) };
                         let mut steer_to = goal;
                         if !obstacles.is_empty() {
@@ -481,7 +481,7 @@ impl Route {
                                 buttons |= button::CROSS;
                             }
                         }
-                        let input = if on_sphere && hero.gravity.mode == 2 {
+                        let input = if along_surface && hero.gravity.mode != 0 {
                             steer_on_surface(play, pos, steer_to, if full_stick { 1.0 } else { pace }, full_stick)
                         } else {
                             steer(pos, steer_to, forward, pace)
@@ -489,7 +489,7 @@ impl Route {
                         return input.press(buttons);
                     }
                 }
-                Step::Jump { goal, radius, timing, mut buttons, on_sphere } => {
+                Step::Jump { goal, radius, timing, mut buttons, along_surface } => {
                     let jump = self.jump.get_or_insert(Jump { queued: tick, takeoff: None, airborne: false });
                     if tick - jump.queued >= JUMP_LIMIT_TICKS {
                         println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"jump-stalled\",\"pos\":{pos:?}}}", self.reached);
@@ -503,10 +503,10 @@ impl Route {
                     }
                     let duration = tick - *jump.takeoff.get_or_insert(tick);
                     jump.airborne |= hero.air_ticks > 2;
-                    let on_sphere = on_sphere && hero.gravity.mode == 2;
-                    let at_goal = |r| if on_sphere { dist(pos, goal) <= r } else { near(pos, goal, r) };
+                    let along_surface = along_surface && hero.gravity.mode != 0;
+                    let at_goal = |r| if along_surface { dist(pos, goal) <= r } else { near(pos, goal, r) };
                     let steer_to_goal = |from: V3, speed: f32| {
-                        if on_sphere {
+                        if along_surface {
                             let pace = (len(hero.flat(sub(goal, from))) * speed).min(1.0);
                             steer_on_surface(play, from, goal, pace, false)
                         } else {
@@ -954,10 +954,13 @@ mod tests {
         let aim = Route::parse("aim inspector 1800 actor-ahead 09bc 341 11").unwrap();
         assert!(matches!(aim.steps[0], Step::Wait { input: WaitInput::Aim, .. }));
         assert!(Route::parse("aim inspector 1800 actor 09bc 341 2").is_err());
+        let magnetic = Route::parse("walk-surface 273.5 201.26 115.8; jump-surface 273.5 202.8 115.8 0.9 single").unwrap();
+        assert!(matches!(magnetic.steps[0], Step::Walk { along_surface: true, .. }));
+        assert!(matches!(magnetic.steps[1], Step::Jump { along_surface: true, timing: JumpTiming::Single, .. }));
         let sphere = Route::parse("walk-sphere 500 170.1 498 hold CIRCLE").unwrap();
-        assert!(matches!(sphere.steps[0], Step::Walk { on_sphere: true, buttons: button::CIRCLE, .. }));
+        assert!(matches!(sphere.steps[0], Step::Walk { along_surface: true, buttons: button::CIRCLE, .. }));
         let sphere_jump = Route::parse("jump-sphere 499.85 170.16 500.5 1.3").unwrap();
-        assert!(matches!(sphere_jump.steps[0], Step::Jump { on_sphere: true, timing: JumpTiming::Double, .. }));
+        assert!(matches!(sphere_jump.steps[0], Step::Jump { along_surface: true, timing: JumpTiming::Double, .. }));
         let carried_jump = Route::parse("jump 677.4 385.75 114.95 1.7 high hold CIRCLE").unwrap();
         assert!(matches!(carried_jump.steps[0], Step::Jump { buttons: button::CIRCLE, timing: JumpTiming::High, .. }));
         assert!(Route::parse("jump 677.4 385.75 114.95 hold CROSS").is_err());
