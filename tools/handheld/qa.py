@@ -469,6 +469,15 @@ BRANCHES = {
             'wait dobbo-swingshot-equipped 360 actor 00d0 -1 1'
         ),
     }, {9}),
+    'dobbo-hover-pad-ride': (9, {
+        'RC_HERO_AT': '312.68936,570.976,371.4,1.57', 'RC_GIVE_ITEMS': '2',
+        'RC_QA_TICKS': '800', 'RC_QA_CAPTURE_EVERY': '18', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'wait dobbo-hover-pad-started 150 actor 0e84 321 2;'
+            'wait dobbo-hover-pad-arrived 340 actor 0e84 321 3;'
+            'wait dobbo-rider-at-top 95 location 312.689 571.7 394.95 1.8'
+        ),
+    }, {9}),
     'feltzin-cruiser-assault': (5, {
         'RC_QA_TICKS': '22000', 'RC_QA_CAPTURE_EVERY': '80', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': (
@@ -913,6 +922,14 @@ MILESTONES = {
     'dobbo-pause-swingshot': [
         dict(label='the pause menu equips the Swingshot and returns field controls',
              match=dict(event='route_gate', level=9, label='dobbo-swingshot-equipped')),
+    ],
+    'dobbo-hover-pad-ride': [
+        dict(label='the hover pad moves after Ratchet boards it',
+             match=dict(event='route_gate', level=9, label='dobbo-hover-pad-started')),
+        dict(label='the native hover pad reaches its upper stop',
+             match=dict(event='route_gate', level=9, label='dobbo-hover-pad-arrived')),
+        dict(label='Ratchet stays grounded on the pad at the upper stop',
+             match=dict(event='route_gate', level=9, label='dobbo-rider-at-top')),
     ],
     'feltzin-cruiser-assault': [
         dict(label='the authored cruiser assault objective completes in Feltzin',
