@@ -357,7 +357,7 @@ impl GameState {
 
     /// The level start (`0x2a3b88`, `0x304660`): level `level` with this level's state fresh and the game's kept (the
     /// bolts, the health and the XP, the items, the missions, the scenes seen, the help slots' counts). The per-level
-    /// save bytes (`0x19b4a8 + level·0x400`) are one level's here: a level visited again starts as new.
+    /// save bytes (`0x19b4a8 + level·0x400`) are one level's here. The level loader reseeds the random stream.
     pub fn enter_level(&mut self, level: i32) {
         let old = std::mem::take(self);
         *self = GameState {
@@ -368,7 +368,6 @@ impl GameState {
             bolt_bank: old.bolt_bank,
             xp_bank: old.xp_bank,
             xp: old.xp,
-            rng: old.rng,
             clank: old.clank,
             thruster: old.thruster,
             charge_boots: old.charge_boots,

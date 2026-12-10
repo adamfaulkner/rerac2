@@ -70,3 +70,24 @@ impl Rng {
         ps2v::mul(ps2v::mul(ps2v::itof0(k), 0x4049_0fdb), 0x3a00_0000)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Rng;
+    use crate::game::GameState;
+
+    #[test]
+    fn level_entry_reseeds_the_stream_and_carries_story_flags() {
+        let mut game = GameState::default();
+        game.enter_level(18);
+        game.flags[0x9f] = 1;
+        for _ in 0..16 {
+            game.rng.rand();
+        }
+        assert_ne!(game.rng, Rng::default());
+
+        game.enter_level(23);
+        assert_eq!(game.rng, Rng::default());
+        assert_eq!(game.flags[0x9f], 1);
+    }
+}
