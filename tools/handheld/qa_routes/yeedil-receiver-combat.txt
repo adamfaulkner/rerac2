@@ -1,0 +1,11 @@
+# Possess the Receiver Bot across the gap from the tank-room approach.
+wait yeedil-possession-approach 1700 playable 20;
+face 1.60;
+pad 45:stick 0 0;
+pad 0-120:press CIRCLE,121:stick 0 0;
+wait yeedil-next-receiver-possessed 180 actor 0ee1 446 7;
+
+# Advance into combat range and wait for a Protopet to enter its death animation.
+walk 400.72 368.81 105.92;
+walk 398.1 376.35 105.94;
+fight yeedil-west-first-protopet-defeated 600 0b69+0d0f actor 0b69 265 17
