@@ -501,9 +501,21 @@ pub fn dev() -> u8 {
 }
 
 impl Board {
+    fn solution_node(&self) -> i16 {
+        if self.off == 0 { self.path_at(self.progress as i32 + 1) as i16 } else { self.prev }
+    }
+
+    /// Controller input for the next step of the board's solution. The board must have settled
+    /// before its normal input handler can accept the move.
+    pub fn solution_stick(&self) -> Option<[f32; 2]> {
+        if self.state != 2 || self.timer == 0 { return None; }
+        let (up, left) = self.screen_angle(i32::from(self.solution_node())).sin_cos();
+        Some([-left, -up])
+    }
+
     /// `RC_HACKER=2`: the pick the path's next node (back first when off it).
     fn auto_pick(&mut self) -> bool {
-        self.cursor = if self.off == 0 { self.path_at(self.progress as i32 + 1) as i16 } else { self.prev };
+        self.cursor = self.solution_node();
         true
     }
 }
