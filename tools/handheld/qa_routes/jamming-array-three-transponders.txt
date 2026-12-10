@@ -1,0 +1,50 @@
+include jamming-array-first-crank.txt
+
+# Cross the lower western rim to reach the third transponder approach.
+walk-sphere 500.000 175.281 483.327;
+walk-sphere 499.006 175.587 482.906;
+jump-sphere 495.02 176.81 481.89 1.2;
+jump-sphere 494.35 178.49 482.58 1.25 high;
+walk-sphere 492.476 179.477 482.159;
+walk-sphere 490.597 179.928 482.552;
+walk-sphere 488.716 180.487 483.038;
+jump-sphere 487.782 182.671 481.417 1.45 high;
+jump-sphere 486.837 181.755 482.986 1.3 high;
+walk-sphere 485.879 180.993 484.608;
+walk-sphere 484.006 182.717 484.439;
+jump-sphere 484.005 184.438 482.716 1.35 high;
+jump-sphere 483.641 186.699 480.28 1.45 high;
+walk-sphere 482.113 189.404 480.884;
+walk-sphere 479.262 191.875 482.575;
+walk-sphere 479.254 193.107 482.044;
+walk-sphere 479.255 194.377 481.608;
+walk-sphere 479.196 195.661 481.207;
+walk-sphere 479.150 196.976 480.908;
+walk-sphere 479.127 198.313 480.723;
+walk-sphere 479.096 199.662 480.623;
+walk-sphere 479.111 201.014 480.661;
+jump-sphere 478.96 200 478.22 1.45 high;
+jump-sphere 484.12 200 474.18 1.65 high;
+walk-sphere 484.40 200 474.7;
+walk-sphere 485.23 200 474.13;
+jump-sphere 489.30 200 472.10 1.55 high;
+walk-sphere 490.72 200 471.49;
+jump-sphere 495.55 201.04 470.42 1.55 high;
+walk-sphere 497.01 203.12 470.39;
+walk-sphere 498.0 204.68 470.44;
+jump-sphere 499.01 207.71 471.24 1.3 high;
+
+# Clear the patrol and spinner before taking the third crank.
+fight third-crank-critter-first 650 0a4e actor 0a4e 55 253;
+fight third-crank-critter-second 650 0a4e actor 0a4e 56 253;
+fight third-crank-critter-third 650 0a4e actor 0a4e 57 253;
+fight third-crank-spinner-down 1250 0c8e actor 0c8e 114 253;
+
+# Raise the third transponder, then walk back into range to shoot it.
+walk-sphere 500.08 209.76 471.88;
+pad 15:stick 0 0,16-22:press SQUARE,23:stick 0 0;
+wait third-crank-held 180 actor 0118 11 2;
+turn-crank third-crank-complete 980 actor 0118 11 4;
+walk-sphere 500.25 207.1 471.12 hold CIRCLE;
+pad 0-120:press CIRCLE,125:stick 0 0;
+wait third-transponder-destroyed 450 actor 0a79 93 4
