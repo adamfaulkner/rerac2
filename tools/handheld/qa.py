@@ -795,6 +795,11 @@ BRANCHES = {
             'pad 40:stick 0 0'
         ),
     }, {18, 23}),
+    'damosel-freight-rail-grind': (18, {
+        'RC_HERO_AT': '504.268,393.7,99.55,1.5708', 'RC_GIVE_ITEMS': '2,20',
+        'RC_QA_TICKS': '3600', 'RC_QA_CAPTURE_EVERY': '10', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': 'wait damosel-grind-approach 1000 playable 18;pad 195:stick 0 0',
+    }, {18}),
     'grelbin-ice-field-mystic': (19, {
         'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-ice-field-mystic.txt'),
@@ -1516,6 +1521,10 @@ MILESTONES = {
              match=dict(event='route_gate', level=18, label='damosel-launch-scene')),
         dict(label='Giant Clank is controllable on the moon',
              match=dict(event='route_gate', level=23, label='damosel-moon-arrival')),
+    ],
+    'damosel-freight-rail-grind': [
+        dict(label='Ratchet keeps grinding along the Damosel freight rail',
+             match=dict(event='view', level=18, state=39), minimum=dict(tick=160)),
     ],
     'grelbin-ice-field-mystic': [
         dict(label='Ratchet reaches the ice field from the ship',
