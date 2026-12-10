@@ -1,0 +1,11 @@
+include damosel-freight-curved-rail.txt
+
+# Drop onto the passing train and jump back onto the outer track.
+wait damosel-curved-rail-end 36 rail-at 17 487.823 306.68 102.992 1.0;
+pad 36:stick 0 0;
+pad 0-20:press CROSS,0-20:stick -.48 -.40,21:stick 0 0,54:stick 0 0;
+wait damosel-outer-train-track 180 rail-at 3 487.5969 327.8 102.15 .26;
+
+# Jump sideways before the train on the neighboring track reaches Ratchet.
+pad 0-8:press CROSS,0-16:stick 1 0,17:stick 0 0,50:stick 0 0;
+wait damosel-middle-train-track 120 rail-at 1 491.64 339.3 102.15 11;
