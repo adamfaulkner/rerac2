@@ -405,6 +405,13 @@ impl Moby {
         }
     }
 
+    /// Advance the original halfword state timer, which holds at `0xffff` (−1).
+    pub(crate) fn advance_state_timer(&mut self) {
+        if self.state_ticks != -1 {
+            self.state_ticks = self.state_ticks.wrapping_add(1);
+        }
+    }
+
     /// Drawn through the engine's per-moby slots rather than its placed instance: created at run time, or showing a
     /// break piece (the placed instances draw the whole model only).
     pub fn slot_drawn(&self) -> bool { self.instance.is_none() || self.piece.is_some() }

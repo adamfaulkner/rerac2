@@ -1510,7 +1510,7 @@ pub(super) fn tail(w: &mut MobyWorld, id: usize, ctx: &Ctx) {
         countdown(&mut t);
         m.set_pv_s(off, t as i16);
     }
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
     crate::moby::joint_aim::aim(w, id, AIM, id, 4, 0.03, 0.3);
     crate::moby::joint_aim::head(w, ctx, id, AIM, 4, 3.5);
 }

@@ -451,7 +451,7 @@ fn tail(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let down = |m: &mut Moby, k: usize| { let mut t = m.pv_i(k); let d = countdown(&mut t); m.set_pv_i(k, t); d };
     if down(m, T24C) && m.pv_i(S_KIND) != 2 { down(m, T248); }
     down(m, T240);
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
     if down(m, T250) { let r = m.pv_f(REACH0); m.set_pv_f(REACH, r); }
     let mut at = m.pos;
     at[2] -= 0.2;

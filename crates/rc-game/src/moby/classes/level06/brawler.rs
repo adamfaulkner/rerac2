@@ -627,7 +627,7 @@ fn tail(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     ai::flash(&mut w.mobys[id], FLASH);
     w.mobys[id].count_s(T24A);
     let m = &mut w.mobys[id];
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
     let g = ai::ground_z(ctx, 0.5, w.mobys[id].pos, 0);
     let m = &mut w.mobys[id];
     if (m.pos[2] - g).abs() < 10.0 {

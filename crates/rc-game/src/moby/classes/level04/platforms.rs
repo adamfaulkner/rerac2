@@ -120,7 +120,7 @@ pub fn update_0968(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         _ => {}
     }
     let m = &mut w.mobys[id];
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
     w.changed = true;
 }
 

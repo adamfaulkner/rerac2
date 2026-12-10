@@ -252,5 +252,5 @@ pub fn update_0fec(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     }
     let m = &mut w.mobys[id];
     ai::flash(m, 0x50);
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
 }

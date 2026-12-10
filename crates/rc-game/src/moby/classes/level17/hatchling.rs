@@ -630,7 +630,7 @@ fn tail(w: &mut MobyWorld, id: usize, ctx: &Ctx) {
     w.mobys[id].count_i(T_REST);
     w.mobys[id].count_s(T_LEAP);
     let m = &mut w.mobys[id];
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
     crate::moby::joint_aim::head(w, ctx, id, HEAD_AIM, 1, 2.5);
 }
 

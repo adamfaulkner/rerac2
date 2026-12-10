@@ -289,7 +289,7 @@ pub fn update_0bb8(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     crate::moby::joint_aim::aim(w, id, C_AIM1, id, 1, k, d);
     crate::moby::joint_aim::aim(w, id, C_AIM0, id, 0, k, d);
     let m = &mut w.mobys[id];
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
 }
 
 fn states(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
