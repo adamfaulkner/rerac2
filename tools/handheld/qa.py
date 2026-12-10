@@ -768,6 +768,11 @@ BRANCHES = {
         'RC_QA_TICKS': '2300', 'RC_QA_CAPTURE_EVERY': '38', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'boldan-entrance-switch.txt'),
     }, {13}),
+    'boldan-silver-city': (13, {
+        'RC_HERO_AT': '284.4,423.1,113.65,3.14', 'RC_GIVE_ITEMS': '3,19,20',
+        'RC_QA_TICKS': '4300', 'RC_QA_CAPTURE_EVERY': '42', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'boldan-silver-city.txt'),
+    }, {13}),
     'boldan-wall-camera': (13, {
         'RC_SCENES': '0', 'RC_HERO_AT': '322.5,304.9,178.2,0',
         'RC_GIVE_ITEMS': '19,10', 'RC_QA_TICKS': '210',
@@ -1573,6 +1578,14 @@ MILESTONES = {
              match=dict(event='objective', level=13, row=1, done=True, initial=False)),
         dict(label='Ratchet crosses the open main entrance',
              match=dict(event='route_gate', level=13, label='boldan-main-entrance-crossed')),
+    ],
+    'boldan-silver-city': [
+        dict(label='Ratchet rides the lift to the city ladder',
+             match=dict(event='route_gate', level=13, label='boldan-city-lift-top')),
+        dict(label='climbing the ladder completes Explore Silver City',
+             match=dict(event='objective', level=13, row=2, done=True, initial=False)),
+        dict(label='Ratchet reaches the walkable landing in Silver City',
+             match=dict(event='route_gate', level=13, label='boldan-silver-city-walkable')),
     ],
     'boldan-wall-camera': [
         dict(label='walkway finishes rotating',
