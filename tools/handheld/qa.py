@@ -645,6 +645,11 @@ BRANCHES = {
         'RC_QA_TICKS': '3600', 'RC_QA_CAPTURE_EVERY': '35', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'yeedil-receiver-combat.txt'),
     }, {20}),
+    'yeedil-laboratory-cinematic': (20, {
+        'RC_HERO_AT': '702,595,386.15,3.14',
+        'RC_QA_TICKS': '19000', 'RC_QA_CAPTURE_EVERY': '80', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'yeedil-laboratory-cinematic.txt'),
+    }, {20}),
     'yeedil-protopet-floors': (20, {
         'RC_HERO_AT': '175.715,607.179,385.8292,1.57', 'RC_GIVE_ITEMS': '3,30,42,37',
         'RC_ITEM_ROWS': '37:76', 'RC_MOBY_TRACE': '11e0', 'RC_MOBY_PV': '1858', 'RC_MOBY_TRACE_EVERY': '60',
@@ -1432,6 +1437,12 @@ MILESTONES = {
              match=dict(event='route_gate', level=20, label='yeedil-next-receiver-possessed')),
         dict(label='the possessed Receiver Bot defeats a Protopet with its gun',
              match=dict(event='route_gate', level=20, label='yeedil-west-first-protopet-defeated')),
+    ],
+    'yeedil-laboratory-cinematic': [
+        dict(label='entering the laboratory completes the headquarters objective',
+             match=dict(event='objective', level=20, row=1, done=True, initial=False)),
+        dict(label='the laboratory scenes return Ratchet to the boss approach',
+             match=dict(event='route_gate', level=20, label='yeedil-laboratory-controls')),
     ],
     'yeedil-protopet-floors': [
         dict(label='the first arena floor breaks', match=dict(event='actor', level=20, moby_class='0x11e0', pvar_1858=1)),

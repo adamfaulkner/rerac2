@@ -1,0 +1,9 @@
+# Enter the laboratory trigger from the service corridor.
+wait yeedil-laboratory-approach 900 playable 20;
+walk 699.2 596.4 386;
+face 3.14;
+pad 0-29:stick 0 -0.65,30:stick 0 0;
+wait yeedil-laboratory-scene 1800 scene 157;
+wait yeedil-laboratory-film 8000 scene 29;
+wait yeedil-laboratory-aftermath 16000 scene 158;
+wait yeedil-laboratory-controls 1800 location 175.56 596.47 385.83 2.2
