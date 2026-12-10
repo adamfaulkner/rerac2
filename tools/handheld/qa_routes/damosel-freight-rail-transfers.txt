@@ -1,0 +1,9 @@
+wait damosel-rail-playable 500 playable 18;
+pad 337:stick 0 0;
+pad 0-7:press CROSS,0-14:stick -1 0,15:stick 0 0,61:stick 0 0;
+wait first-rail-transferred 60 rail-at 0 507.76 332 98.76 2.5;
+
+# The right rail has support by y352. Jump after reaching that section.
+wait first-rail-transfer-late 170 rail-at 0 507.76 353.1 98.76 0.45;
+pad 0-7:press CROSS,0-14:stick 1 0,15:stick 0 0,42:stick 0 0;
+wait second-rail-transferred 30 rail-at 6 510.83 362 99.0 9
