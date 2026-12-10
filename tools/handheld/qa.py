@@ -657,6 +657,18 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0f79,10ee,0f4e', 'RC_MOBY_TRACE_EVERY': '14', 'RC_MOBY_PV': '20,24,64,90,198,200,204,208,244,248,264',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'snivelak-turret-engagement.txt'),
     }, {16}),
+    'smolg-damosel-coordinates': (17, {
+        'RC_HERO_AT': '611.83,409.70,149,-2.15', 'RC_QA_STARTING_BOLTS': '40000',
+        'RC_QA_TICKS': '32000', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait smolg-seller-introduction 700 scene 137;'
+            'wait smolg-coordinates-for-sale 9000 actor 11a6 744 4;'
+            'walk 610.25 406.70 149;pad 35:stick 0 0;pad 0-7:press TRIANGLE,70:stick 0 0;'
+            'wait smolg-coordinates-sale-started 400 scene 138;'
+            'wait smolg-damosel-unlocked 22000 planet 18;'
+            'wait smolg-resume-after-purchase 1200 playable 17'
+        ),
+    }, {17}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
                                  'RC_QA_WAYPOINTS': '263.5,197.6,13',
@@ -1189,6 +1201,20 @@ MILESTONES = {
              minimum=dict(tick=2700), maximum=dict(pvar_20=0x44070000)),
         dict(label='the mech destroys the first rooftop turret',
              match=dict(event='route_gate', level=16, label='snivelak-first-turret-destroyed')),
+    ],
+    'smolg-damosel-coordinates': [
+        dict(label='Ratchet starts with the exact purchase price',
+             match=dict(event='progress', level=17, bolts=40000)),
+        dict(label='the dockside seller introduces the coordinates',
+             match=dict(event='route_gate', level=17, label='smolg-seller-introduction')),
+        dict(label='the Damosel unlock completes the docked ships objective',
+             match=dict(event='objective', level=17, row=2, done=True, initial=False)),
+        dict(label='the seller charges the full 40,000 bolts',
+             match=dict(event='progress', level=17, bolts=0)),
+        dict(label='the native coordinates sale scene plays',
+             match=dict(event='route_gate', level=17, label='smolg-coordinates-sale-started')),
+        dict(label='field controls return on Smolg',
+             match=dict(event='route_gate', level=17, label='smolg-resume-after-purchase')),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),
