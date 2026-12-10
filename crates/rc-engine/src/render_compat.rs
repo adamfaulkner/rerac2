@@ -42,6 +42,12 @@ impl Plugin for NativeRenderPlugin {
         #[cfg(any(not(feature = "gles"), target_arch = "wasm32"))]
         let creation = RenderCreation::Automatic(Box::new(settings));
         app.add_plugins(RenderPlugin { render_creation: creation, synchronous_pipeline_compilation, ..default() });
+        // QA screenshots use GL buffer mapping and destruction, which need the same context.
+        if synchronous_pipeline_compilation {
+            if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
+                render.insert_resource(bevy::render::view::screenshot::SynchronousScreenshotReadback);
+            }
+        }
     }
 }
 
