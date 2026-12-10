@@ -621,6 +621,19 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0d8a', 'RC_MOBY_TRACE_EVERY': '35', 'RC_MOBY_PV': '140,188',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-infiltrator.txt'),
     }, {11}),
+    'joba-levitator-purchase': (11, {
+        'RC_HERO_AT': '253.68326,547.6151,118.83049,1.94', 'RC_QA_STARTING_BOLTS': '20000',
+        'RC_QA_TICKS': '15000', 'RC_QA_CAPTURE_EVERY': '65', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait joba-levitator-introduction 700 scene 107;'
+            'wait joba-levitator-offered 6500 actor 0e95 571 4;'
+            'walk 252.62 549.70 118.83;pad 30:stick 0 0;'
+            'pad 0-4:press TRIANGLE,75:stick 0 0;'
+            'wait joba-levitator-sale 600 scene 108;'
+            'wait joba-levitator-awarded 7000 item 8;'
+            'wait joba-levitator-field 900 playable 11'
+        ),
+    }, {11}),
     'joba-hoverbike-entry': (11, {
         'RC_SCENES': '0', 'RC_HERO_AT': '495,311.7,100.52,-1.4',
         'RC_QA_TICKS': '300', 'RC_QA_CAPTURE_EVERY': '12',
@@ -1177,6 +1190,20 @@ MILESTONES = {
         dict(label='the native Infiltrator objective completes', match=dict(event='objective', level=11, row=2, done=True, initial=False)),
         dict(label='Ratchet earns the Infiltrator', match=dict(event='route_gate', level=11, label='joba-infiltrator-awarded')),
         dict(label='Ratchet returns from the arena', match=dict(event='route_gate', level=11, label='joba-arena-resort-playable')),
+    ],
+    'joba-levitator-purchase': [
+        dict(label='Ratchet starts with the exact Levitator price',
+             match=dict(event='progress', level=11, bolts=20000)),
+        dict(label='the seller offers the Levitator after the introduction',
+             match=dict(event='route_gate', level=11, label='joba-levitator-offered')),
+        dict(label='the purchased Levitator completes the objective',
+             match=dict(event='objective', level=11, row=1, done=True, initial=False)),
+        dict(label='the seller charges the full 20,000 bolts',
+             match=dict(event='progress', level=11, bolts=0)),
+        dict(label='the native purchase scene plays',
+             match=dict(event='route_gate', level=11, label='joba-levitator-sale')),
+        dict(label='Ratchet regains field control after the sale',
+             match=dict(event='route_gate', level=11, label='joba-levitator-field')),
     ],
     'joba-hoverbike-entry': hoverbike_milestones(11),
     'todano-ship-ramp': [
