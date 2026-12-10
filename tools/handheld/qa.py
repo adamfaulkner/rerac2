@@ -526,7 +526,7 @@ BRANCHES = {
     'snivelak-turret-engagement': (16, {
         'RC_HERO_AT': '632.35,523.75,100.08,3.14', 'RC_GIVE_ITEMS': '3,13,19,37', 'RC_ITEM_ROWS': '37:76',
         'RC_QA_TICKS': '13000', 'RC_QA_CAPTURE_EVERY': '44', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
-        'RC_MOBY_TRACE': '0f79,10ee,0f4e', 'RC_MOBY_TRACE_EVERY': '28', 'RC_MOBY_PV': '20,24,64,90,198,200,204,208,244,248,264',
+        'RC_MOBY_TRACE': '0f79,10ee,0f4e', 'RC_MOBY_TRACE_EVERY': '14', 'RC_MOBY_PV': '20,24,64,90,198,200,204,208,244,248,264',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'snivelak-turret-engagement.txt'),
     }, {16}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
@@ -940,6 +940,12 @@ MILESTONES = {
         dict(label='Ratchet reaches the rooftop turret', match=dict(event='route_gate', level=16, label='snivelak-roof-turret')),
         dict(label='the mech reaches its waypoint and switches to the attack',
              match=dict(event='route_gate', level=16, label='snivelak-mech-attacks-turret')),
+        dict(label='the mech fires a missile toward the rooftop',
+             match=dict(event='actor', level=16, moby_class='0x0f4e', state=0)),
+        # The turret mounts with 592 HP remaining. Its health pvar is a positive f32 stored as bits.
+        dict(label='turret fire reduces the mech’s health',
+             match=dict(event='actor', level=16, moby_class='0x0f79', index=328),
+             minimum=dict(tick=2700), maximum=dict(pvar_20=0x4413e000)),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),

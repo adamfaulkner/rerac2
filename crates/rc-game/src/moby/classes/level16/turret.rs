@@ -227,7 +227,8 @@ fn fire(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let barrel = m.pv_i(pv::BARREL);
     let muzzle = add(to_world(BARRELS[(barrel & 1) as usize], &m.rows), m.pos);
     let aim = add(to_world(AIM, &m.rows), m.pos);
-    let (cam, fwd) = (ctx.host.camera_pos(), ctx.host.camera_rows()[0]);
+    // The crosshair is centered on the mounted turret's script camera.
+    let (cam, [fwd, _, _]) = ctx.game.cameras.last_view;
     let near = add(scale(fwd, 2.0), cam);
     let far = add(scale(fwd, 120.0), cam);
     let had = w.mobys[id].has_collision;
