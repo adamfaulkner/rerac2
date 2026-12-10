@@ -706,6 +706,18 @@ BRANCHES = {
             'wait todano-figure-exchange-finished 1200 playable 12'
         ),
     }, {12}),
+    'todano-rocket-silo-hacker': (12, {
+        'RC_HERO_AT': '227.74,225.90,158.95,3.14', 'RC_GIVE_ITEMS': '2,51',
+        'RC_QA_TICKS': '3800', 'RC_QA_CAPTURE_EVERY': '60', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait todano-hacker-approach 2000 playable 12;'
+            'pad 35:stick 0 0;walk 226.67 225.90 158.96;'
+            'pad 0-5:press TRIANGLE,10:stick 0 0;'
+            'hack todano-silo-panel-solved 1300 actor 0b29 427 8;'
+            'wait todano-silo-field-open 600 flag 34;'
+            'wait todano-silo-hacker-controls-return 600 playable 12'
+        ),
+    }, {12}),
     'boldan-magnetic-wall': (13, {
         'RC_SCENES': '0', 'RC_HERO_AT': '322.5,304.9,178.2,0',
         'RC_GIVE_ITEMS': '19,10', 'RC_QA_TICKS': '276',
@@ -1412,6 +1424,14 @@ MILESTONES = {
         dict(label='Ratchet regains control after the exchange',
              match=dict(event='route_gate', level=12, label='todano-figure-exchange-finished')),
     ],
+    'todano-rocket-silo-hacker': [
+        dict(label='controller input completes the native Hacker board',
+             match=dict(event='route_gate', level=12, label='todano-silo-panel-solved')),
+        dict(label='solving the panel opens the rocket silo forcefield',
+             match=dict(event='route_gate', level=12, label='todano-silo-field-open')),
+        dict(label='Ratchet regains control after the board closes',
+             match=dict(event='route_gate', level=12, label='todano-silo-hacker-controls-return')),
+    ],
     'boldan-magnetic-wall': [
         dict(label='Ratchet triggers the walkway rotation',
              match=dict(event='actor', level=13, index=571, moby_class='0x0d65', state=2)),
@@ -1638,7 +1658,7 @@ def plan_cases(args):
             raise SystemExit('Set one starting level and use a journey filename with lowercase letters, digits and hyphens.')
         route = read_route(journey)
         destinations = re.findall(
-            r'(?:^|;)\s*(?:(?:wait|engage|travel|electrolyze)\s+\S+\s+\d+|fight\s+\S+\s+\d+\s+\S+)'
+            r'(?:^|;)\s*(?:(?:wait|engage|travel|electrolyze|hack)\s+\S+\s+\d+|fight\s+\S+\s+\d+\s+\S+)'
             r'\s+playable\s+(\d+)\s*(?=;|$)', route,
         )
         required = {level, *map(int, destinations)}

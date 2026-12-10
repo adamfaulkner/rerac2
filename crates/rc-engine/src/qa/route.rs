@@ -50,6 +50,7 @@ enum WaitInput {
     Race,
     Travel,
     Electrolyzer,
+    Hacker,
     Fight(Vec<i16>),
     Shoot { class: i16, placement: i32, height: f32, range: f32 },
     GrabLedge,
@@ -225,7 +226,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "aim" | "engage" | "race" | "travel" | "electrolyze" | "fight" | "shoot" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "race" | "travel" | "electrolyze" | "hack" | "fight" | "shoot" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -238,6 +239,7 @@ impl Route {
                     ("travel", ["playable", ..]) => (WaitInput::Travel, condition),
                     ("travel", _) => anyhow::bail!("Travel needs a playable destination"),
                     ("electrolyze", _) => (WaitInput::Electrolyzer, condition),
+                    ("hack", _) => (WaitInput::Hacker, condition),
                     ("grab-ledge", ["hanging", ..]) => (WaitInput::GrabLedge, condition),
                     ("grab-ledge", _) => anyhow::bail!("A ledge grab needs a hanging location"),
                     ("shimmy", ["hanging", ..]) => (WaitInput::Shimmy, condition),
@@ -405,6 +407,9 @@ impl Route {
                                 WaitInput::Race if traversing => race_input(play, forward, collision),
                                 WaitInput::Travel => travel_input(play, condition),
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
+                                WaitInput::Hacker if puzzle => play.game.hacker.board.as_ref()
+                                    .and_then(rc_game::hacker::Board::solution_stick)
+                                    .map_or(neutral, |[x, y]| neutral.stick(x, y)),
                                 WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
                                 WaitInput::Shoot { class, placement, height, range } if traversing =>
                                     aimed_shot(play, collision, *class, *placement, *height, *range),
