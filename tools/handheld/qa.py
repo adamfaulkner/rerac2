@@ -869,6 +869,11 @@ BRANCHES = {
         'RC_QA_TICKS': '3600', 'RC_QA_CAPTURE_EVERY': '10', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': 'wait damosel-grind-approach 1000 playable 18;pad 195:stick 0 0',
     }, {18}),
+    'damosel-freight-rail-transfers': (18, {
+        'RC_HERO_AT': '508.27,243.2,111.22,1.5708', 'RC_GIVE_ITEMS': '2,20',
+        'RC_QA_TICKS': '1200', 'RC_QA_CAPTURE_EVERY': '20', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'damosel-freight-rail-transfers.txt'),
+    }, {18}),
     'damosel-freight-line-release': (18, {
         'RC_HERO_AT': '487.5969,413.56042,102.64,1.5708', 'RC_GIVE_ITEMS': '2,20',
         'RC_QA_TICKS': '600', 'RC_QA_CAPTURE_EVERY': '8', 'RC_QA_JOURNEY': '1',
@@ -1722,6 +1727,12 @@ MILESTONES = {
     'damosel-freight-rail-grind': [
         dict(label='Ratchet keeps grinding along the Damosel freight rail',
              match=dict(event='view', level=18, state=39), minimum=dict(tick=160)),
+    ],
+    'damosel-freight-rail-transfers': [
+        dict(label='Ratchet transfers to the left freight rail',
+             match=dict(event='route_gate', level=18, label='first-rail-transferred')),
+        dict(label='Ratchet transfers back to the right freight rail',
+             match=dict(event='route_gate', level=18, label='second-rail-transferred')),
     ],
     'damosel-freight-line-release': [
         dict(label='Ratchet catches the freight line',

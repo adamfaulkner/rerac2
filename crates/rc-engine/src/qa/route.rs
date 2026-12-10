@@ -72,6 +72,7 @@ enum Condition {
     Actor { class: i16, placement: i32, witness: ActorWitness },
     Location { centre: V3, radius: f32 },
     Hanging { centre: V3, radius: f32 },
+    RailAt { rail: usize, centre: V3, radius: f32 },
     TravelMenu,
 }
 
@@ -131,6 +132,13 @@ impl Condition {
                     "Route location needs finite coordinates and a positive radius");
                 if kind == "hanging" { Self::Hanging { centre, radius } } else { Self::Location { centre, radius } }
             }
+            ["rail-at", rail, x, y, z, radius] => {
+                let centre: V3 = [x.parse()?, y.parse()?, z.parse()?];
+                let radius: f32 = radius.parse()?;
+                anyhow::ensure!(centre.iter().all(|n| n.is_finite()) && radius.is_finite() && radius > 0.0,
+                    "Route rail needs finite coordinates and a positive radius");
+                Self::RailAt { rail: rail.parse()?, centre, radius }
+            }
             ["travel-menu"] => Self::TravelMenu,
             _ => anyhow::bail!("Invalid route condition {words:?}"),
         })
@@ -170,6 +178,9 @@ impl Condition {
             Self::Location { centre, radius } => traversing && play.hero.hp > 0 && !play.hero.damage.dead
                 && play.hero.grounded() && dist(centre, play.hero.pos) <= radius,
             Self::Hanging { centre, radius } => traversing && matches!(play.hero.state, 0x18..=0x1a)
+                && dist(centre, play.hero.pos) <= radius,
+            Self::RailAt { rail, centre, radius } => traversing && play.hero.hp > 0 && !play.hero.damage.dead
+                && matches!(play.hero.state, 0x27 | 0x2a) && play.hero.grind.path == rail
                 && dist(centre, play.hero.pos) <= radius,
             Self::TravelMenu => game.travel.phase == Phase::Menu,
         }
@@ -948,6 +959,11 @@ mod tests {
         assert!(Route::parse("shimmy ladder 850 location 608.1 710.87 107.6 0.55").is_err());
         let grab = Route::parse("grab-ledge dock 600 hanging 612.61 715.35 107.57 1.15").unwrap();
         assert!(grab.controls_ledge());
+        let rail = Route::parse("wait freight-transfer 120 rail-at 0 507.76 332 98.76 1.5").unwrap();
+        assert!(matches!(rail.steps[0], Step::Wait {
+            condition: Condition::RailAt { rail: 0, radius: 1.5, .. }, ..
+        }));
+        assert!(Route::parse("wait freight-transfer 120 rail-at 0 507.76 332 98.76 NaN").is_err());
         let travel = Route::parse("travel endako 4500 playable 3").unwrap();
         assert!(matches!(travel.steps[0], Step::Wait { input: WaitInput::Travel, condition: Condition::Playable(3), .. }));
         assert!(Route::parse("travel endako 4500 planet 3").is_err());
