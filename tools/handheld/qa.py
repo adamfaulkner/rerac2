@@ -1357,6 +1357,11 @@ def report(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='task', required=True)
+    objectives = sub.add_parser('objectives', help='audit mission receipts without processing screenshots')
+    objectives.add_argument('output', type=lambda p: Path(p).resolve())
+    objectives.add_argument('suites', nargs='+', type=lambda p: Path(p).resolve(strict=True),
+                            help='one or more QA run directories from the same build')
+    objectives.add_argument('--check', action='store_true', help='require a single complete campaign')
     for command in ('local', 'handheld', 'report'):
         mode = sub.add_parser(command)
         mode.add_argument('output', type=lambda p: Path(p).resolve())
@@ -1414,6 +1419,10 @@ def main():
     if args.task == 'handheld':
         from qa_transport import handheld
         handheld(args)
+    elif args.task == 'objectives':
+        from qa_objectives import report_objectives
+        if report_objectives(args.output, LEVELS, args.suites) and args.check:
+            raise SystemExit('Campaign objectives are incomplete.')
     else:
         {'local': local, 'report': report}[args.task](args)
 
