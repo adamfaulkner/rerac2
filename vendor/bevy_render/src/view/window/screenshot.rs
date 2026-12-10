@@ -88,6 +88,10 @@ pub struct Capturing;
 #[derive(Component, Default)]
 pub struct Captured;
 
+/// When present in the render world, map and release screenshot buffers on the render thread.
+#[derive(Resource)]
+pub struct SynchronousScreenshotReadback;
+
 impl Screenshot {
     /// Capture a screenshot of the provided window entity.
     pub fn window(window: Entity) -> Self {
@@ -634,6 +638,7 @@ pub(crate) fn collect_screenshots(world: &mut World) {
 
     let sender = world.resource::<RenderScreenshotsSender>().deref().clone();
     let prepared = world.resource::<RenderScreenshotsPrepared>();
+    let synchronous = world.contains_resource::<SynchronousScreenshotReadback>();
 
     for (entity, prepared) in prepared.iter() {
         let entity = *entity;
@@ -645,17 +650,24 @@ pub(crate) fn collect_screenshots(world: &mut World) {
             continue;
         };
         let buffer = prepared.buffer.clone();
+        let device = synchronous.then(|| world.resource::<RenderDevice>().clone());
 
         let finish = async move {
             let (tx, rx) = async_channel::bounded(1);
             let buffer_slice = buffer.slice(..);
-            // The polling for this map call is done every frame when the command queue is submitted.
+            // Async captures are polled by the next frame's queue submission.
             buffer_slice.map_async(wgpu::MapMode::Read, move |result| {
                 if let Err(err) = result {
                     panic!("{}", err.to_string());
                 }
                 tx.try_send(()).unwrap();
             });
+            if let Some(device) = device {
+                if let Err(err) = device.poll(wgpu::PollType::wait_indefinitely()) {
+                    error!("Failed to map screenshot: {err}");
+                    return;
+                }
+            }
             rx.recv().await.unwrap();
             let data = buffer_slice.get_mapped_range();
             // we immediately move the data to CPU memory to avoid holding the mapped view for long
@@ -697,6 +709,10 @@ pub(crate) fn collect_screenshots(world: &mut World) {
             }
         };
 
-        AsyncComputeTaskPool::get().spawn(finish).detach();
+        if synchronous {
+            bevy_tasks::block_on(finish);
+        } else {
+            AsyncComputeTaskPool::get().spawn(finish).detach();
+        }
     }
 }
