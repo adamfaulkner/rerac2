@@ -5,11 +5,12 @@ description: Build and compare native ReRAC2 rendering on an isolated local Linu
 
 Use the rootless Podman environment in
 [local porting](../../../docs/workflows/local-porting.md). Use the verified
-NTSC-U v2.00 extraction from the disc used on the RG40XX H. Allow each
-capture process to exit before starting another capture or a timing run on
-the same GPU. For campaign problems, find a focused controller replay in the
+NTSC-U v2.00 extraction from the disc used on the RG40XX H. Run paired
+backend captures and timing measurements individually on each GPU. For
+campaign problems, find a focused controller replay in the
 [level exploration skill](../rerac2-level-exploration/SKILL.md) and capture it
-under the fixed 640×480 handheld profile.
+under the fixed 640×480 handheld profile. Use the offscreen campaign runner
+for parallel cases that only need gameplay and final-frame evidence.
 
 1. Build with `podman exec rerac2-dev cargo dev-build --locked`. Keep the
    executable and its matching shaders together when freezing a reference.

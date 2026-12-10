@@ -16,9 +16,10 @@ Use the dedicated Podman environment from the repository workflow. Build with
 `cargo dev-build --features rg40xxh,qa --locked`. Run inside the container:
 
 ```sh
-RERAC2_QA_HANDHELD=1 .devcontainer/with-validation-display.sh \
+LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 \
   python3 -B tools/handheld/qa.py local work/qa/local \
-    --data work/render-validation/data-v200 --levels 0-26 --branches --frame-exact
+    --data work/render-validation/data-v200 --levels 0-26 --branches \
+    --frame-exact --offscreen --jobs 3
 python3 -B tools/handheld/qa.py report work/qa/local
 ```
 
@@ -29,12 +30,12 @@ pilot. The exact-tick survey batches four simulation ticks per rendered
 frame. Use `--ticks-per-frame 1` to isolate the timing of a visual finding.
 The handheld runs on the real game clock.
 
-Use `--jobs 3` with `--frame-exact` to run independent local cases together.
-Assign each case its own log and capture directory through the runner. Set
-`LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2` when using software GLES to keep
-each case's CPU use bounded. Run wall-clock performance measurements
-alone. A continuous journey and a physical handheld still play one case
-at a time.
+Use `--offscreen` to give parallel workers private render targets. Their
+640×480 captures include the handheld presentation shader. The runner gives
+each case its own log and capture directory and records the offscreen mode in
+`local-build.json`. Use the isolated Wayland display for regressions that need
+a real window. Run wall-clock performance measurements alone. A continuous
+journey and a physical handheld play one case at a time.
 
 ## Campaign journey
 
@@ -60,6 +61,7 @@ route file. The case records the expanded route.
 | --- | --- |
 | `walk x y z [hold CIRCLE]`, `jump x y z [radius]`, `face yaw` | Drive the normal stick and buttons. Angles use radians. |
 | `walk-sphere x y z [hold CIRCLE]` | Walk along a gravity sphere using the camera and local surface tangent. Reach the destination in three dimensions. |
+| `run-sphere x y z` | Use full stick deflection along the same tangent for bounce-pad run-ups that need the incoming speed. Follow it with a grounded landing witness. |
 | `aim LABEL TICKS actor-ahead CLASS PVAR_INDEX RANGE` | Turn toward the specified targetable actor once it comes in range and continue when Ratchet faces it. |
 | `jump-sphere x y z [RADIUS [high\|single]]` | Jump along the local gravity tangent and require a supported landing near the destination in three dimensions. |
 | `jump x y z RADIUS high` | Hold Cross longer on takeoff and press it again later for the double jump. |

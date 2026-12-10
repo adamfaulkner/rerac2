@@ -1,6 +1,6 @@
 //! Copy the finished native-size game frame to the RG40XX H swapchain in one render pass.
 
-use bevy::camera::{CameraMainTextureUsages, CameraOutputMode, ClearColorConfig, NormalizedRenderTarget};
+use bevy::camera::{CameraMainTextureUsages, CameraOutputMode, ClearColorConfig, NormalizedRenderTarget, RenderTarget};
 use bevy::core_pipeline::FullscreenShader;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
@@ -44,9 +44,13 @@ impl Plugin for DirectPresentPlugin {
     }
 }
 
-fn spawn(mut commands: Commands) {
+fn spawn(mut commands: Commands, #[cfg(feature = "qa")] output: Option<Res<crate::display::QaPresentation>>) {
+    let target = RenderTarget::default();
+    #[cfg(feature = "qa")]
+    let target = output.map_or(target, |output| RenderTarget::Image(output.0.clone().into()));
     commands.spawn((
         Camera { order: 1000, ..default() },
+        target,
         Projection::default(),
         CameraRenderGraph::new(DirectPresent),
         bevy::camera::visibility::RenderLayers::none(),

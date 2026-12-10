@@ -10,6 +10,8 @@ pub(super) struct Objectives {
     maktar_bridges_crossed: bool,
     wupash_fight_won: bool,
     wupash_arrival_complete: bool,
+    yeedil_ending_movies: u8,
+    yeedil_victory: bool,
 }
 
 struct Objective {
@@ -25,6 +27,7 @@ enum Witness {
     AranosEscape,
     MaktarBridges,
     WupashFight,
+    YeedilProtopet,
 }
 
 impl Objectives {
@@ -42,6 +45,7 @@ impl Objectives {
                 let witness = match (level, row, kind) {
                     (0, 1, 11) => Some(Witness::AranosEscape),
                     (2, 3, 6) => Some(Witness::MaktarBridges),
+                    (20, 2, 11) => Some(Witness::YeedilProtopet),
                     (25, 0, 6) => Some(Witness::WupashFight),
                     _ if missions::supports_condition(kind, arg) => Some(Witness::MissionTable),
                     _ => None,
@@ -56,6 +60,7 @@ impl Objectives {
         Ok(Self {
             entries, aranos_exit_scene_played: false, aranos_escape_complete: false,
             maktar_bridges_crossed: false, wupash_fight_won: false, wupash_arrival_complete: false,
+            yeedil_ending_movies: 0, yeedil_victory: false,
         })
     }
 
@@ -85,6 +90,22 @@ impl Objectives {
         // Wupash's first win leaves the fight directly, then lands on Maktar.
         self.wupash_arrival_complete |= self.wupash_fight_won && game.level == MAKTAR && playable;
 
+        // The Protopet mission has no completion predicate in the mission menu.
+        // Require the defeated boss, decoded frames from both movies in order,
+        // and the return from the epilogue in the same encounter.
+        if game.level == 20 && !self.yeedil_victory {
+            match (self.yeedil_ending_movies, play.qa_decoded_movie()) {
+                (0, Some(0x1e)) => self.yeedil_ending_movies = 1,
+                (1, Some(0x1f)) => self.yeedil_ending_movies = 2,
+                (2, None) if playable => {
+                    self.yeedil_victory = play.mobys.as_ref().is_some_and(|mobys| {
+                        mobys.world.mobys.iter().any(|m| m.o_class == 0x11e0 && m.pvar_index == 496 && m.state == 21)
+                    });
+                }
+                _ => {}
+            }
+        }
+
         let flags = Flags::of(game);
         for objective in &mut self.entries {
             let done = match objective.witness {
@@ -92,6 +113,7 @@ impl Objectives {
                 Witness::AranosEscape => self.aranos_escape_complete,
                 Witness::MaktarBridges => self.maktar_bridges_crossed,
                 Witness::WupashFight => self.wupash_arrival_complete,
+                Witness::YeedilProtopet => self.yeedil_victory,
             };
             let previous = objective.previous.replace(done);
             if previous != Some(done) {

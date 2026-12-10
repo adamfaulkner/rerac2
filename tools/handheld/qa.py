@@ -409,6 +409,12 @@ BRANCHES = {
             'wait hrugis-flight-remains-active 30 playable 10'
         ),
     }, {10}),
+    'yeedil-protopet-floors': (20, {
+        'RC_HERO_AT': '175.715,607.179,385.8292,1.57', 'RC_GIVE_ITEMS': '3,30,42,37',
+        'RC_ITEM_ROWS': '37:76', 'RC_MOBY_TRACE': '11e0', 'RC_MOBY_PV': '1858', 'RC_MOBY_TRACE_EVERY': '60',
+        'RC_QA_TICKS': '13500', 'RC_QA_CAPTURE_EVERY': '135', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'yeedil-protopet-floors.txt'),
+    }, {20}),
     'yeedil-final-boss-and-movies': (20, {
         'RC_HERO_AT': '175.715,607.179,385.8292,1.57', 'RC_GIVE_ITEMS': '3,44',
         'RC_QA_TICKS': '61000', 'RC_QA_CAPTURE_EVERY': '180', 'RC_QA_JOURNEY': '1',
@@ -446,6 +452,7 @@ BRANCHES = {
         'RC_QA_CAPTURE_EVERY': '4', 'RC_MOBY_TRACE': '0d65', 'RC_MOBY_TRACE_EVERY': '3',
     }, {13}),
     'aranos-prison-camera': (14, {
+        'RC_SCENES': '0',
         'RC_QA_TICKS': '250', 'RC_QA_CAPTURE_FROM': '180', 'RC_QA_CAPTURE_EVERY': '4',
         'RC_PLAY_SCRIPT': '0-120:stick 0 -1,250:stick 0 0',
     }, {14}),
@@ -487,6 +494,11 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0118,0a79', 'RC_MOBY_TRACE_EVERY': '24', 'RC_MOBY_PV': '30,34,38',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-first-crank.txt'),
     }, {26}),
+    'jamming-array-west-pads': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '445.61795,174.55524,500.1682,1.8',
+        'RC_QA_TICKS': '2500', 'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-pads.txt'),
+    }, {26}),
 }
 
 
@@ -506,6 +518,12 @@ def hoverbike_milestones(level):
 
 
 MILESTONES = {
+    'jamming-array-west-pads': [
+        dict(label='Ratchet lands on the second western pad',
+             match=dict(event='route_gate', level=26, label='array-second-outer-platform')),
+        dict(label='Ratchet lands on the next western pad',
+             match=dict(event='route_gate', level=26, label='array-next-outer-platform')),
+    ],
     'aranos-opening-ladder': [
         dict(label='grounded above the first lift', match=dict(event='route_step', level=0, index=1)),
         dict(label='checkpoint above the lift activated', match=dict(event='checkpoint', level=0)),
@@ -691,6 +709,12 @@ MILESTONES = {
         dict(label='the ship camera keeps Ratchet in pilot state after input',
              match=dict(event='view', level=10, mode=0, ship=True, state=0x31), minimum=dict(tick=1200)),
     ],
+    'yeedil-protopet-floors': [
+        dict(label='the first arena floor breaks', match=dict(event='actor', level=20, moby_class='0x11e0', pvar_1858=1)),
+        dict(label='the second arena floor breaks', match=dict(event='actor', level=20, moby_class='0x11e0', pvar_1858=2)),
+        dict(label='Ratchet defeats the Protopet after both floor breaks',
+             match=dict(event='route_gate', level=20, label='mutant-protopet-defeated')),
+    ],
     'yeedil-final-boss-and-movies': [
         dict(label='the Protopet is defeated in the arena',
              match=dict(event='route_gate', level=20, label='mutant-protopet-defeated')),
@@ -769,7 +793,7 @@ PROFILE_ON = (
 ).split()
 PROFILE_OFF = 'MSAA SHADOWS MOBY_METAL MOBY_GLOW SWAY'.split()
 LOG_FAILURE = re.compile(r'panicked at|Validation Error|GL_INVALID_|[Dd]evice (?:[Ll]ost|is lost)|out of memory'
-                         r'|chunk switch: .* (?:has no chunk|not read)')
+                         r'|Failed to map screenshot|chunk switch: .* (?:has no chunk|not read)')
 ACTOR_TRACE = re.compile(
     r'^moby trace tick (?P<tick>\d+): #(?P<index>\d+) class (?P<moby_class>0x[0-9a-f]+) '
     r'state (?P<state>\d+) sub \d+ .*? drawn (?P<drawn>\d+)(?P<tail>.*)$')
@@ -1017,20 +1041,25 @@ def case_environment(level, extra, ticks):
 
 
 def local(args):
-    if not os.environ.get('WAYLAND_DISPLAY'):
-        raise SystemExit('Run local QA inside the checkout’s isolated Wayland display.')
+    if not args.offscreen and not os.environ.get('WAYLAND_DISPLAY'):
+        raise SystemExit('Run local QA inside the checkout’s isolated Wayland display or use --offscreen.')
     args.output.mkdir(parents=True, exist_ok=True)
     data_digest = file_digest(args.data / 'extract-info.json')
     check_checkpoint_source(args.checkpoints_from, data_digest)
-    write_identity(args.output / 'local-build.json', dict(engine=str(args.engine), engine_sha256=file_digest(args.engine),
+    identity = dict(engine=str(args.engine), engine_sha256=file_digest(args.engine),
         data=str(args.data), data_manifest_sha256=data_digest,
-        frame_exact=args.frame_exact, ticks_per_frame=args.ticks_per_frame if args.frame_exact else None))
+        frame_exact=args.frame_exact, ticks_per_frame=args.ticks_per_frame if args.frame_exact else None)
+    if args.offscreen:
+        identity['offscreen'] = True
+    write_identity(args.output / 'local-build.json', identity)
     profile = {f'RC_{k}': '1' for k in PROFILE_ON} | {f'RC_{k}': '0' for k in PROFILE_OFF}
     profile.update(WGPU_BACKEND='gl', MESA_GL_VERSION_OVERRIDE='3.2', MESA_GLES_VERSION_OVERRIDE='3.1',
                    RC_AUDIO='0', RC_GFX_PRESET='original', RC_GFX_HUD='high', RC_THREADS='1',
                    WGPU_GLES_FRAMEBUFFER_REUSE='1', WGPU_GLES_SKIP_EMPTY='1', WGPU_GLES_CPU_STAGING='1',
                    RC_DETERMINISTIC='1' if args.frame_exact else '0', RC_DUMP_TICKS=str(args.ticks_per_frame),
                    RC_WINDOW_SIZE='640x480')
+    if args.offscreen:
+        profile.update(RC_HEADLESS='1', EGL_PLATFORM='surfaceless')
     libdir = subprocess.check_output(['rustc', '--print', 'target-libdir'], text=True).strip()
     profile['LD_LIBRARY_PATH'] = str(args.engine.parent / 'deps') + ':' + libdir
     env = {k: v for k, v in os.environ.items() if not k.startswith(('RC_', 'RERAC2_', 'WGPU_'))} | profile
@@ -1233,6 +1262,7 @@ def main():
             mode.add_argument('--engine', type=lambda p: Path(p).resolve(strict=True), default=ROOT / 'target/debug/rerac2')
             mode.add_argument('--data', type=lambda p: Path(p).resolve(strict=True), required=True)
             mode.add_argument('--jobs', type=int, default=1, help='number of independent local cases to run concurrently')
+            mode.add_argument('--offscreen', action='store_true', help='render and capture the game frame without Wayland presentation')
             mode.add_argument('--frame-exact', action='store_true')
             mode.add_argument('--ticks-per-frame', type=int, choices=range(1, 5), default=4)
             mode.add_argument('--journey', type=lambda p: Path(p).resolve(strict=True), help='drive one controller route across levels in a single game session')
