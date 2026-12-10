@@ -7,6 +7,7 @@ use rc_game::{hero::physics::{add, cross, dist, dot, len, scale, sub, sub_rot, u
 
 const WALK_STALL_TICKS: u16 = 720;
 const JUMP_LIMIT_TICKS: u64 = 600;
+const MENU_OPEN_LIMIT_TICKS: u64 = 1800;
 
 #[derive(Debug)]
 enum Step {
@@ -358,7 +359,17 @@ impl Route {
                 Step::Pad(script) => traversing || puzzle || !script.has_remaining(self.pad_tick),
                 _ => traversing,
             };
-            if !ready { return neutral; }
+            if !ready {
+                if matches!(step, Step::Menu(_)) && self.pad_tick == 0 {
+                    let start = *self.wait_started.get_or_insert(tick);
+                    if tick - start >= MENU_OPEN_LIMIT_TICKS {
+                        println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"menu-did-not-open\",\"pos\":{pos:?}}}", self.reached);
+                        self.abort();
+                        self.mark = Some("route_blocked");
+                    }
+                }
+                return neutral;
+            }
             match *step {
                 Step::Wait { ref label, budget, ref condition, ref input } => {
                     let start = *self.wait_started.get_or_insert(tick);
@@ -399,6 +410,7 @@ impl Route {
                     self.mark = Some("route_condition");
                 }
                 Step::Pad(ref script) | Step::Menu(ref script) => {
+                    self.wait_started = None;
                     if !menu_ended && script.has_remaining(self.pad_tick) {
                         let input = script.at(self.pad_tick);
                         self.pad_tick += 1;
