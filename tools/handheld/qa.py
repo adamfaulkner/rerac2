@@ -388,6 +388,23 @@ BRANCHES = {
         'RC_QA_TICKS': '10000', 'RC_QA_CAPTURE_EVERY': '65', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-fire-ring-door.txt'),
     }, {4}),
+    'barlow-ruined-machinery': (4, {
+        'RC_HERO_AT': '338.5,367.5,63.0,1.5708', 'RC_QA_TICKS': '7200',
+        'RC_QA_CAPTURE_EVERY': '32', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0e8b,0f9c,0d3e', 'RC_MOBY_TRACE_EVERY': '15', 'RC_MOBY_PV': '0,14',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-frozen-figure.txt'),
+    }, {4}),
+    'barlow-thermanator-purchase': (4, {
+        'RC_HERO_AT': '338.5,367.5,63.0,1.5708', 'RC_QA_STARTING_BOLTS': '12000',
+        'RC_QA_TICKS': '12500', 'RC_QA_CAPTURE_EVERY': '48', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            read_route(HERE / 'qa_routes' / 'barlow-frozen-figure.txt') + ';'
+            'wait barlow-seller-ready 300 actor 0d3e 443 4;'
+            'pad 0-7:press TRIANGLE,49:stick 0 0;'
+            'wait barlow-thermanator-sale-scene 300 scene 60;'
+            'wait barlow-thermanator-received 4500 item 39;wait barlow-sale-control-returned 500 playable 4'
+        ),
+    }, {4}),
     'barlow-hoverbike-entry': (4, {
         'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
         'RC_QA_TICKS': '1880', 'RC_QA_CAPTURE_EVERY': '12',
@@ -466,6 +483,21 @@ BRANCHES = {
         'RC_MOBY_PV': '20,78,f0,104,114,118,350,36c',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'dobbo-repair-generator.txt'),
     }, {9}),
+    'dobbo-transmission-purchase': (9, {
+        'RC_HERO_AT': '316,590.3,394.05,-1.57', 'RC_GIVE_ITEMS': '2,21,38,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_STARTING_BOLTS': '12000', 'RC_QA_TICKS': '17000',
+        'RC_QA_CAPTURE_EVERY': '65', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            read_route(HERE / 'qa_routes' / 'dobbo-repair-generator.txt') + ';'
+            'walk 227.05 473.0 324.81;walk 227.05 469.0 324.81;walk 227.05 465.0 324.81;'
+            'walk 227.07 463.05 325.00;pad 30:stick 0 0;pad 0-6:press TRIANGLE,110:stick 0 0;'
+            'wait dobbo-returned-to-seller-platform 1000 location 316 592 394 2;'
+            'wait dobbo-seller-power-restored-cutscene 800 scene 96;'
+            'wait dobbo-seller-offers-transmission 5200 actor 0e10 305 7;'
+            'walk 315.9 594.0 394;face 1.60;pad 0-6:press TRIANGLE,85:stick 0 0;'
+            'wait dobbo-transmission-sale 6200 planet 10;wait dobbo-sale-control-returns 500 playable 9'
+        ),
+    }, {9}),
     'dobbo-pause-swingshot': (9, {
         'RC_HERO_AT': '316.0,498.36523,369.6979,1.565', 'RC_GIVE_ITEMS': '2,13,23',
         'RC_QA_TICKS': '1500', 'RC_QA_CAPTURE_EVERY': '27', 'RC_QA_JOURNEY': '1',
@@ -492,6 +524,15 @@ BRANCHES = {
             'engage feltzin-assault-victory 19000 planet 6'
         ),
     }, {5}),
+    'notak-transmission-purchase': (6, {
+        'RC_HERO_AT': '454.12,264.0,68.9375,-1.57', 'RC_QA_STARTING_BOLTS': '6000',
+        'RC_QA_TICKS': '14500', 'RC_QA_CAPTURE_EVERY': '54', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait notak-seller-intro 500 scene 74;wait notak-seller-ready 4200 actor 0ccf 486 4;'
+            'walk 454.50 249.65 68.921875;face -2.35;pad 0-7:press TRIANGLE,100:stick 0 0;'
+            'wait notak-transmission-sale 6200 planet 7;wait notak-sale-control-returns 600 playable 6'
+        ),
+    }, {6}),
     'notak-thermanator-freeze': (6, {
         'RC_HERO_AT': '298.31427,261.77054,51.0,2.35', 'RC_GIVE_ITEMS': '2,39',
         'RC_QA_TICKS': '900', 'RC_QA_CAPTURE_EVERY': '22', 'RC_QA_JOURNEY': '1',
@@ -880,6 +921,26 @@ MILESTONES = {
         dict(label='Ratchet passes through the fire-ring door',
              match=dict(event='route_gate', level=4, label='traversed-fire-ring-door')),
     ],
+    'barlow-ruined-machinery': [
+        dict(label='the ruined machinery objective completes',
+             match=dict(event='objective', level=4, row=3, done=True, initial=False)),
+        dict(label='the room sets the native exploration flag',
+             match=dict(event='route_gate', level=4, label='barlow-ruined-room-found')),
+        dict(label='the frozen figure is freed',
+             match=dict(event='objective', level=4, row=4, done=True, initial=False)),
+        dict(label='the seller plays the native cutscene',
+             match=dict(event='route_gate', level=4, label='barlow-frozen-figure-scene')),
+    ],
+    'barlow-thermanator-purchase': [
+        dict(label='buying the Thermanator completes the objective',
+             match=dict(event='objective', level=4, row=5, done=True, initial=False)),
+        dict(label='the seller charges the 1000-bolt price',
+             match=dict(event='progress', level=4, bolts=11000)),
+        dict(label='the seller plays the native sale cutscene',
+             match=dict(event='route_gate', level=4, label='barlow-thermanator-sale-scene')),
+        dict(label='the Thermanator is present in the inventory',
+             match=dict(event='route_gate', level=4, label='barlow-thermanator-received')),
+    ],
     'barlow-hoverbike-entry': [
         dict(label='bike repair board opened', match=dict(event='view', level=4, mode=7)),
         dict(label='bike repair puzzle solved',
@@ -966,6 +1027,14 @@ MILESTONES = {
         dict(label='repairing the generator completes the native mission',
              match=dict(event='objective', level=9, row=3, done=True, initial=False)),
     ],
+    'dobbo-transmission-purchase': [
+        dict(label='Ratchet repairs the generator', match=dict(event='objective', level=9, row=3, done=True, initial=False)),
+        dict(label='the seller plays the post-repair scene',
+             match=dict(event='route_gate', level=9, label='dobbo-seller-power-restored-cutscene')),
+        dict(label='the seller debits 10000 bolts', match=dict(event='progress', level=9, bolts=2700)),
+        dict(label='the purchase unlocks Hrugis Cloud',
+             match=dict(event='objective', level=9, row=4, done=True, initial=False)),
+    ],
     'dobbo-pause-swingshot': [
         dict(label='the pause menu equips the Swingshot and returns field controls',
              match=dict(event='route_gate', level=9, label='dobbo-swingshot-equipped')),
@@ -983,6 +1052,13 @@ MILESTONES = {
              match=dict(event='objective', level=5, row=0, played_level=5, done=True, initial=False)),
         dict(label='winning the cruiser assault unlocks Notak',
              match=dict(event='route_gate', level=5, label='feltzin-assault-victory')),
+    ],
+    'notak-transmission-purchase': [
+        dict(label='the canal city search scene completes',
+             match=dict(event='objective', level=6, row=0, done=True, initial=False)),
+        dict(label='the transmission purchase unlocks Siberius',
+             match=dict(event='objective', level=6, row=1, done=True, initial=False)),
+        dict(label='the seller takes the full 6000-bolt balance', match=dict(event='progress', level=6, bolts=0)),
     ],
     'notak-thermanator-freeze': [
         dict(label='the Thermanator loads and reaches its ready state',
