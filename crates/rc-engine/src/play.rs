@@ -2702,7 +2702,7 @@ fn draw_hud(
             // The space fights' HUD icons (rc_game::ship::HUD_ICONS).
             let menu = menu.chain((0..16).map(|f| (rc_game::ship::HUD_ICONS, f)));
             // The boss bar's pictures (rc_game::hud::boss_bar, icon 0xeaa7 by boss).
-            let menu = menu.chain((0..8).map(|f| (0xeaa7, f)));
+            let menu = menu.chain((0..h.icon_frame_count(0xeaa7)).map(|f| (0xeaa7, f)));
             // The crystals' / moonstones' counter (rc_game::moby::classes::gem_counter, icon 0xeaa2).
             let menu = menu.chain([(0xeaa2, 1), (0xeaa2, 2)]);
             // The hoverbike race's weapon icon (rc_game::moby::classes::race::hud::WEAPON_ICON, by the weapon).

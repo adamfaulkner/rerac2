@@ -164,6 +164,12 @@ impl Hud {
     /// The registry has icon `id`.
     pub fn has_icon(&self, id: u16) -> bool { self.icons.get(self.icon_index(id)).is_some_and(|e| e.id == id) }
 
+    /// The number of authored frames in icon `id`, or zero when it is absent.
+    pub fn icon_frame_count(&self, id: u16) -> u16 {
+        let entry = &self.icons[self.icon_index(id)];
+        if entry.id == 0xffff { 0 } else { entry.frame_count }
+    }
+
     /// `GetIconFrame__Fii(id, k)` with every bank resident: `first_frame + k` if the icon exists and
     /// `k < frame_count`, else frame 0. (The game also returns 0 while the frame's palette or texture is
     /// not linked, i.e. its bank is not loaded.)
