@@ -54,6 +54,8 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
     }
     let route_retry = std::env::var("RC_QA_ROUTE_RETRY").as_deref() == Ok("1");
     anyhow::ensure!(!route_retry || route_feed.is_some(), "Route retries need a journey feed");
+    let starting_bolts = std::env::var_os("RC_QA_STARTING_BOLTS")
+        .map(|value| value.to_string_lossy().parse::<u32>()).transpose()?;
     let objectives = if std::env::var("RC_QA_OBJECTIVES").as_deref() == Ok("1") {
         Some(objectives::Objectives::load()?)
     } else { None };
@@ -66,7 +68,7 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         owned_items: Vec::new(),
         return_from_vendor: false, route, stop_on_route_end, route_feed, route_waiting: false,
         route_retry, retry_number: 1, rejected_fragment: None,
-        feed_check_at: Instant::now(), objectives,
+        feed_check_at: Instant::now(), objectives, starting_bolts,
     }).add_systems(CaptureFrame, publish);
     // Camera updates and level swaps must finish before we describe the frame Bevy will extract.
     app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, CaptureFrame);
@@ -77,6 +79,7 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
 pub(crate) struct Survey {
     ticks: u64,
     budget: u64,
+    starting_bolts: Option<u32>,
     level: i32,
     active: u64,
     recoveries: u32,
@@ -151,6 +154,8 @@ fn position(v: V3) -> V3 {
 }
 
 impl Survey {
+    pub(crate) fn take_starting_bolts(&mut self) -> Option<u32> { self.starting_bolts.take() }
+
     pub(crate) fn has_route(&self) -> bool { self.route.is_some() }
 
     pub(crate) fn waiting_for_route(&self) -> bool { self.route_waiting }

@@ -1,0 +1,12 @@
+walk 338.5 370.5 63;
+walk 338.10 374.0 63;
+wait barlow-ruined-room-found 300 flag 16;
+pad 60:stick 0 0;
+walk 338.4 369.50 63;
+walk 338.18 366.70 63;
+walk 338.04 365.90 63;
+face -1.62;
+pad 0-7:press SQUARE,38-46:press SQUARE,82:stick 0 0;
+wait barlow-frozen-figure-scene 600 scene 59;
+wait barlow-frozen-figure-released 4500 playable 4;
+pad 85:stick 0 0
