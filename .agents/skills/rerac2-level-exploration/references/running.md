@@ -40,6 +40,13 @@ each case its own log and capture directory and records the offscreen mode in
 a real window. Run wall-clock performance measurements alone. A continuous
 journey and a physical handheld play one case at a time.
 
+For faster local route authoring on a host with a supported GPU, pass its
+render node to the rootless Podman container, for example
+`--device /dev/dri/renderD128`. Run the same offscreen invocation with
+`LIBGL_ALWAYS_SOFTWARE` unset and check `AdapterInfo` in each `game.log`.
+On the Radeon RX 5700 XT, the three-case comparison produced the same route
+telemetry with both adapters. Use the same adapter for paired pixel checks.
+
 ## Campaign journey
 
 Base the main path and branches on the original game's objectives and route.
@@ -244,6 +251,9 @@ challenge and observe the launch and magnetic landing in the second. The
 `joba-infiltrator` case fights on the upper wall, earns the Infiltrator and
 returns to field controls outside the arena. The fight controller aims and
 moves along the current surface on magnetic walls and spherical terrain.
+The `snivelak-turret-engagement` case follows the native introduction, uses
+both bounce pads to mount a rooftop turret, and observes the mech switch from
+approach to attack while hovering.
 The Barlow hoverbike replay solves the repair board and drives all three
 laps to the native result screen. The Joba case checks track loading, its
 countdown and movement during the first lap.
