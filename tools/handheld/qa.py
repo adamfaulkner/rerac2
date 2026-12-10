@@ -363,6 +363,18 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0c8a,0985,0c25', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '20',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-gunship.txt'),
     }, {3}),
+    'endako-aimed-lancer': (3, {
+        'RC_HERO_AT': '435.25,373.52,155.05,-0.79', 'RC_GIVE_ITEMS': '2,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '18000', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0c8a', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '20',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-aimed-lancer.txt'),
+    }, {3}),
+    'siberius-gunship': (7, {
+        'RC_HERO_AT': '312.35,727,210,-1.571', 'RC_GIVE_ITEMS': '2,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '30000', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0e5f', 'RC_MOBY_TRACE_EVERY': '24', 'RC_MOBY_PV': '20,420',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'siberius-gunship.txt'),
+    }, {7, 8}),
     'endako-vendor-close': (3, {
         'RC_HERO_AT': '297.70,244.99,125.50,.43', 'RC_GIVE_ITEMS': '2,30,42',
         'RC_QA_TICKS': '900', 'RC_QA_CAPTURE_EVERY': '30',
@@ -749,6 +761,19 @@ MILESTONES = {
         dict(label='the scene awards Ratchet the Swingshot', match=dict(event='item', level=3, item=13)),
         dict(label='the scene awards Ratchet the Grind Boots', match=dict(event='item', level=3, item=20)),
         dict(label='control returns after the apartment scene', match=dict(event='route_gate', level=3, label='endako-after-apartment')),
+    ],
+    'endako-aimed-lancer': [
+        dict(label='the native gunship scene starts', match=dict(event='route_gate', level=3, label='endako-gunship-start')),
+        dict(label='the Heavy Lancer takes down the gunship',
+             match=dict(event='route_gate', level=3, label='endako-gunship-dying')),
+        dict(label='the gunship sets its defeat flag', match=dict(event='route_gate', level=3, label='endako-gunship-defeated')),
+    ],
+    'siberius-gunship': [
+        dict(label='the native Siberius gunship scene starts',
+             match=dict(event='route_gate', level=7, label='siberius-gunship-intro')),
+        dict(label='defeating the gunship completes the Siberius objective',
+             match=dict(event='objective', level=7, row=0, done=True, initial=False)),
+        dict(label='Ratchet regains control on Tabora', match=dict(event='route_gate', level=8, label='tabora-arrival')),
     ],
     'jamming-array-west-pads': [
         dict(label='Ratchet lands on the second western pad',

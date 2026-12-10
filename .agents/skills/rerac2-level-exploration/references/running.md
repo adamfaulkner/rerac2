@@ -85,6 +85,7 @@ route file. The case records the expanded route.
 | `engage LABEL TICKS playable LEVEL` | Fly and fight using normal ship controls until gameplay starts at the destination. |
 | `race LABEL TICKS actor CLASS PVAR_INDEX STATE` | Drive a mounted hoverbike with normal steering, throttle and boost until the named race state is reached. |
 | `fight LABEL TICKS CLASSES item ID` | Approach and attack active enemies with the held weapon or wrench throw until the reward is granted. Join the hexadecimal enemy classes with `+`. |
+| `shoot LABEL TICKS HEX_CLASS PVAR_INDEX HEIGHT RANGE WITNESS` | Hold position and use L1, the right stick, and Circle to fire the equipped weapon at the specified actor. Set HEIGHT relative to the actor's origin, and use a positive maximum firing distance. Include a normal `wait` witness such as an actor state or planet unlock. |
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |
 | `grab-ledge LABEL TICKS hanging X Y Z RADIUS` | Aim the jump toward the ledge using the current camera and wait for Ratchet to grab it. |
 | `shimmy LABEL TICKS hanging X Y Z RADIUS` | Steer Ratchet along a grabbed ledge without pulling up. |
