@@ -486,6 +486,18 @@ BRANCHES = {
             'engage feltzin-assault-victory 19000 planet 6'
         ),
     }, {5}),
+    'notak-thermanator-freeze': (6, {
+        'RC_HERO_AT': '298.31427,261.77054,51.0,2.35', 'RC_GIVE_ITEMS': '2,39',
+        'RC_QA_TICKS': '900', 'RC_QA_CAPTURE_EVERY': '22', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'wait notak-thermanator-in-hand 100 actor 0fb0 -1 2;'
+            'face 2.35;pad 0-180:press CIRCLE,200:stick 0 0;'
+            'wait notak-wharf-water-freezes 90 actor 0fb2 650 2;'
+            'wait notak-wharf-ice-settles 160 actor 0fb2 650 1;'
+            'walk 293.5 265.9 50.5;'
+            'wait notak-standing-on-the-ice 120 location 293.5 265.9 50.5 .7'
+        ),
+    }, {6}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
@@ -936,6 +948,14 @@ MILESTONES = {
              match=dict(event='objective', level=5, row=0, played_level=5, done=True, initial=False)),
         dict(label='winning the cruiser assault unlocks Notak',
              match=dict(event='route_gate', level=5, label='feltzin-assault-victory')),
+    ],
+    'notak-thermanator-freeze': [
+        dict(label='the Thermanator loads and reaches its ready state',
+             match=dict(event='route_gate', level=6, label='notak-thermanator-in-hand')),
+        dict(label='the wharf water starts freezing after being shot',
+             match=dict(event='route_gate', level=6, label='notak-wharf-water-freezes')),
+        dict(label='the frozen pool supports Ratchet on foot',
+             match=dict(event='route_gate', level=6, label='notak-standing-on-the-ice')),
     ],
     'hrugis-flight-after-intro': [
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),

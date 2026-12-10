@@ -54,7 +54,16 @@ fn attach_armour_row(root: &Path, core: &level::LevelCore, mobys: &mut crate::mo
 
 /// The hand gadgets the port loads with every level (`G/GADGET.WAD`, rc_formats::disc::gadget): the game streams the
 /// one in Ratchet's hand (`0x306018`) when he takes it; the port has them from the start.
-pub const GADGETS: [i32; 7] = [rc_game::hero::items::LANCER_CLASS as i32, rc_game::hero::items::GRAVITY_BOMB_CLASS as i32, rc_game::hero::items::DYNAMO_CLASS as i32, rc_game::hero::items::TRACTOR_CLASS as i32, rc_game::hero::items::ELECTROLYZER_CLASS as i32, rc_game::hero::items::SPIDERBOT_CLASS as i32, rc_game::hero::items::SWINGSHOT_CLASS as i32];
+pub const GADGETS: [i32; 8] = [
+    rc_game::hero::items::LANCER_CLASS as i32,
+    rc_game::hero::items::GRAVITY_BOMB_CLASS as i32,
+    rc_game::hero::items::DYNAMO_CLASS as i32,
+    rc_game::hero::items::TRACTOR_CLASS as i32,
+    rc_game::hero::items::ELECTROLYZER_CLASS as i32,
+    rc_game::hero::items::SPIDERBOT_CLASS as i32,
+    rc_game::hero::items::SWINGSHOT_CLASS as i32,
+    rc_game::moby::classes::thermanator::HAND_CLASS as i32,
+];
 
 /// The hand classes loaded with level `index` from `G/GADGET.WAD`: [`GADGETS`] and those of every weapon the vendors
 /// sell (`rc_game::vendor::STOCK_LEVELS` and the Gadgetron vendor's `GADGETRON_ITEMS`, the item records' `+0x04`), and
