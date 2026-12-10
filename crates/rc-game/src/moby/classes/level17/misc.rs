@@ -32,7 +32,8 @@
 //! * **0x1272** ([`update_1272`], `0x420f80`, one placed; the decomp's `func_L17_0041F8F0`): a music zone. Updated
 //!   from any distance. Its pvars: `+0x00` a cuboid, `+0x04` the zone's cuboid, `+0x10` / `+0x18` the tracks inside /
 //!   outside, `+0x14` their stinger. **0**: 1 with Ratchet in the zone (`0x3234b8` = L00 `0x321858`), else 2. **1**:
-//!   on its first tick the inside's music (`0x331c08`, crate::moby::MobyHost::music_request); out of the zone 2. **2**:
+//!   on its first tick the inside's music (`0x331c08`, crate::moby::MobyHost::music_request) and the warehouse
+//!   discovery flag (`0x13963d`); out of the zone 2. **2**:
 //!   on its first tick the outside's music; in the zone 1.
 //! * **0xf27** ([`update_0f27`], `0x387238`, one placed; the decomp's `func_L17_00385DE8`): a scene's effects.
 //!   Updated from any distance. In a scene (`0x1a8f00` 2): the scene 6 hides every 0x0b88 and 0x1249 (no collision,
@@ -61,8 +62,8 @@
 //!
 //! Not ported: 0x1326's markers (its path's points of w equal to `+0x04` set to 0 in its moves to 2; the port's paths
 //! are the level's, read-only, and nothing here reads them); 0x1272's level words (`0x1b27cc` 2 and `$gp+0x3878`
-//! 55 while Ratchet is in `+0x00`, `0x1b27cc` 0 out of it; on its state 1's first tick `0x13963d` 1 and `0x1b2868`
-//! 75), which nothing in the port reads; 0x1256's debug prints (`0x2a5e70`).
+//! 55 while Ratchet is in `+0x00`, `0x1b27cc` 0 out of it; on its state 1's first tick `0x1b2868` 75);
+//! 0x1256's debug prints (`0x2a5e70`).
 
 use crate::hero::physics::{add_rot, approach, atan2, rot_dist, set_len, sub};
 use crate::moby::{Ctx, MobyWorld};
@@ -77,6 +78,9 @@ pub const MUSIC: i16 = 0x1272;
 pub const SCENE_FX: i16 = 0x0f27;
 pub const GLOW: i16 = 0x09ad;
 pub const WIND: i16 = 0x09ae;
+
+/// Story flag that reveals the Warehouse objective in the mission list.
+const WAREHOUSE_DISCOVERED: usize = 0x85;
 
 /// 6° in radians.
 const SIX_DEG: f32 = f32::from_bits(0x3dd6_7752);
@@ -227,6 +231,7 @@ pub fn update_1272(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             if w.mobys[id].first() {
                 let m = &w.mobys[id];
                 ctx.host.music_request(m.pv_i(0x10), m.pv_i(0x14));
+                if let Some(discovered) = ctx.game.flags.get_mut(WAREHOUSE_DISCOVERED) { *discovered = 1; }
             }
             if !inside(&*ctx) { w.mobys[id].set_state(2, -1); }
         }

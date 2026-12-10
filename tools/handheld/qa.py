@@ -682,6 +682,11 @@ BRANCHES = {
             'wait smolg-left-pickup-site 120 location 399.1 354.0 143.213 0.7'
         ),
     }, {17}),
+    'smolg-warehouse-lift': (17, {
+        'RC_HERO_AT': '157.35,592.25,154.21,0.62', 'RC_GIVE_ITEMS': '38',
+        'RC_QA_TICKS': '24000', 'RC_QA_CAPTURE_EVERY': '75', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'smolg-warehouse-lift.txt'),
+    }, {17}),
     'grelbin-cave-stairs': (19, {'RC_SCENES': '0', 'RC_HERO_AT': '272.31973,187.98674,11.888279,2.3294961',
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
                                  'RC_QA_WAYPOINTS': '263.5,197.6,13',
@@ -1236,6 +1241,20 @@ MILESTONES = {
              match=dict(event='route_gate', level=17, label='smolg-part-scene')),
         dict(label='Ratchet can leave the pickup site',
              match=dict(event='route_gate', level=17, label='smolg-left-pickup-site')),
+    ],
+    'smolg-warehouse-lift': [
+        dict(label='entering the warehouse reveals its objective',
+             match=dict(event='route_gate', level=17, label='smolg-warehouse-discovered')),
+        dict(label='the Electrolyzer puzzle enables the lift',
+             match=dict(event='route_gate', level=17, label='smolg-warehouse-panel')),
+        dict(label='Triangle sends Ratchet up on the lift',
+             match=dict(event='route_gate', level=17, label='smolg-lift-moving')),
+        dict(label='Ratchet reaches the upper landing',
+             match=dict(event='route_gate', level=17, label='smolg-lift-upper')),
+        dict(label='the Grelbin unlock completes the Warehouse objective',
+             match=dict(event='objective', level=17, row=1, done=True, initial=False)),
+        dict(label='the warehouse cinematic has played and Ratchet can continue',
+             match=dict(event='route_gate', level=17, label='smolg-warehouse-exit')),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),
