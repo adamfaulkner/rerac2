@@ -27,6 +27,7 @@
 //! (3); the level's NPC busy word `0x1b2528` (crate::moby::talk::busy) is set while its scenes play (2, 4, 5, 7); the
 //! autosaves are `0x3098d0(0, −1)` (crate::game::GameState::autosave).
 
+use crate::moby::classes::level22::boss::DEFEATED_FLAG;
 use crate::moby::talk::{self, flag, seen, set_flag, Layout, Timer};
 use crate::moby::{Ctx, MobyWorld};
 
@@ -38,7 +39,6 @@ const ZONE: usize = 0x118;
 /// The flags.
 const TALKED: usize = 0x1d;
 const ORBIT: usize = 0x2d;
-const DONE: usize = 0x2e;
 /// The planet it unlocks.
 const PLANET: i32 = 0xb;
 
@@ -116,7 +116,7 @@ fn states(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         }
         3 => {
             if !inside(w, id, ctx) { return; }
-            if !flag(ctx, DONE) {
+            if !flag(ctx, DEFEATED_FLAG) {
                 if arrival(w, ctx) { play(w, id, ctx, &[0x66], 4, false); }
             } else {
                 play(w, id, ctx, &[0x67, 0xb], 5, true);
