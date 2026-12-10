@@ -1,0 +1,31 @@
+# Open the interior objective at the entrance, then approach the first beam.
+wait todano-interior-playable 2300 playable 12;
+walk 249.0 291.0 161.5;
+wait todano-interior-discovered 200 flag 35;
+walk 249.22 295.97 161.10;
+walk 249.63 299.69 161.0;
+face 1.04;
+pad 45:stick 0 0;
+walk 250.64 301.67 161.0;
+face 1.02;
+wait todano-column-ahead 115 actor-ahead 0fc4 618 12;
+pad 0-52:press CIRCLE,53:stick 0 0;
+
+# Keep the Tractor Beam connected while moving the column toward the fence.
+pad 0-40:press CIRCLE,41:stick 0 0;
+walk 249.80 301.6 161.0 hold CIRCLE;
+walk 246.30 302.7 161.0 hold CIRCLE;
+face 3.14;
+pad 45:stick 0 0;
+face 2.10;
+pad 25:stick 0 0;
+pad 0-22:press CIRCLE,23:stick 0 0;
+walk 241.6 303.20 161.0 hold CIRCLE;
+face 2.10;
+pad 42:stick 0 0;
+
+# Cross where the column interrupts the lasers.
+walk 241.20 305.85 161.0;
+walk 238.10 306.47 161.0;
+walk 235.52 306.47 161.0;
+wait todano-first-fence-crossed 180 location 235.52 306.47 161.0 1.15
