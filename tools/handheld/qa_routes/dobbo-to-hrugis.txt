@@ -1,0 +1,16 @@
+# Return through the facility transporter after buying the transmission.
+walk 316.0 586.05 394.05;
+pad 28:stick 0 0;
+pad 0-5:press TRIANGLE,90:stick 0 0;
+wait dobbo-returned-to-ship 700 location 474 252 409 3;
+walk 479.0 252.1 409.0;
+walk 484.5 252.0 409.0;
+walk 491.7 251.5 409.23;
+walk 494 245.5 409.24;
+walk 494.0 243.4 409.0;
+pad 15:stick 0 0;
+pad 0-5:press TRIANGLE;
+wait dobbo-ship-map 1800 travel-menu;
+travel fly-to-hrugis 12000 playable 10;
+wait hrugis-native-fizzwidget-scene 1200 scene 104;
+wait hrugis-native-flight-control 2200 playable 10

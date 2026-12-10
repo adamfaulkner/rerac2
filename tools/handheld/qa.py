@@ -861,6 +861,14 @@ BRANCHES = {
 }
 
 
+BRANCHES['dobbo-to-hrugis'] = (9, {
+    **BRANCHES['dobbo-transmission-purchase'][1],
+    'RC_QA_TICKS': '32000',
+    'RC_QA_ROUTE': BRANCHES['dobbo-transmission-purchase'][1]['RC_QA_ROUTE'] + ';' + read_route(
+        HERE / 'qa_routes' / 'dobbo-to-hrugis.txt'),
+}, {9, 10})
+
+
 def hoverbike_milestones(level):
     # The trace emits pvar words as integers. Speed 0.125 is 0x3e000000 as float32.
     driving = dict(event='actor', level=level, moby_class='0x0bbc', state=2, drawn=1, pvar_394=0)
@@ -1241,6 +1249,14 @@ MILESTONES = {
         dict(label='the seller debits 10000 bolts', match=dict(event='progress', level=9, bolts=2700)),
         dict(label='the purchase unlocks Hrugis Cloud',
              match=dict(event='objective', level=9, row=4, done=True, initial=False)),
+    ],
+    'dobbo-to-hrugis': [
+        dict(label='the purchase unlocks Hrugis Cloud',
+             match=dict(event='objective', level=9, row=4, done=True, initial=False)),
+        dict(label='the arriving ship completes the native Fizzwidget objective',
+             match=dict(event='objective', level=10, row=0, done=True, initial=False)),
+        dict(label='Ratchet can fly after meeting Fizzwidget',
+             match=dict(event='route_gate', level=10, label='hrugis-native-flight-control')),
     ],
     'dobbo-pause-swingshot': [
         dict(label='the pause menu equips the Swingshot and returns field controls',
