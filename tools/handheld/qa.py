@@ -694,6 +694,18 @@ BRANCHES = {
         'RC_PLAY_SCRIPT': '0-7:stick 0 -1,8-34:stick 0 0',
         'RC_QA_ROUTE': 'walk 339.98 118.05 136.46',
     }, {12}),
+    'todano-qwark-figure-exchange': (12, {
+        'RC_HERO_AT': '146.0,306.0,171.875,-1.69', 'RC_GIVE_ITEMS': '49,105',
+        'RC_QA_TICKS': '32000', 'RC_QA_CAPTURE_EVERY': '65', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait todano-armory-employee-meeting 1500 scene 117;'
+            'wait todano-armory-employee-ready 10500 actor 07d1 360 4;'
+            'pad 15:stick 0 0,16-21:press TRIANGLE,35:stick 0 0;'
+            'wait todano-figure-exchange-scene 1200 scene 118;'
+            'wait todano-figure-reward-awarded 12000 item 7;'
+            'wait todano-figure-exchange-finished 1200 playable 12'
+        ),
+    }, {12}),
     'boldan-magnetic-wall': (13, {
         'RC_SCENES': '0', 'RC_HERO_AT': '322.5,304.9,178.2,0',
         'RC_GIVE_ITEMS': '19,10', 'RC_QA_TICKS': '276',
@@ -1391,6 +1403,14 @@ MILESTONES = {
     'todano-ship-ramp': [
         dict(label='ship-ramp ledge climb', match=dict(event='ledge_climb', level=12)),
         dict(label='grounded on the ship ramp', match=dict(event='route_step', level=12, index=0)),
+    ],
+    'todano-qwark-figure-exchange': [
+        dict(label='the Armory Employee exchanges the figure for the reward',
+             match=dict(event='objective', level=12, row=1, done=True, initial=False)),
+        dict(label='the reward enters Ratchet’s inventory',
+             match=dict(event='item', level=12, item=7)),
+        dict(label='Ratchet regains control after the exchange',
+             match=dict(event='route_gate', level=12, label='todano-figure-exchange-finished')),
     ],
     'boldan-magnetic-wall': [
         dict(label='Ratchet triggers the walkway rotation',
