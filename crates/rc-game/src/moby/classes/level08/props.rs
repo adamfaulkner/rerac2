@@ -5,7 +5,7 @@
 //!   words at its platform block (`+0x50`) and health block (`+0x20`), and gives it mode 0x20. Each tick it writes
 //!   the tick's move into its platform block (`0x318730`) and keeps its new place.
 //! * **0x0e5b** ([`update_0e5b`], `0x40ff80`; the decomp's v2.00 `func_US2_L08_0040FF80`): the item 0x15's pickup.
-//!   It is gone once item 13 is had. Otherwise it is raised 0.75, scaled 1.5 against its class, and spins 4.5° a
+//!   It is gone once the Glider is owned (`0x1a7b15`). Otherwise it is raised 0.75, scaled 1.5, and spins 4.5° a
 //!   tick. With Ratchet in cuboid `+4` it starts scene 0x5b; when the scene is over it puts Ratchet at cuboid `+8`'s
 //!   place and angles, gives item 0x15 and message 0x122b, asks for the autosave (`0x319bc8(0, −1)` = L00 `0x30d658`,
 //!   crate::game::GameState::autosave), and goes.
@@ -13,7 +13,7 @@
 //! Not ported: 0x0e5b's sparkle (`0x40fce0` = L01 `0x3cff58`), its hiding during the scene, the flag
 //! `0x1b270a`.
 
-use crate::moby::{platform, Ctx, MobyWorld};
+use crate::moby::{classes::glider::GLIDER, platform, Ctx, MobyWorld};
 
 pub const PLATFORM: i16 = 0x090e;
 pub const PICKUP: i16 = 0x0e5b;
@@ -40,7 +40,7 @@ pub fn update_090e(w: &mut MobyWorld, id: usize, _ctx: &mut Ctx) {
 pub fn update_0e5b(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     match w.mobys[id].state {
         0 => {
-            if ctx.game.items.get(13).is_some_and(|&b| b != 0) { return w.delete(id); }
+            if ctx.game.items.get(GLIDER).is_some_and(|&b| b != 0) { return w.delete(id); }
             let s = w.class(PICKUP).map_or(1.0, |c| c.scale) * 1.5;
             let m = &mut w.mobys[id];
             m.pos[2] += 0.75;
@@ -60,7 +60,7 @@ pub fn update_0e5b(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             if ctx.game.scenes.in_scene() { return; }
             crate::moby::talk::busy(ctx, false);
             if let Some((pos, rot)) = ctx.level.cuboid_place(w.mobys[id].pv_i(8)) { ctx.hero.teleport(pos, rot); }
-            ctx.game.get_item(0x15);
+            ctx.game.get_item(GLIDER as i32);
             ctx.game.messages.push(crate::msgbox::Request::Text { text: 0x122b, ticks: None });
             ctx.game.autosave(-1);
             w.delete(id);

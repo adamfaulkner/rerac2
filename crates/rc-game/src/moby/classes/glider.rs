@@ -109,7 +109,7 @@ pub const CLASS: i16 = 0x0905;
 /// Its launch pad, whose sound table it plays.
 const PAD: i16 = 0x0988;
 /// The Glider (`0x1a7b00 + 0x15`).
-const GLIDER: usize = 0x15;
+pub(super) const GLIDER: usize = 0x15;
 
 /// The pvars (module docs).
 mod pv {
