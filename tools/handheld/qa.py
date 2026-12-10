@@ -734,6 +734,11 @@ BRANCHES = {
         'RC_QA_TICKS': '2600', 'RC_QA_CAPTURE_EVERY': '48', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'todano-interior-first-fence.txt'),
     }, {12}),
+    'todano-interior-laser-room': (12, {
+        'RC_HERO_AT': '204.51802,303.79153,157.0,3.12', 'RC_GIVE_ITEMS': '3,13,32,37,51,27,46',
+        'RC_QA_TICKS': '6500', 'RC_QA_CAPTURE_EVERY': '65', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'todano-interior-laser-room.txt'),
+    }, {12}),
     'boldan-magnetic-wall': (13, {
         'RC_SCENES': '0', 'RC_HERO_AT': '322.5,304.9,178.2,0',
         'RC_GIVE_ITEMS': '19,10', 'RC_QA_TICKS': '276',
@@ -1493,6 +1498,14 @@ MILESTONES = {
              match=dict(event='route_gate', level=12, label='todano-interior-discovered')),
         dict(label='Ratchet crosses the laser fence after moving the column into its beam',
              match=dict(event='route_gate', level=12, label='todano-first-fence-crossed')),
+    ],
+    'todano-interior-laser-room': [
+        dict(label='Ratchet crosses the second laser fence',
+             match=dict(event='route_gate', level=12, label='todano-second-laser-crossed')),
+        dict(label='Ratchet crosses the third laser fence',
+             match=dict(event='route_gate', level=12, label='todano-third-laser-crossed')),
+        dict(label='Ratchet reaches the Inspector Bot’s security pad',
+             match=dict(event='route_gate', level=12, label='todano-inspector-pad-reached')),
     ],
     'boldan-magnetic-wall': [
         dict(label='Ratchet triggers the walkway rotation',
