@@ -182,7 +182,8 @@ pub fn update_0d9d(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     w.mobys[id].update_dist = 0xff;
     match w.mobys[id].state {
         0 => {
-            if w.frame == 0 {
+            // The engine advances the level clock before the director's first update.
+            if w.mobys[id].first() {
                 let i = pv(w, id, 0x58);
                 if i != -1 {
                     let s = state_of(w, i);
@@ -298,5 +299,40 @@ pub fn update_0d9d(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Host;
+    impl crate::moby::MobyHost for Host {}
+
+    #[test]
+    fn dobbo_orbit_return_places_ratchet_on_the_first_tick() {
+        let mut world = MobyWorld::new(Vec::new());
+        world.frame = 1;
+        let director = world.create(CLASS);
+        let return_marker = world.create(0x0ccb);
+        let landing = [480.0, 498.0, 422.5];
+        world.mobys[return_marker].pos = landing;
+        world.mobys[director].pvars = vec![0xff; 0x80];
+        world.mobys[director].set_pv_i(0x60, return_marker as i32);
+
+        let mut host = Host;
+        let mut hero = crate::hero::Hero::new();
+        let mut game = crate::game::GameState::default();
+        game.flags[PUT] = 1;
+        let level = crate::level::LevelData::default();
+        let mut ctx = Ctx {
+            host: &mut host, hero: &mut hero, game: &mut game, coll: None, scene: None,
+            hero_moby: None, hero_view: Default::default(), level: &level, parts: None, view: None,
+        };
+
+        update_0d9d(&mut world, director, &mut ctx);
+
+        assert_eq!(ctx.hero.pos, landing);
+        assert_eq!(ctx.game.flags[PUT], 0);
     }
 }
