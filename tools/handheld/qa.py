@@ -1083,6 +1083,11 @@ MILESTONES = {
         dict(label='turret fire reduces the mech’s health',
              match=dict(event='actor', level=16, moby_class='0x0f79', index=328),
              minimum=dict(tick=2700), maximum=dict(pvar_20=0x4413e000)),
+        dict(label='the mech enters its next phase after turret damage',
+             match=dict(event='actor', level=16, moby_class='0x0f79', index=328, state=9),
+             minimum=dict(tick=2700), maximum=dict(pvar_20=0x44070000)),
+        dict(label='the mech destroys the first rooftop turret',
+             match=dict(event='route_gate', level=16, label='snivelak-first-turret-destroyed')),
     ],
     'grelbin-cave-stairs': [
         dict(label='lower cave collision section', match=dict(event='progress', level=19, variant=1)),
