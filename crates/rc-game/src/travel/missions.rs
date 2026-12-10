@@ -31,12 +31,13 @@ pub struct Flags<'a> {
     pub platinum: &'a [u8],
     /// The talk records (`0x139a28`, crate::moby::talk::Record): the kinds 4 / 5.
     pub talk: &'a [crate::moby::talk::Record],
+    pub challenge: bool,
 }
 
 impl<'a> Flags<'a> {
     pub fn of(g: &'a GameState) -> Flags<'a> {
         Flags { planets: &g.planets, items: &g.items, visited: &g.visited, scenes_seen: &g.scenes_seen,
-            story: &g.flags, platinum: &g.platinum, talk: &g.talk_records }
+            story: &g.flags, platinum: &g.platinum, talk: &g.talk_records, challenge: g.challenge }
     }
 }
 
@@ -45,6 +46,7 @@ pub const TABLES: u32 = 0x0028_1560;
 pub const ENTRY: usize = 0x28;
 /// 0x31b9: "Completed".
 pub const DONE_TEXT: u32 = 0x31b9;
+const EXPLORE_ARANOS_BASE: i32 = 0x0030_ff20;
 const VISIT_CLANK_APARTMENT: i32 = 0x0030_ff58;
 const EXPLORE_DOBBO_FACILITY: i32 = 0x0030_ff98;
 const EXPLORE_TODANO_FACILITY: i32 = 0x0030_ffc8;
@@ -100,6 +102,7 @@ fn condition(g: &Flags, level: i32, kind: i16, arg: i32) -> bool {
         4 | 5 => usize::try_from(arg).ok().and_then(|i| g.talk.get(i)).is_some_and(|r| (kind - 3) as i32 <= r.word),
         6 => byte(g.story, arg),
         7 => match arg {
+            EXPLORE_ARANOS_BASE => !g.challenge && seen(0x7b),
             VISIT_CLANK_APARTMENT => byte(g.story, 9) && byte(g.items, 0x0d) && byte(g.items, 0x14),
             EXPLORE_DOBBO_FACILITY => seen(0x5f) && byte(g.story, 0x1d),
             EXPLORE_TODANO_FACILITY => byte(g.planets, 13) && byte(g.items, 0x10),
@@ -118,7 +121,7 @@ fn condition(g: &Flags, level: i32, kind: i16, arg: i32) -> bool {
 pub fn supports_condition(kind: i16, arg: i32) -> bool {
     match kind {
         0..=6 | 8 | 9 => true,
-        7 => matches!(arg, VISIT_CLANK_APARTMENT | EXPLORE_DOBBO_FACILITY | EXPLORE_TODANO_FACILITY),
+        7 => matches!(arg, EXPLORE_ARANOS_BASE | VISIT_CLANK_APARTMENT | EXPLORE_DOBBO_FACILITY | EXPLORE_TODANO_FACILITY),
         10 => (0..8).contains(&arg),
         _ => false,
     }
@@ -201,5 +204,21 @@ mod tests {
         g.flags[0x1d] = 1;
         g.items[0x10] = 1;
         assert_eq!(read(&g), [2; 3]);
+    }
+
+    #[test]
+    fn aranos_rest_of_base_objective_opens_after_the_reunion() {
+        let objective = Mission { text: 4545, show: (7, 0x0030_ff20), done: (9, 0x7e), flags: 0, texts: [0; 4] };
+        let mut game = GameState::default();
+        let status = |game: &GameState| state(&Flags::of(game), 14, &objective);
+        assert_eq!(status(&game), 0);
+        game.scenes_seen[0x7a] = true;
+        assert_eq!(status(&game), 0);
+        game.scenes_seen[0x7b] = true;
+        assert_eq!(status(&game), 1);
+        game.scenes_seen[0x7e] = true;
+        assert_eq!(status(&game), 2);
+        game.challenge = true;
+        assert_eq!(status(&game), 0);
     }
 }
