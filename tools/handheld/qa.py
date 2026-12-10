@@ -581,6 +581,16 @@ BRANCHES = {
         'RC_MOBY_PV': '14,40,54,5c,bc',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'notak-wharf.txt'),
     }, {6}),
+    'notak-promenade-boost': (6, {
+        'RC_HERO_AT': '208.4,263.1,69.3,3.1', 'RC_GIVE_ITEMS': '2',
+        'RC_QA_TICKS': '3800', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait notak-promenade-finish-area 1000 playable 6;'
+            'walk 203.297 262.868 69.1;'
+            'wait notak-promenade-native-flag 180 flag 24;'
+            'pad 80:stick 0 0'
+        ),
+    }, {6}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
@@ -1088,6 +1098,10 @@ MILESTONES = {
              match=dict(event='route_gate', level=6, label='notak-wharf-scene-played')),
         dict(label='Ratchet regains field controls',
              match=dict(event='route_gate', level=6, label='notak-wharf-field-controls')),
+    ],
+    'notak-promenade-boost': [
+        dict(label='collecting the Nanotech Boost completes the native Promenade objective',
+             match=dict(event='objective', level=6, row=3, done=True, initial=False)),
     ],
     'barlow-western-path': [
         dict(label='second Saur Beast falls',
