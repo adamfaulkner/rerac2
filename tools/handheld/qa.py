@@ -359,8 +359,8 @@ BRANCHES = {
     }, {3}),
     'endako-gunship': (3, {
         'RC_HERO_AT': '435.25,373.52,155.05,-0.79', 'RC_GIVE_ITEMS': '2,26',
-        'RC_QA_TICKS': '16700', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
-        'RC_MOBY_TRACE': '0c8a', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '20',
+        'RC_QA_TICKS': '11000', 'RC_QA_CAPTURE_EVERY': '42', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0c8a,0985,0c25', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '20',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-gunship.txt'),
     }, {3}),
     'wupash-to-maktar': (25, {
@@ -600,6 +600,11 @@ MILESTONES = {
         dict(label='the native gunship scene starts', match=dict(event='route_gate', level=3, label='endako-gunship-start')),
         dict(label='the gunship enters its dying animation', match=dict(event='actor', level=3, moby_class='0x0c8a', state=14)),
         dict(label='the gunship sets its defeat flag', match=dict(event='route_gate', level=3, label='endako-gunship-defeated')),
+        dict(label='the teleporter sends Ratchet to the apartment', match=dict(event='route_gate', level=3, label='endako-apartment-arrival')),
+        dict(label='the native apartment mission completes', match=dict(event='objective', level=3, row=3, done=True, initial=False)),
+        dict(label='the scene awards Ratchet the Swingshot', match=dict(event='item', level=3, item=13)),
+        dict(label='the scene awards Ratchet the Grind Boots', match=dict(event='item', level=3, item=20)),
+        dict(label='control returns after the apartment scene', match=dict(event='route_gate', level=3, label='endako-after-apartment')),
     ],
     'jamming-array-west-pads': [
         dict(label='Ratchet lands on the second western pad',
