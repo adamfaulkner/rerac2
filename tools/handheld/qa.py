@@ -524,6 +524,15 @@ BRANCHES = {
             'engage hrugis-defenses-disabled 28500 planet 12'
         ),
     }, {10}),
+    'gorn-capital-ship-assault': (15, {
+        'RC_QA_TICKS': '85000', 'RC_QA_CAPTURE_EVERY': '190',
+        'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait gorn-controllable 6000 playable 15;'
+            'pad 0-4:press CROSS,30-34:press CROSS,75:stick 0 0;'
+            'engage gorn-fleet-defeated 79000 planet 16'
+        ),
+    }, {15}),
     'yeedil-protopet-floors': (20, {
         'RC_HERO_AT': '175.715,607.179,385.8292,1.57', 'RC_GIVE_ITEMS': '3,30,42,37',
         'RC_ITEM_ROWS': '37:76', 'RC_MOBY_TRACE': '11e0', 'RC_MOBY_PV': '1858', 'RC_MOBY_TRACE_EVERY': '60',
@@ -993,6 +1002,14 @@ MILESTONES = {
              match=dict(event='objective', level=10, row=1, played_level=10, done=True, initial=False)),
         dict(label='destroying the defense carriers unlocks Joba',
              match=dict(event='route_gate', level=10, label='hrugis-defenses-disabled')),
+    ],
+    'gorn-capital-ship-assault': [
+        dict(label='Ratchet remains piloting past the former forced reset',
+             match=dict(event='view', level=15, mode=0, ship=True, state=0x31), minimum=dict(tick=32000)),
+        dict(label='the Thug Fleet objective completes on Gorn',
+             match=dict(event='objective', level=15, row=0, played_level=15, done=True, initial=False)),
+        dict(label='defeating the fleet unlocks Snivelak',
+             match=dict(event='route_gate', level=15, label='gorn-fleet-defeated')),
     ],
     'yeedil-protopet-floors': [
         dict(label='the first arena floor breaks', match=dict(event='actor', level=20, moby_class='0x11e0', pvar_1858=1)),

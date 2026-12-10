@@ -290,6 +290,9 @@ first flight mission, and destroys the carriers. It requires Joba to unlock
 and the game's disposal facility defense objective to complete. When a ship
 fight stalls, compare the capital ships' health at pvar `0x400` and verify the
 objective and destination unlock after the final kill.
+The `gorn-capital-ship-assault` case requires the pilot to remain active
+past the former reset, defeat the fleet, and unlock Snivelak through the
+authored objective. Give it a 30-minute wall-clock timeout on the handheld.
 Tabora starts at the authored arrival with the carried Heli-Pack and Lancer.
 The replay crosses the canyon to the upper platforms. Its longer budget
 includes the opening scenes. The local frame-exact comparison through the

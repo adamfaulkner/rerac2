@@ -673,6 +673,8 @@ pub fn hero_update(hero: &mut Hero, env: &Env, anim: &mut dyn AnimCtl) -> HeroTi
     hero.anim_frame = anim.view().frame;
     // `0x2d2888`'s `0x2d2278`: the back plays at his speed in its table's sequences (crate::hero::back).
     hero.back_advance(anim.view().seq_b);
+    // The ship and other scripted controls own Ratchet's pose in state 0x31.
+    if hero.no_update { return HeroTick::Ran; }
     hero.input_physics_move(env, anim);
     if hero.height < 4.0 {
         // `0x2d3b18(0.5)`: 0.5 up (in a frame against his down).
