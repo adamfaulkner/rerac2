@@ -832,6 +832,11 @@ BRANCHES = {
         'RC_QA_TICKS': '3600', 'RC_QA_CAPTURE_EVERY': '10', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': 'wait damosel-grind-approach 1000 playable 18;pad 195:stick 0 0',
     }, {18}),
+    'damosel-freight-line-release': (18, {
+        'RC_HERO_AT': '487.5969,413.56042,102.64,1.5708', 'RC_GIVE_ITEMS': '2,20',
+        'RC_QA_TICKS': '600', 'RC_QA_CAPTURE_EVERY': '8', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': 'wait damosel-freight-line-approach 400 playable 18;pad 200:stick 0 0',
+    }, {18}),
     'grelbin-ice-field-mystic': (19, {
         'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-ice-field-mystic.txt'),
@@ -1609,6 +1614,12 @@ MILESTONES = {
     'damosel-freight-rail-grind': [
         dict(label='Ratchet keeps grinding along the Damosel freight rail',
              match=dict(event='view', level=18, state=39), minimum=dict(tick=160)),
+    ],
+    'damosel-freight-line-release': [
+        dict(label='Ratchet catches the freight line',
+             match=dict(event='view', level=18, state=0x71)),
+        dict(label='Ratchet falls after releasing the line',
+             match=dict(event='view', level=18, state=6)),
     ],
     'grelbin-ice-field-mystic': [
         dict(label='Ratchet reaches the ice field from the ship',
