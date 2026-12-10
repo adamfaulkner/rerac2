@@ -503,8 +503,16 @@ impl Hero {
 
     /// `0x2cb650` case 0x28 / 0x29.
     fn trans_rail_jump(&mut self, env: &Env, anim: &mut dyn AnimCtl) -> Option<i32> {
+        const RAIL_LANDING_HEIGHT: f32 = 0.35;
         let g = self.grind;
-        if !((g.off < 6 && !g.to_target) || !g.found || 0.35 <= self.pos[2] - g.point[2]) { return Some(0x27); }
+        let height_above_rail = self.pos[2] - g.point[2];
+        // A platform can catch a descending rail jump above the track. Let Ratchet jump off it.
+        if self.grounded() && self.ground_moby.is_some() && self.jump.descending != 0
+            && RAIL_LANDING_HEIGHT <= height_above_rail && Self::cross_within(env, 7)
+        {
+            return Some(7);
+        }
+        if !((g.off < 6 && !g.to_target) || !g.found || RAIL_LANDING_HEIGHT <= height_above_rail) { return Some(0x27); }
         if 6 <= g.off && env.level == 0x14 { return Some(6); }
         // A hop to a rail beside this one (the stick sideways in the first 10 ticks).
         if self.state == 0x28 && self.timer < 10 && self.jump.descending == 0 && 0.5 < self.stick_mag && !g.hopping {

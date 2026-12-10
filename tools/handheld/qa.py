@@ -874,6 +874,11 @@ BRANCHES = {
         'RC_QA_TICKS': '1200', 'RC_QA_CAPTURE_EVERY': '20', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'damosel-freight-rail-transfers.txt'),
     }, {18}),
+    'damosel-freight-roof-jump': (18, {
+        'RC_HERO_AT': '508.27,243.2,111.22,1.5708', 'RC_GIVE_ITEMS': '2,20',
+        'RC_QA_TICKS': '4250', 'RC_QA_CAPTURE_EVERY': '20', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'damosel-freight-roof-jump.txt'),
+    }, {18}),
     'damosel-freight-line-release': (18, {
         'RC_HERO_AT': '487.5969,413.56042,102.64,1.5708', 'RC_GIVE_ITEMS': '2,20',
         'RC_QA_TICKS': '600', 'RC_QA_CAPTURE_EVERY': '8', 'RC_QA_JOURNEY': '1',
@@ -1733,6 +1738,14 @@ MILESTONES = {
              match=dict(event='route_gate', level=18, label='first-rail-transferred')),
         dict(label='Ratchet transfers back to the right freight rail',
              match=dict(event='route_gate', level=18, label='second-rail-transferred')),
+    ],
+    'damosel-freight-roof-jump': [
+        dict(label='Ratchet reaches the last train crossing',
+             match=dict(event='route_gate', level=18, label='damosel-twelfth-transfer')),
+        dict(label='The rail hop carries Ratchet onto the roof before the second press',
+             match=dict(event='view', level=18, state=0x29), minimum=dict(tick=4055), maximum=dict(tick=4106)),
+        dict(label='Ratchet jumps from the moving train roof after pressing Cross again',
+             match=dict(event='view', level=18, state=7), minimum=dict(tick=4110), maximum=dict(tick=4190)),
     ],
     'damosel-freight-line-release': [
         dict(label='Ratchet catches the freight line',
