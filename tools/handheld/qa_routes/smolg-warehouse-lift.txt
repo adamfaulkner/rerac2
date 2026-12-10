@@ -1,0 +1,23 @@
+wait smolg-warehouse-discovered 240 flag 133;
+walk 158.7 594.5 154.21;
+face 0;
+pad 0-4:press TRIANGLE,35:stick 0 0;
+electrolyze smolg-warehouse-panel 3800 actor 0896 340 5;
+wait smolg-warehouse-controls 1000 playable 17;
+walk 158.9 591.6 154.21;
+walk 161.4 590.9 154.21;
+walk 164.2 591.04 154.21;
+jump 166.64 591.044 154.7 1.15 single;
+wait smolg-lift-bottom 200 location 166.64 591.044 154.7 1.2;
+pad 0-5:press TRIANGLE,49:stick 0 0;
+wait smolg-lift-moving 500 actor 08a7 354 3;
+wait smolg-lift-upper 1350 location 166.64 591.044 177.9 1.6;
+wait smolg-lift-arrived 240 actor 08a7 354 0;
+walk 168.65 591.04 177.68;
+walk 172.9 590.45 177.68;
+walk 177.0 590.0 177.68;
+wait smolg-warehouse-cutscene 600 scene 141;
+wait smolg-warehouse-cutscene-end 600 scene 142;
+wait smolg-grelbin-unlocked 14000 planet 19;
+wait smolg-warehouse-field 1000 playable 17;
+wait smolg-warehouse-exit 200 location 177.0 590.0 177.68 0.7
