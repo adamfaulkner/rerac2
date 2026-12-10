@@ -400,6 +400,12 @@ BRANCHES = {
         'RC_QA_TICKS': '16800', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-wrench-upgrade.txt'),
     }, {8}),
+    'tabora-first-swingshot': (8, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '540.8,174.85,69.98,1.65',
+        'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_QA_TICKS': '1300', 'RC_QA_CAPTURE_EVERY': '10', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-first-swingshot.txt'),
+    }, {8}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
@@ -723,6 +729,11 @@ MILESTONES = {
         dict(label='the wrench-upgrade scene starts', match=dict(event='route_gate', level=8, label='tabora-wrench-scene')),
         dict(label='the native wrench reward completes', match=dict(event='route_gate', level=8, label='tabora-wrench-awarded')),
         dict(label='Ratchet walks out of the wrench room', match=dict(event='route_gate', level=8, label='tabora-wrench-room-west-door')),
+    ],
+    'tabora-first-swingshot': [
+        dict(label='Ratchet swings from the authored cavern hook', match=dict(event='view', level=8, state=43)),
+        dict(label='Ratchet deploys the Heli-Pack after releasing', match=dict(event='view', level=8, state=8)),
+        dict(label='Ratchet lands across the lava', match=dict(event='route_gate', level=8, label='tabora-across-first-hook')),
     ],
     'hrugis-flight-after-intro': [
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),
