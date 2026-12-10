@@ -83,6 +83,7 @@ enum ActorWitness {
     State(u8),
     Ahead(f32),
     DynamoLocked,
+    TractorLocked,
     CraneAt { centre: V3, radius: f32 },
 }
 
@@ -115,10 +116,10 @@ impl Condition {
                     ActorWitness::Ahead(range)
                 },
             },
-            ["dynamo-lock", class, placement] => Self::Actor {
+            [kind @ ("dynamo-lock" | "tractor-lock"), class, placement] => Self::Actor {
                 class: i16::from_str_radix(class.trim_start_matches("0x"), 16)?,
                 placement: placement.parse()?,
-                witness: ActorWitness::DynamoLocked,
+                witness: if kind == "dynamo-lock" { ActorWitness::DynamoLocked } else { ActorWitness::TractorLocked },
             },
             ["crane-at", placement, x, y, radius] => {
                 let centre: V3 = [x.parse()?, y.parse()?, 0.0];
@@ -172,6 +173,8 @@ impl Condition {
                                 dynamo.o_class == rc_game::hero::items::DYNAMO_CLASS && dynamo.state == 1
                                     && dynamo.pv_i(0x18) == m.index as i32 + 1
                             }),
+                        ActorWitness::TractorLocked => traversing
+                            && rc_game::moby::classes::tractor::held(&mobys.world) == Some(m.index),
                         ActorWitness::CraneAt { centre, radius } => play.hero.state == 0x31 && m.state == 2
                             && super::horizontal(m.pos, centre) <= radius && len(m.pv_v(CRANE_VELOCITY)) < 0.02,
                     }
@@ -940,6 +943,10 @@ mod tests {
         assert!(matches!(race.steps[0], Step::Wait { input: WaitInput::Race, .. }));
         assert!(Route::parse("race finish 0 actor 0bbc 423 3").is_err());
         assert!(Route::parse("wait first-lock 120 dynamo-lock 0cb5 635").is_ok());
+        let tractor = Route::parse("wait battery-gripped 30 tractor-lock 0fc6 624").unwrap();
+        assert!(matches!(tractor.steps[0], Step::Wait { condition: Condition::Actor {
+            class: 0x0fc6, placement: 624, witness: ActorWitness::TractorLocked,
+        }, .. }));
         let crystals = Route::parse("wait crystal-picked-up 120 crystals 1").unwrap();
         assert!(matches!(crystals.steps[0], Step::Wait { condition: Condition::Crystals(1), .. }));
         assert!(Route::parse("electrolyze bridge-ready 4000 flag 3").is_ok());

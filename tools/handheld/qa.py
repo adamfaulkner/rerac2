@@ -1631,6 +1631,10 @@ MILESTONES = {
              match=dict(event='route_gate', level=12, label='todano-inspector-pad-reached')),
     ],
     'todano-interior-battery': [
+        dict(label='the Tractor Beam grabs the battery',
+             match=dict(event='route_gate', level=12, label='todano-battery-gripped')),
+        dict(label='the Tractor Beam still holds the battery through the bend',
+             match=dict(event='route_gate', level=12, label='todano-battery-held-through-bend')),
         dict(label='the Tractor Beam seats the battery in the charger',
              match=dict(event='route_gate', level=12, label='todano-battery-charged')),
         dict(label='the charger opens the bulkhead',
