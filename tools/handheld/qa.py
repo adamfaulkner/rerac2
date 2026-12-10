@@ -394,6 +394,11 @@ BRANCHES = {
         'RC_QA_TICKS': '9600', 'RC_QA_CAPTURE_EVERY': '70', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-canyon-shelf.txt'),
     }, {8}),
+    'tabora-wrench-upgrade': (8, {
+        'RC_SCENES': '1', 'RC_GIVE_ITEMS': '2,30',
+        'RC_QA_TICKS': '16800', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-wrench-upgrade.txt'),
+    }, {8}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
@@ -404,6 +409,11 @@ BRANCHES = {
             'wait hrugis-flight-remains-active 30 playable 10'
         ),
     }, {10}),
+    'yeedil-final-boss-and-movies': (20, {
+        'RC_HERO_AT': '175.715,607.179,385.8292,1.57', 'RC_GIVE_ITEMS': '3,44',
+        'RC_QA_TICKS': '61000', 'RC_QA_CAPTURE_EVERY': '180', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'yeedil-final-boss-and-movies.txt'),
+    }, {20}),
     'joba-arena-entry': (11, {
         'RC_HERO_AT': '359.751,595.847,157.73347,0.6632251',
         'RC_PLAY_SCRIPT': '48-52:press TRIANGLE',
@@ -671,10 +681,22 @@ MILESTONES = {
         dict(label='the outer lava gap is crossed', match=dict(event='route_gate', level=8, label='tabora-lava-gap-crossed')),
         dict(label='Ratchet reaches the higher shelf', match=dict(event='route_gate', level=8, label='tabora-higher-tunnel-shelf')),
     ],
+    'tabora-wrench-upgrade': [
+        dict(label='the wrench-upgrade scene starts', match=dict(event='route_gate', level=8, label='tabora-wrench-scene')),
+        dict(label='the native wrench reward completes', match=dict(event='route_gate', level=8, label='tabora-wrench-awarded')),
+        dict(label='Ratchet walks out of the wrench room', match=dict(event='route_gate', level=8, label='tabora-wrench-room-west-door')),
+    ],
     'hrugis-flight-after-intro': [
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),
         dict(label='the ship camera keeps Ratchet in pilot state after input',
              match=dict(event='view', level=10, mode=0, ship=True, state=0x31), minimum=dict(tick=1200)),
+    ],
+    'yeedil-final-boss-and-movies': [
+        dict(label='the Protopet is defeated in the arena',
+             match=dict(event='route_gate', level=20, label='mutant-protopet-defeated')),
+        dict(label='the ending film starts', match=dict(event='route_gate', level=20, label='yeedil-ending-film')),
+        dict(label='the epilogue film finishes',
+             match=dict(event='route_gate', level=20, label='yeedil-epilogue-finished')),
     ],
     'joba-arena-entry': [
         dict(label='checkpoint active outside the arena', match=dict(event='progress', level=11, checkpoint=162)),

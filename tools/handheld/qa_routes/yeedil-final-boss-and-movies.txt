@@ -1,0 +1,10 @@
+# Enter from the vendor platform with a Thruster-Pack and a purchased RYNO II.
+walk 175.7 611.1 385.92;
+jump 175.8 626.3 381.53 4.8 long;
+fight mutant-protopet-defeated 6000 11e0 actor 11e0 496 17;
+wait protopet-defeat-scene 1200 scene 161;
+wait protopet-aftermath-scene 6500 scene 160;
+wait yeedil-ending-film 6500 scene 30;
+wait yeedil-epilogue-film 22000 scene 31;
+wait yeedil-epilogue-finished 27000 playable 20;
+wait yeedil-post-epilogue 300 actor 11e0 496 21

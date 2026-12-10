@@ -45,8 +45,9 @@
 //! watching him (sequence 1): within 15 → 13; under 3 biters out → 1. **15** hurt (sequence 0x15, sunk to the
 //! ground): at its end 1 (sub 0) when the prize hurt it, else 16. **16** the gulp (sequences 7 → 8 → 9): at frames
 //! 7..9 of 8 and 12..30 of 9 after Ratchet, at 7..9 / 25..30 a 5.5 sphere a unit up (its gulp byte, flags 0x10008);
-//! at frame 30 of 9 after two gulps the leap (3). **17** dead: the 0x0cbc gone, the fighters put away
-//! ([`fighter::stow`]); hidden in a scene; at its end still. **24** wandering in its pool (to 5..15 about its centre,
+//! at frame 30 of 9 after two gulps the floor breaks and it leaps (3). **17** dead: the 0x0cbc gone, the fighters put away
+//! ([`fighter::stow`]); hidden during the defeat scenes. **18**–**21** play the two ending movies in order.
+//! **24** wandering in its pool (to 5..15 about its centre,
 //! stop 1.5): there facing Ratchet → 25. **25** a look about (sequence 0x13 or 0x14), then 24.
 //!
 //! **The tail** ([`tail`], `0x444ae8`): out of sub 6 the boss bar (picture 10); the fighters brought in
@@ -67,10 +68,10 @@
 //! L00 `0x31da58` (crate::shadow_volumes::probe), `0x3bb6f0` / `0x3bb760` (L02 `0x3a83f8` / `0x3a8468`,
 //! crate::moby::classes::crate_::put_away / restore), `0x3766c0` / `0x3763c0` (the class sounds).
 //!
-//! Not ported: the scenes' end and the level's end (the callback `0x4461b0` and states 18..22: the scenes 0x1e /
-//! 0x1f, the planets, the checkpoint at `+0x248`, the trip); the pool's marker 0x1316 (`0x3a0290`, `0x3a05d8`); the
+//! Not ported: the post-movie menu and travel (states 21–22: the planets, the checkpoint at `+0x248`, the trip);
+//! the pool's marker 0x1316 (`0x3a0290`, `0x3a05d8`); the
 //! eaten prey's flight to its mouth (`0x444cd8`, `0x444e50`); the spawns of 7 (0x119d, `0x4408b0`), 8 (L03
-//! `0x3d09d0`), 10 (0x12ee, `0x44b518`) and 11 (0x12f7, `0x44c648`); the end of the gulp (`0x445720`) and Ratchet's
+//! `0x3d09d0`), 10 (0x12ee, `0x44b518`) and 11 (0x12f7, `0x44c648`); the gulp's attacks against the arena enemies and Ratchet's
 //! state 0x8c in it and in the roll and leap (pushed up, his `+0x1e0` / `+0x1f0`); the camera (`0x443dd8`) and its
 //! shakes (`0x1bbe00`); the
 //! spit's mouth particles (`0x34afd8`); the roll's touch of the classes 0x1366 / 0x1367; the crates' `+0x36`; the
@@ -91,6 +92,8 @@ const REMOVED: i16 = 0x0cbc;
 const HARMLESS: [i16; 3] = [0x05de, 0x03a6, 0x0d0f];
 /// Hidden at its set-up.
 const HIDDEN: std::ops::RangeInclusive<i16> = 0x1231..=0x1234;
+/// The intact glass disk placed at each arena height.
+const ARENA_FLOOR: i16 = 0x1357;
 
 mod pv {
     pub const HP: usize = 0x20;
@@ -104,6 +107,7 @@ mod pv {
     pub const CRATES: usize = 0x218;
     pub const BITERS: usize = 0x21c;
     pub const AREA: usize = 0x220;
+    pub const FLOOR_GROUPS: usize = 0x224;
     pub const POOL: usize = 0x230;
     pub const ARENA: usize = 0x234;
     pub const PRIZE: usize = 0x238;
@@ -134,6 +138,7 @@ mod pv {
     pub const FIGHTER_WAIT: usize = 0x1848;
     pub const UNUSED: usize = 0x184c;
     pub const VOICE: usize = 0x1854;
+    pub const FLOORS_BROKEN: usize = 0x1858;
 }
 use pv::MV;
 
@@ -950,6 +955,26 @@ pub fn update_11e0(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 m.mode = (m.mode | 0x41) & 0xefff;
             }
             if wrapped(w, id, ctx) { ctx.host.set_anim_speed(&w.mobys[id], 0.0); }
+            // The native scene-end callback at 0x4461b0 enters state 18
+            // once the queued defeat scenes have both finished.
+            if ctx.game.scenes.mode == crate::scene::PLAY && ctx.game.scenes.pending == crate::scene::NONE {
+                w.mobys[id].set_state(18, -1);
+            }
+        }
+        18..=20 => {
+            let scenes = &mut ctx.game.scenes;
+            if scenes.mode == crate::scene::PLAY && scenes.pending == crate::scene::NONE {
+                let state = w.mobys[id].state;
+                if state == 19 {
+                    w.mobys[id].set_state(20, -1);
+                } else {
+                    // 0x442da8 starts the ending, and 0x442e88 starts the epilogue.
+                    let movie = if state == 18 { 0x1e } else { 0x1f };
+                    if scenes.queue.push(movie) && scenes.start_queue(ctx.hero.hp) {
+                        w.mobys[id].set_state(state + 1, -1);
+                    }
+                }
+            }
         }
         24 => {
             if w.mobys[id].first() {
@@ -976,6 +1001,27 @@ pub fn update_11e0(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     }
     tail(w, id, ctx);
     if w.mobys[id].state != 2 { hush(w, id, ctx); }
+}
+
+/// `0x445720`: hide the current floor's ties and remove its placed glass and fragments.
+fn break_floor(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
+    let boss = &w.mobys[id];
+    let floor = boss.pv_i(pv::FLOORS_BROKEN);
+    if !(0..3).contains(&floor) { return; }
+    let height = boss.pos[2];
+    if let Some(group) = w.tie_groups.get(boss.pv_i(pv::FLOOR_GROUPS + floor as usize * 4) as usize) {
+        w.hidden_ties.extend(group.iter().map(|&tie| usize::from(tie)));
+    }
+    ctx.host.play_sound(boss, 17, 0);
+    w.mobys[id].set_pv_i(pv::FLOORS_BROKEN, floor + 1);
+    for index in 0..w.mobys.len() {
+        let moby = &w.mobys[index];
+        if !gone(moby.state) && (moby.o_class == ARENA_FLOOR || HIDDEN.contains(&moby.o_class))
+            && (moby.pos[2] - height).abs() < 10.0
+        {
+            w.delete(index);
+        }
+    }
 }
 
 /// State 16, the gulp (module docs).
@@ -1009,7 +1055,7 @@ fn gulp(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     }
     let (a, _) = seqs(w, id, ctx);
     if a == 9 && ai::reached(w, id, ctx, 30.0) && (2 <= w.mobys[id].pv_i(pv::GULPS) || ctx.hero.state == 0x8c) {
-        // `0x445720` (Ratchet swallowed and spat out) is not ported.
+        break_floor(w, id, ctx);
         w.mobys[id].set_state(3, -1);
     }
 }

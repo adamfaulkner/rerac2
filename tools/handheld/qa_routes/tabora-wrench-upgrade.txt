@@ -1,0 +1,28 @@
+include tabora-canyon-shelf.txt
+
+walk 613.45 127.25 60;
+walk 613.7 126.4 60;
+walk 613.7 124.5 60;
+walk 613.2 122.8 60;
+walk 610.7 122.8 60;
+walk 607 122.55 60.4688;
+jump 604.65 122.25 62 1.35 high;
+walk 605.04 121.64 62;
+walk 604.82 121.0 62;
+walk 604.55 120.35 62;
+walk 604.50 119.25 62;
+walk 604.1 118.75 62;
+walk 603.25 118.45 62;
+walk 602.55 118.0 62;
+walk 601.5 118.0 62;
+walk 598.0 118.0 62;
+walk 595.5 118.0 62;
+wait tabora-wrench-scene 4200 scene 86;
+wait tabora-wrench-awarded 7500 actor 0c2a 561 5;
+wait tabora-field-after-wrench 6500 playable 8;
+pad 60:stick 0 0;
+walk 591.3 118.2 62;
+walk 588.5 116.0 62;
+walk 585.5 115.6 62;
+walk 582.7 115.4 62;
+wait tabora-wrench-room-west-door 160 location 582.7 115.4 62 1.0
