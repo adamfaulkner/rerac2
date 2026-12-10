@@ -8,15 +8,4 @@ walk 547.3 202.05 70;
 walk 550.1 201.6 70;
 face 1.08;
 include tabora-native-tunnel-exit.txt
-
-# Let the lift reach the top and follow the ground to the Mystic.
-pad 120:stick 0 0;
-walk 562.7 273.9 170.3;
-walk 561.8 281.0 169.9;
-walk 562.9 288.2 169.75;
-walk 563.8 295.0 169.72;
-walk 565.7 300.9 169.72;
-walk 566.3 305.35 169.72;
-face 1.38;
-wait tabora-mystic-met 1800 flag 27;
-wait tabora-mystic-story-finished 2900 playable 8
+include tabora-desert-to-mystic.txt

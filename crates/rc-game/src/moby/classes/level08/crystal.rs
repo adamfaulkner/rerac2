@@ -222,7 +222,8 @@ pub fn update_096a(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         let dead = ctx.game.uid_dead.get(m.uid.max(0) as usize).is_some_and(|&d| d != 0);
         if dead || ctx.game.uid_count(m.uid) != 0 { return w.delete(id); }
     }
-    if !ctx.level.in_variant(w.mobys[id].pos, ctx.game.variant) { return; }
+    // The transporter publishes the new variant before the engine swaps its collision.
+    if ctx.game.chunk_request.is_some() || !ctx.level.in_variant(w.mobys[id].pos, ctx.game.variant) { return; }
     let m = &mut w.mobys[id];
     if ctx.game.scenes.mode == crate::scene::SCENE {
         m.drawn = 0;

@@ -357,6 +357,12 @@ BRANCHES = {
             'endako-first-crane-exit.txt', 'endako-crane-to-clank-rescue.txt',
         )),
     }, {3}),
+    'endako-gunship': (3, {
+        'RC_HERO_AT': '435.25,373.52,155.05,-0.79', 'RC_GIVE_ITEMS': '2,26',
+        'RC_QA_TICKS': '16700', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0c8a', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '20',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-gunship.txt'),
+    }, {3}),
     'wupash-to-maktar': (25, {
         'RC_QA_TICKS': '20000', 'RC_QA_CAPTURE_EVERY': '135', 'RC_QA_JOURNEY': '1',
         'RC_QA_OBJECTIVES': '1',
@@ -423,6 +429,18 @@ BRANCHES = {
         'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
         'RC_QA_TICKS': '7600', 'RC_QA_CAPTURE_EVERY': '22', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-first-hook-to-mystic.txt'),
+    }, {8}),
+    'tabora-desert-crystal': (8, {
+        'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_QA_TICKS': '6600', 'RC_QA_CAPTURE_EVERY': '35', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '096a', 'RC_MOBY_TRACE_EVERY': '12',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-desert-crystal.txt'),
+    }, {8}),
+    'tabora-crystal-pickup': (8, {
+        'RC_HERO_AT': '573.51,247.17,47.0,1.9', 'RC_GIVE_ITEMS': '2,30', 'RC_ITEM_ROWS': '10:56',
+        'RC_QA_TICKS': '9000', 'RC_QA_CAPTURE_EVERY': '28', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '096a,08c4', 'RC_MOBY_TRACE_EVERY': '12', 'RC_MOBY_PV': '20,24',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-crystal-pickup.txt'),
     }, {8}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
@@ -577,6 +595,11 @@ MILESTONES = {
         dict(label='Clank punches with his own animation after the repair', match=dict(event='view', level=3, state=77)),
         dict(label='both Microbots open the door', match=dict(event='route_gate', level=3, label='microbots-open-exit')),
         dict(label='Clank frees Ratchet', match=dict(event='objective', level=3, row=2, done=True, initial=False)),
+    ],
+    'endako-gunship': [
+        dict(label='the native gunship scene starts', match=dict(event='route_gate', level=3, label='endako-gunship-start')),
+        dict(label='the gunship enters its dying animation', match=dict(event='actor', level=3, moby_class='0x0c8a', state=14)),
+        dict(label='the gunship sets its defeat flag', match=dict(event='route_gate', level=3, label='endako-gunship-defeated')),
     ],
     'jamming-array-west-pads': [
         dict(label='Ratchet lands on the second western pad',
@@ -795,6 +818,17 @@ MILESTONES = {
              match=dict(event='objective', level=8, row=2, done=True, initial=False)),
         dict(label='the Mystic scene returns control to Ratchet',
              match=dict(event='route_gate', level=8, label='tabora-mystic-story-finished')),
+    ],
+    'tabora-desert-crystal': [
+        dict(label='the lift arrives in the desert', match=dict(event='route_gate', level=8, label='tabora-desert-arrival')),
+        dict(label='Ratchet reaches the desert formation', match=dict(event='route_gate', level=8, label='tabora-desert-crystal-approach')),
+        dict(label='the formation stays visible after the terrain swap',
+             match=dict(event='actor', level=8, moby_class='0x096a', index=246, state=1, drawn=1)),
+    ],
+    'tabora-crystal-pickup': [
+        dict(label='the cave exit loads the desert', match=dict(event='route_gate', level=8, label='tabora-desert-arrival')),
+        dict(label='the Lancer breaks the formation', match=dict(event='route_gate', level=8, label='tabora-first-formation-broken')),
+        dict(label='Ratchet’s crystal count increases', match=dict(event='route_gate', level=8, label='tabora-first-crystal-picked-up')),
     ],
     'hrugis-flight-after-intro': [
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),

@@ -1,0 +1,6 @@
+# Approach the rooftop trigger with the Blitz Gun and let the scene finish.
+walk 436.22 372.32 155;
+wait endako-gunship-start 800 scene 54;
+wait endako-gunship-control-returned 3000 playable 3;
+fight endako-gunship-defeated 12000 0c8a flag 11;
+pad 12:stick 0 0

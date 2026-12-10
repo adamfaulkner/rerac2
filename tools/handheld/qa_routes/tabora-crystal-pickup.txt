@@ -1,0 +1,11 @@
+# Take the native cavern exit with the Lancer equipped.
+wait tabora-dobbo-unlocked 2200 planet 9;
+walk 563.2 270.0 147.0;
+wait tabora-desert-arrival 2300 location 562.9 271.2 170.4 3.4;
+include tabora-desert-to-mystic.txt
+include tabora-desert-crystal-approach.txt
+
+walk 608.9 285.5 170.93;
+fight tabora-first-formation-broken 500 096a actor 096a 270 253;
+walk 613.5 283.5 170.93;
+wait tabora-first-crystal-picked-up 650 crystals 1
