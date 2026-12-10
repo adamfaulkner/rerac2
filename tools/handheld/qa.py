@@ -460,6 +460,14 @@ BRANCHES = {
         'RC_MOBY_PV': '20,78,f0,104,114,118,350,36c',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'dobbo-repair-generator.txt'),
     }, {9}),
+    'feltzin-cruiser-assault': (5, {
+        'RC_QA_TICKS': '22000', 'RC_QA_CAPTURE_EVERY': '80', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait feltzin-playable 2400 playable 5;'
+            'pad 0-4:press CROSS,30-34:press CROSS,75:stick 0 0;'
+            'engage feltzin-assault-victory 19000 planet 6'
+        ),
+    }, {5}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
@@ -892,6 +900,12 @@ MILESTONES = {
              match=dict(event='route_gate', level=9, label='dobbo-native-glider-landed')),
         dict(label='repairing the generator completes the native mission',
              match=dict(event='objective', level=9, row=3, done=True, initial=False)),
+    ],
+    'feltzin-cruiser-assault': [
+        dict(label='the authored cruiser assault objective completes in Feltzin',
+             match=dict(event='objective', level=5, row=0, played_level=5, done=True, initial=False)),
+        dict(label='winning the cruiser assault unlocks Notak',
+             match=dict(event='route_gate', level=5, label='feltzin-assault-victory')),
     ],
     'hrugis-flight-after-intro': [
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),

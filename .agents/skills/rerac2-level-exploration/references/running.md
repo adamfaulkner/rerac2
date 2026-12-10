@@ -280,6 +280,9 @@ first lift, climbs the ladder, fights across the bridge and rides the
 second lift to the Protopet room checkpoint. Its report
 requires the illuminated rungs in two independent approach captures.
 The Aranos travel replay requires active gameplay after the arrival on Oozla.
+The `feltzin-cruiser-assault` case selects the first mission from the
+authored flight menu and fights through both waves. It requires Notak
+to unlock and the game's cruiser assault objective to complete.
 Tabora starts at the authored arrival with the carried Heli-Pack and Lancer.
 The replay crosses the canyon to the upper platforms. Its longer budget
 includes the opening scenes. The local frame-exact comparison through the
