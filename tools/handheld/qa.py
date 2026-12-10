@@ -623,16 +623,12 @@ BRANCHES = {
     'yeedil-receiver-chain': (20, {
         'RC_HERO_AT': '435.2927,186.6282,101.078125,2.11', 'RC_GIVE_ITEMS': '2,55',
         'RC_QA_TICKS': '5200', 'RC_QA_CAPTURE_EVERY': '10', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
-        'RC_QA_ROUTE': (
-            'wait yeedil-control 500 playable 20;'
-            'pad 59:stick 0 0;pad 0-245:press CIRCLE,246:stick 0 0;'
-            'wait yeedil-first-receiver-possessed 130 actor 0ee1 445 7;'
-            'face 3.035;pad 0-18:rstick -.60 0,19:rstick 0 0,35-105:press CIRCLE,106:stick 0 0;'
-            'pad 0-42:rstick -.6 0,43:rstick 0 0,55-112:press CIRCLE,113:stick 0 0;'
-            'wait yeedil-second-receiver-possessed 320 actor 0ee1 439 7;'
-            'walk 397.1 210.95 101.09;walk 396.57 210.9 101.09;'
-            'wait yeedil-first-forcefield-switch 150 actor 0ed0 429 1'
-        ),
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'yeedil-first-receivers.txt'),
+    }, {20}),
+    'yeedil-red-receiver': (20, {
+        'RC_HERO_AT': '435.2927,186.6282,101.078125,2.11', 'RC_GIVE_ITEMS': '2,55',
+        'RC_QA_TICKS': '4200', 'RC_QA_CAPTURE_EVERY': '40', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'yeedil-red-receiver.txt'),
     }, {20}),
     'yeedil-protopet-floors': (20, {
         'RC_HERO_AT': '175.715,607.179,385.8292,1.57', 'RC_GIVE_ITEMS': '3,30,42,37',
@@ -1376,6 +1372,12 @@ MILESTONES = {
              match=dict(event='route_gate', level=20, label='yeedil-second-receiver-possessed')),
         dict(label='the second Receiver Bot activates the first forcefield switch',
              match=dict(event='route_gate', level=20, label='yeedil-first-forcefield-switch')),
+    ],
+    'yeedil-red-receiver': [
+        dict(label='the controlled Receiver Bot captures the next bot through the red fence',
+             match=dict(event='route_gate', level=20, label='yeedil-inner-receiver-possessed')),
+        dict(label='the next Receiver Bot activates the second forcefield switch',
+             match=dict(event='route_gate', level=20, label='yeedil-second-forcefield-switch')),
     ],
     'yeedil-protopet-floors': [
         dict(label='the first arena floor breaks', match=dict(event='actor', level=20, moby_class='0x11e0', pvar_1858=1)),

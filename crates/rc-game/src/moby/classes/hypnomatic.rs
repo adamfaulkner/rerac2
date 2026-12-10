@@ -36,9 +36,8 @@
 //! `0x32a818`), and Ratchet's checkpoint (`0x359b20`). The scroll runs 3 a second, wrapped at 1.4.
 //!
 //! Not ported: the beam's quads (the draw callback's ribbon of 0.7-spaced segments, its colours pulsing by three sines,
-//! `0x3b9938`); the hand's barrel aim (`0x324208` on the record `0x23db20`); the classes the line test sees through
-//! (`0x3ba5b8`: 0x1146, 0x1185, 0x119b, 0x11a4, 0x1204, 0x11fc, 0x120c, 0x1135, 0x1148, their collision `+0x98` off
-//! for the search); the search with ○ held preferring the target (its own list's second pass is the same test); the
+//! `0x3b9938`); the hand's barrel aim (`0x324208` on the record `0x23db20`); the search with ○ held preferring
+//! the target (its own list's second pass is the same test); the
 //! hold flag `0x1afc90` (0 on every level, never set); and the controlled Receiver Bot's gun aim record `0x25be10`.
 
 use super::capturable::{GUNNER, PVARS};
@@ -71,6 +70,8 @@ const LOCK_TICKS: i32 = 5;
 const REST_TICKS: i16 = 5;
 /// The search's reach (`0x1b2864` = 35).
 const REACH: f32 = 35.0;
+/// `0x3ba5b8`: collision ignored by the Hypnomatic while searching for a target.
+const TRANSPARENT_CLASSES: [i16; 9] = [0x1146, 0x1185, 0x119b, 0x11a4, 0x1204, 0x11fc, 0x120c, 0x1135, 0x1148];
 /// `$gp+0xcb4` / `+0xcdc` / `+0xce0` / `+0xcc8` / `+0xcb8`: the beam's reach with no target, its growth and its fall a
 /// second, its scroll a second, its segments' spacing.
 const BARE: f32 = 2.0;
@@ -293,15 +294,15 @@ fn search(w: &MobyWorld, id: usize, ctx: &Ctx, origin: V3, dir: V3, angle: f32, 
     let c = aim::Cone { yaw: angle, pitch: cone, range: reach, near_pitch: std::f32::consts::FRAC_PI_4, near_yaw: f32::from_bits(0x3f1c_61aa) };
     let receiver = ctx.hero.mode == 4;
     let excluded = [id];
-    let list = if receiver {
-        aim::search_list_except(w, ctx, c, origin, dir, false, 20, &excluded, &[])
-    } else {
-        aim::search_list(w, ctx, c, origin, dir, false, 20)
-    };
+    let excluded = if receiver { excluded.as_slice() } else { &[] };
+    let blocks_sight = |m: usize| w.mobys.get(m).is_none_or(|moby| !TRANSPARENT_CLASSES.contains(&moby.o_class));
+    let list = aim::search_list_with_visibility(w, ctx, c, origin, dir, false, 20, excluded, &[], &blocks_sight);
     if let Some(&k) = list.iter().find(|&&k| capturable(w, k, true, |m| dist2(origin, m.pos))) { return Some(k); }
     let to = add(scale(dir, REACH), origin);
     let ignored = if receiver { Some(id) } else { ctx.hero_moby };
-    let hit = ctx.coll.and_then(|c| crate::collision::coll_line_m(c, ctx.scene, origin, to, crate::collision::QueryFlags(0), ignored))?;
+    let hit = ctx.coll.and_then(|c| crate::collision::coll_line_live(
+        c, ctx.scene, origin, to, crate::collision::QueryFlags(0), ignored, &blocks_sight,
+    ))?;
     let k = hit.moby?;
     let at = w.mobys[id].pos;
     capturable(w, k, false, |_| dist2(origin, at)).then_some(k)

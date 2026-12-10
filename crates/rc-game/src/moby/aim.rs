@@ -48,7 +48,7 @@ pub fn aim_point(w: &MobyWorld, m: usize) -> V3 {
 }
 
 /// `0x3257a0(cone, from, dir, ..)`: the moby picked, if any.
-pub fn search(w: &MobyWorld, ctx: &Ctx, cone: Cone, from: V3, dir: V3, crates: bool) -> Option<usize> { scan(w, ctx, cone, from, dir, crates, &[], &EXCLUDED, None) }
+pub fn search(w: &MobyWorld, ctx: &Ctx, cone: Cone, from: V3, dir: V3, crates: bool) -> Option<usize> { scan(w, ctx, cone, from, dir, crates, &[], &EXCLUDED, &|_| true, None) }
 
 /// `0x325f90(cone, from, dir, ..)`: the Lock On mod's lock while it is alive with health left
 /// (crate::moby::lock_on::live), else [`search`].
@@ -97,15 +97,21 @@ pub fn search_list(w: &MobyWorld, ctx: &Ctx, cone: Cone, from: V3, dir: V3, crat
 /// (`param_13`, ending at −1): the Plasma Coil's ball's arcs (crate::moby::classes::plasma_coil).
 #[allow(clippy::too_many_arguments)]
 pub fn search_list_except(w: &MobyWorld, ctx: &Ctx, cone: Cone, from: V3, dir: V3, crates: bool, max: usize, mobys: &[usize], classes: &[i16]) -> Vec<usize> {
+    search_list_with_visibility(w, ctx, cone, from, dir, crates, max, mobys, classes, &|_| true)
+}
+
+/// The target list with a filter for which mobys can block the line of sight.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn search_list_with_visibility(w: &MobyWorld, ctx: &Ctx, cone: Cone, from: V3, dir: V3, crates: bool, max: usize, mobys: &[usize], classes: &[i16], blocks_sight: &dyn Fn(usize) -> bool) -> Vec<usize> {
     let mut list = Vec::new();
-    if let Some(b) = scan(w, ctx, cone, from, dir, crates, mobys, classes, Some((&mut list, max))) {
+    if let Some(b) = scan(w, ctx, cone, from, dir, crates, mobys, classes, blocks_sight, Some((&mut list, max))) {
         if let Some(i) = list.iter().position(|&t| t == b) { list.swap(0, i); } else if let Some(f) = list.first_mut() { *f = b; }
     }
     list
 }
 
 #[allow(clippy::too_many_arguments)]
-fn scan(w: &MobyWorld, ctx: &Ctx, cone: Cone, from: V3, dir: V3, crates: bool, except: &[usize], excluded: &[i16], mut list: Option<(&mut Vec<usize>, usize)>) -> Option<usize> {
+fn scan(w: &MobyWorld, ctx: &Ctx, cone: Cone, from: V3, dir: V3, crates: bool, except: &[usize], excluded: &[i16], blocks_sight: &dyn Fn(usize) -> bool, mut list: Option<(&mut Vec<usize>, usize)>) -> Option<usize> {
     let mut best: Option<(f32, usize)> = None;
     let dir_yaw = atan2(dir[0], dir[1]);
     let dir_pitch = atan2(len2(dir), dir[2]);
@@ -143,7 +149,9 @@ fn scan(w: &MobyWorld, ctx: &Ctx, cone: Cone, from: V3, dir: V3, crates: bool, e
         if crate_ { score *= 0.8 * cone.range; }
         if best.is_some_and(|(b, _)| b <= score) { continue; }
         // `0x2de878(from, point, 0x12, m)`: a wall or another moby between.
-        let blocked = ctx.coll.is_some_and(|c| crate::collision::coll_line_m(c, ctx.scene, from, p, crate::collision::QueryFlags(0x12), Some(id)).is_some());
+        let blocked = ctx.coll.is_some_and(|c| crate::collision::coll_line_live(
+            c, ctx.scene, from, p, crate::collision::QueryFlags(0x12), Some(id), blocks_sight,
+        ).is_some());
         if blocked { continue; }
         best = Some((score, id));
         if let Some((l, max)) = list.as_mut() {

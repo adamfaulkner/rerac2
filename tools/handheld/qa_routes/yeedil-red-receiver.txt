@@ -1,0 +1,24 @@
+# Use the controlled Receiver Bot’s beam through the red fence.
+include yeedil-first-receivers.txt
+pad 0-72:press SQUARE,73:stick 0 0;
+walk 391.5 210.1 101.05 hold SQUARE;
+walk 388.0 212.45 101.05 hold SQUARE;
+pad 20:stick 0 0;
+pad 0-67:rstick .67 0,68:rstick 0 0,79-145:press CIRCLE,146:stick 0 0;
+wait yeedil-third-receiver-possessed 300 actor 0ee1 440 7;
+walk 380.15 231.25 101.05 hold SQUARE;
+pad 0-28:rstick .43 0,29:rstick 0 0,40-120:press CIRCLE,121:stick 0 0;
+pad 280:stick 0 0;
+pad 0-66:rstick .67 0,67:rstick 0 0,82-150:press CIRCLE,151:stick 0 0;
+pad 310:stick 0 0;
+walk 381.8 233.3 101.05 hold SQUARE;
+walk 383.2 235.1 101.05 hold SQUARE;
+pad 35:stick 0 0;
+pad 0-39:rstick .55 0,40:rstick 0 0,50-145:press CIRCLE,146:stick 0 0;
+wait yeedil-east-receiver-possessed 220 actor 0ee1 443 7;
+walk 404.5 244.8 101.05 hold SQUARE;
+face 0.90;
+pad 0-84:press CIRCLE,89-101:rstick -0.32 0,102:rstick 0 0,111-203:press CIRCLE,204:stick 0 0;
+wait yeedil-inner-receiver-possessed 190 actor 0ee1 444 7;
+walk 413.54 250.99 101.05 hold SQUARE;
+wait yeedil-second-forcefield-switch 190 actor 0ed0 430 1
