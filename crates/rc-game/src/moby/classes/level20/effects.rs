@@ -24,12 +24,10 @@
 //!   * **2**: the countdown (`0x302c30` = L00 `0x2eeab0`, crate::moby::countdown); the group risen by it ([`rise`],
 //!     `0x3c1758`: shown, at its kept height less 20 plus 20 times the cubic `0x330bb8(−1, 0, 1, 0, 1 − t/120)` = L00
 //!     `0x31bc68`, crate::moby::classes::nanotech::cubic). At its end, Ratchet not in his state 0x6f: with `+0x17` the
-//!     checkpoint at his place and angles (`0x36fbf0` = L00 `0x359b20`); 3.
+//!     checkpoint at his place and angles (`0x36fbf0` = L00 `0x359b20`), after returning control to Ratchet when
+//!     `+0x16` is set (`0x2c5b50(0)`); 3.
 //!   * The kept heights: the original's buffer `0x23e670` (one for the level); the port's in its own pvars from
 //!     `+0x100`.
-//!
-//! Not ported: 0x0548's switch back of the hero's form (`0x2c5b50(0)` with `+0x16`; level 20's own, as
-//! crate::moby::classes::level20::misc's 0x1209).
 
 use crate::moby::{countdown, Ctx, MobyWorld};
 
@@ -155,6 +153,9 @@ pub fn update_0548(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             w.mobys[id].set_pv_i(TIMER, t);
             rise(w, id);
             if t != 0 || ctx.hero.state == 0x6f { return; }
+            if w.mobys[id].pv_b(0x16) != 0 && ctx.hero.mode != 0 {
+                ctx.hero.body_back(ctx.game.scenes.mode == crate::scene::SCENE);
+            }
             if w.mobys[id].pv_b(0x17) != 0 {
                 let (p, r) = (ctx.hero.pos, ctx.hero.rot);
                 ctx.game.save_checkpoint(p, r);

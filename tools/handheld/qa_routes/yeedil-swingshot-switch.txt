@@ -1,0 +1,29 @@
+# Raise the Swingshot targets and wait for the scripted return to Ratchet.
+include yeedil-red-receiver.txt
+
+walk 416.9 250.98 101.05 hold SQUARE;
+walk 419.0 251.78 101.05 hold SQUARE;
+walk 421.02 253.47 101.05 hold SQUARE;
+wait yeedil-third-forcefield-switch 150 actor 0ed0 431 1;
+walk 421.90 256.82 101.05 hold SQUARE;
+walk 422.37 260.44 101.05 hold SQUARE;
+walk 423.52 264.15 101.05 hold SQUARE;
+wait yeedil-fourth-forcefield-switch 160 actor 0ed0 432 1;
+walk 426.0 260.0 101.05 hold SQUARE;
+walk 429.0 259.40 101.05 hold SQUARE;
+walk 431.03 258.48 101.05 hold SQUARE;
+wait yeedil-fifth-forcefield-switch 160 actor 0ed0 433 1;
+walk 431.05 256.07 101.05 hold SQUARE;
+walk 432.55 253.52 101.05 hold SQUARE;
+walk 433.53 250.99 101.05 hold SQUARE;
+wait yeedil-sixth-forcefield-switch 160 actor 0ed0 434 1;
+pad 125:stick 0 0;
+walk 437.04 250.99 101.05 hold SQUARE;
+walk 440.05 250.90 101.05 hold SQUARE;
+walk 449.60 251.40 101.05 hold SQUARE;
+walk 455.90 251.47 101.05 hold SQUARE;
+walk 461.5 250.6 101.05 hold SQUARE;
+pad 0-35:stick 0 -1,0-32:press SQUARE,36:stick 0 0;
+wait yeedil-swingshot-switch 180 actor 0ed0 435 1;
+wait yeedil-swingshot-targets-raised 240 actor 0548 162 3;
+wait yeedil-return-to-ratchet 240 location 435.29 186.63 101.078 2.1
