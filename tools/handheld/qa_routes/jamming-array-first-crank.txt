@@ -9,16 +9,23 @@ walk 499.94 204.85 529.6 hold CIRCLE;
 walk 499.97 202.3 529.9 hold CIRCLE;
 pad 0-105:press CIRCLE,108:stick 0 0;
 wait first-transponder-destroyed 400 actor 0a79 94 4;
-# Run to the second crank before its guard closes in.
+# Run to the second crank and clear the guards before fitting the wrench.
 run-sphere 500.0 193.0 529.10;
 run-sphere 500.0 184.0 525.32;
 run-sphere 500.0 177.0 519.12;
 run-sphere 499.85 173.0 512.82;
 run-sphere 499.25 171.65 509.90;
-pad 0-9:stick 0 -1,10:stick 0 0,10-14:press SQUARE,15:stick 0 0;
+fight second-crank-guard-near 850 0a4e actor 0a4e 43 253;
+fight second-crank-guard-east 850 0a4e actor 0a4e 46 253;
+fight second-crank-guard-west 850 0a4e actor 0a4e 73 253;
+walk-sphere 501.10 171.56 508.64;
+walk-sphere 499.52 171.40 508.48;
+pad 0-5:press SQUARE,17:stick 0 0;
 wait second-crank-held 180 actor 0118 10 2;
 turn-crank second-crank-complete 980 actor 0118 10 4;
 walk 498.95 170.4 504.55 hold CIRCLE;
+walk-sphere 499.55 170.43 502.75 hold CIRCLE;
+pad 0-105:press CIRCLE,108:stick 0 0;
 wait second-transponder-destroyed 400 actor 0a79 95 4;
 walk-sphere 499.85 170.16 497.24;
 walk-sphere 500.0 171.65 490.45;
