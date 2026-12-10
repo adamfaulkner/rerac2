@@ -1,0 +1,5 @@
+# Go around the wreck to the crystal on the other side of the camp.
+walk 574 302 170.2;
+jump 579 299.9 170.17 1.8 high;
+walk 588 295 171.2;
+walk 602 289 171.2

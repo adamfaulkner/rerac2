@@ -1,0 +1,6 @@
+include tabora-first-hook-to-mystic.txt
+include tabora-desert-crystal-approach.txt
+
+walk 609.2 285.4 170.93;
+wait tabora-desert-crystal-approach 90 location 609.2 285.4 170.94 1;
+pad 48:stick 0 0

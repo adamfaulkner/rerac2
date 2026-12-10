@@ -85,6 +85,7 @@ route file. The case records the expanded route.
 | `turn-crank LABEL TICKS actor 0118 PVAR_INDEX 4` | Turn an engaged Jamming Array crank by walking around it until the crank reaches its finished state. |
 | `wait LABEL TICKS location X Y Z RADIUS` | Confirm that Ratchet is grounded at a destination reached by the interaction. |
 | `wait LABEL TICKS item ID`, `planet ID`, `flag ID`, `scene ID`, or `travel-menu` | Observe the outcome in game state. Integer IDs here are decimal. |
+| `wait LABEL TICKS crystals COUNT` | Observe at least that many unspent crystals in Ratchet's inventory. |
 | `wait LABEL TICKS flag-bit INDEX BIT` | Observe one bit of a shared progress byte. Bit numbers run from 0 to 7. |
 | `wait LABEL TICKS actor HEX_CLASS PVAR_INDEX STATE` | Observe one authored actor when no mission flag covers the gate. Use the placement's parameter index. |
 | `wait LABEL TICKS actor-ahead HEX_CLASS PVAR_INDEX RANGE` | Let a moving target come within reach of the current aim before applying the next input. |

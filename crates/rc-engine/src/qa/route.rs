@@ -60,6 +60,7 @@ enum WaitInput {
 enum Condition {
     Playable(i32),
     Item(usize),
+    Crystals(u16),
     Planet(usize),
     Flag { index: usize, mask: u8 },
     Scene(usize),
@@ -85,6 +86,7 @@ impl Condition {
         Ok(match *words {
             ["playable", level] => Self::Playable(level.parse()?),
             ["item", item] => Self::Item(item.parse()?),
+            ["crystals", count] => Self::Crystals(count.parse()?),
             ["planet", planet] => Self::Planet(planet.parse()?),
             ["flag", index] => Self::Flag { index: index.parse()?, mask: u8::MAX },
             ["flag-bit", index, bit] => {
@@ -133,6 +135,7 @@ impl Condition {
         match *self {
             Self::Playable(level) => traversing && game.level == level,
             Self::Item(item) => game.items.get(item).is_some_and(|&value| value != 0),
+            Self::Crystals(count) => game.crystals >= count,
             Self::Planet(planet) => game.planets.get(planet).is_some_and(|&value| value != 0),
             Self::Flag { index, mask } => game.flags.get(index).is_some_and(|&value| value & mask != 0),
             Self::Scene(scene) => game.scenes_seen.get(scene).copied().unwrap_or(false),
@@ -777,6 +780,8 @@ mod tests {
         assert!(matches!(race.steps[0], Step::Wait { input: WaitInput::Race, .. }));
         assert!(Route::parse("race finish 0 actor 0bbc 423 3").is_err());
         assert!(Route::parse("wait first-lock 120 dynamo-lock 0cb5 635").is_ok());
+        let crystals = Route::parse("wait crystal-picked-up 120 crystals 1").unwrap();
+        assert!(matches!(crystals.steps[0], Step::Wait { condition: Condition::Crystals(1), .. }));
         assert!(Route::parse("electrolyze bridge-ready 4000 flag 3").is_ok());
         let fight = Route::parse("fight arena-win 10000 09ca+0b22 item 38").unwrap();
         assert!(matches!(&fight.steps[0], Step::Wait { input: WaitInput::Fight(classes), condition: Condition::Item(38), .. }
