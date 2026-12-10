@@ -1,0 +1,21 @@
+# Free the Hammer Bot beside the lava room before boarding the lift.
+walk 339.40 159.60 110.0;
+pad 0-9:press SQUARE,19-28:press SQUARE,47-56:press SQUARE,74-83:press SQUARE,105:stick 0 0;
+walk 340.08 159.58 110.0;
+walk 339.88 162.98 110.0;
+walk 339.85 164.04 110.0;
+pad 0-9:press SQUARE,24-32:press SQUARE,50-58:press SQUARE,85:stick 0 0;
+wait aranos-hammer-bot-awake 250 actor 0a59 345 4;
+walk 339.90 159.58 110.0;
+walk 343.48 159.52 110.0;
+pad 150:stick 0 0;
+pad 0-9:press TRIANGLE,22:stick 0 0;
+wait aranos-hammer-lift-top 260 location 343.48 159.52 111.942 0.60;
+walk 345.77 159.55 112.0;
+walk 348.72 159.72 111.95;
+walk 351.15 160.86 111.95;
+pad 180:stick 0 0;
+pad 0-38:press TRIANGLE,10:press DOWN,90:stick 0 0;
+wait aranos-first-arc-broken 420 actor 0b10 467 253;
+walk 352.08 163.94 112.0;
+wait aranos-past-first-arcs 120 location 352.08 163.94 112.0 0.65

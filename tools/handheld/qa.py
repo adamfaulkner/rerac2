@@ -740,6 +740,13 @@ BRANCHES = {
         'RC_QA_TICKS': '4000', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'aranos-clank-lava-crossing.txt'),
     }, {14}),
+    'aranos-clank-hammer-bot': (14, {
+        'RC_QA_TICKS': '9500', 'RC_QA_CAPTURE_EVERY': '12',
+        'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': ';'.join(read_route(HERE / 'qa_routes' / name) for name in (
+            'aranos-clank-lava-crossing.txt', 'aranos-clank-hammer-bot.txt',
+        )),
+    }, {14}),
     'snivelak-turret-engagement': (16, {
         'RC_HERO_AT': '632.35,523.75,100.08,3.14', 'RC_GIVE_ITEMS': '3,13,19,37', 'RC_ITEM_ROWS': '37:76',
         'RC_QA_TICKS': '13000', 'RC_QA_CAPTURE_EVERY': '44', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1466,6 +1473,14 @@ MILESTONES = {
              match=dict(event='ledge_climb', level=14)),
         dict(label='Clank stands on the east side of the lava room',
              match=dict(event='route_gate', level=14, label='aranos-east-ledge')),
+    ],
+    'aranos-clank-hammer-bot': [
+        dict(label='the Hammer Bot leaves its cage',
+             match=dict(event='route_gate', level=14, label='aranos-hammer-bot-awake')),
+        dict(label='the Hammer Bot breaks the first barrier',
+             match=dict(event='route_gate', level=14, label='aranos-first-arc-broken')),
+        dict(label='Clank walks through the cleared doorway',
+             match=dict(event='route_gate', level=14, label='aranos-past-first-arcs')),
     ],
     'snivelak-turret-engagement': [
         dict(label='the arena introduction plays', match=dict(event='route_gate', level=16, label='snivelak-boss-film-starts')),
