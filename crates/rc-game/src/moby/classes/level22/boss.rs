@@ -93,12 +93,13 @@
 //! hit along the line from the camera to the rider, and the sphere 10 at the camera); one black frame each tick to
 //! 30; at 30 the blast: its bolts, a smoke burst, five pieces of the rider and two of its own, two blasts, hidden with
 //! its parts, the 0x0f8f dropped from 40 above (−0.8 a tick, then a blast and hidden), sparks every 8 and the class
-//! sound 13 every 16 ticks; past 360 ticks all gone and the level left for Dobbo (`0x314780`: level 9).
+//! sound 13 every 16 ticks; past 360 ticks all gone, the victory flag set and the level left for Dobbo
+//! (`0x39fc48` then `0x314780`: level 9).
 //!
 //! Not ported: the voices (`0x3a7660`), the camera record's reset (`0x42c170(+0x46c)`), the clock's seed, the
 //! exhausts (`0x3a7008`) and the sparks (`0x3a7a70`) with their random draws, Ratchet's voice 0x2b at the double's
 //! hit, the hook pair `0x312fe0`, the pieces' own update (`0x3a7c88`: the shards' here), the `+0x98` swap around the
-//! fists' hits, `0x1395e6`; the dead hit from `$gp+0x2d8` (never set).
+//! fists' hits; the dead hit from `$gp+0x2d8` (never set).
 
 use super::{pickups, planet, shot, special};
 use crate::hero::physics::{add, add_rot, cross, dist, dot, len, scale, set_len, sub, unit, V3};
@@ -107,6 +108,8 @@ use crate::moby::{ai, countdown, Ctx, MobyWorld};
 use crate::quat::turn_rows;
 
 pub const CLASS: i16 = 0x0e0b;
+/// `0x1395e6`: the victory flag Dobbo's talker checks after the return from orbit.
+pub(crate) const DEFEATED_FLAG: usize = 0x2e;
 /// Its parts (`+0x440`, `+0x444`, `+0x448`) and the shadow mover (`+0x388`).
 pub const RIDER: i16 = 0x0e0a;
 pub const PART_B: i16 = 0x0e0c;
@@ -561,6 +564,7 @@ fn dying(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) -> bool {
                     if let Some(p) = ai::link(&w.mobys[id], off).filter(|&p| p < w.mobys.len()) { w.delete(p); }
                     ai::set_link(&mut w.mobys[id], off, None);
                 }
+                crate::moby::talk::set_flag(ctx, DEFEATED_FLAG);
                 ctx.game.go_to_level(9, true);
                 w.delete(id);
                 return false;
@@ -1637,4 +1641,40 @@ fn set_up(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let m = &mut w.mobys[id];
     m.set_pv_s(0x384, 0x1e);
     m.set_pv_s(0x43a, 0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Host;
+    impl crate::moby::MobyHost for Host {}
+
+    #[test]
+    fn dobbo_orbit_victory_sets_story_flag_before_return() {
+        let mut world = MobyWorld::new(Vec::new());
+        let boss = world.create(CLASS);
+        world.mobys[boss].set_state(0x26, 10);
+        world.mobys[boss].mode |= 1;
+        world.mobys[boss].state_ticks = 360;
+
+        let mut host = Host;
+        let mut hero = crate::hero::Hero::new();
+        let mut game = crate::game::GameState { level: 22, ..Default::default() };
+        let level = crate::level::LevelData::default();
+        let mut ctx = Ctx {
+            host: &mut host, hero: &mut hero, game: &mut game, coll: None, scene: None,
+            hero_moby: None, hero_view: Default::default(), level: &level, parts: None, view: None,
+        };
+
+        assert!(dying(&mut world, boss, &mut ctx));
+        assert_eq!(ctx.game.flags[0x2e], 0);
+        assert_eq!(ctx.game.next_level, None);
+
+        world.mobys[boss].state_ticks += 1;
+        assert!(!dying(&mut world, boss, &mut ctx));
+        assert_eq!(ctx.game.flags[0x2e], 1);
+        assert_eq!(ctx.game.next_level, Some(9));
+        assert!(ctx.game.next_level_save);
+    }
 }
