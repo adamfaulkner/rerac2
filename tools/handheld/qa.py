@@ -419,6 +419,11 @@ BRANCHES = {
         'RC_QA_TICKS': '4200', 'RC_QA_CAPTURE_EVERY': '14', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-native-tunnel-exit.txt'),
     }, {8}),
+    'tabora-first-hook-to-mystic': (8, {
+        'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_QA_TICKS': '7600', 'RC_QA_CAPTURE_EVERY': '22', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-first-hook-to-mystic.txt'),
+    }, {8}),
     'hrugis-flight-after-intro': (10, {
         'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '45', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
@@ -445,6 +450,12 @@ BRANCHES = {
         'RC_PLAY_SCRIPT': '48-52:press TRIANGLE',
         'RC_QA_TICKS': '760', 'RC_QA_CAPTURE_EVERY': '36',
         'RC_MOBY_TRACE': '0d8a,0df9', 'RC_MOBY_TRACE_EVERY': '3',
+    }, {11}),
+    'joba-gravity-boots': (11, {
+        'RC_HERO_AT': '359.751,595.847,157.73347,0.6632251', 'RC_GIVE_ITEMS': '3,30,37', 'RC_ITEM_ROWS': '37:76',
+        'RC_QA_TICKS': '34800', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0d8a,0df9,0d4a', 'RC_MOBY_TRACE_EVERY': '35', 'RC_MOBY_PV': '140,188',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-gravity-boots.txt'),
     }, {11}),
     'joba-hoverbike-entry': (11, {
         'RC_SCENES': '0', 'RC_HERO_AT': '495,311.7,100.52,-1.4',
@@ -776,6 +787,15 @@ MILESTONES = {
              match=dict(event='objective', level=8, row=1, done=True, initial=False)),
         dict(label='the lift carries Ratchet up into the desert', match=dict(event='route_gate', level=8, label='tabora-desert-arrival')),
     ],
+    'tabora-first-hook-to-mystic': [
+        dict(label='Ratchet lands across the first hook', match=dict(event='route_gate', level=8, label='tabora-across-first-hook')),
+        dict(label='the tunnel transporter awards the Dobbo coordinates',
+             match=dict(event='objective', level=8, row=1, done=True, initial=False)),
+        dict(label='Ratchet finds the Mystic after crossing the desert shelf',
+             match=dict(event='objective', level=8, row=2, done=True, initial=False)),
+        dict(label='the Mystic scene returns control to Ratchet',
+             match=dict(event='route_gate', level=8, label='tabora-mystic-story-finished')),
+    ],
     'hrugis-flight-after-intro': [
         dict(label='the native Hrugis intro plays', match=dict(event='route_gate', level=10, label='hrugis-intro')),
         dict(label='the ship camera keeps Ratchet in pilot state after input',
@@ -799,6 +819,11 @@ MILESTONES = {
         dict(label='arena terrain section loaded', match=dict(event='progress', level=11, variant=1)),
         dict(label='arena opens its first combat wave', match=dict(event='actor', level=11, moby_class='0x0d8a', state=8)),
         dict(label='first fighter active inside the arena', match=dict(event='actor', level=11, moby_class='0x0df9', state=3)),
+    ],
+    'joba-gravity-boots': [
+        dict(label='the arena opens its first combat wave', match=dict(event='route_gate', level=11, label='joba-first-wave-started')),
+        dict(label='the native Megacorp Games objective completes', match=dict(event='objective', level=11, row=0, done=True, initial=False)),
+        dict(label='Ratchet earns the Gravity Boots in the arena', match=dict(event='route_gate', level=11, label='joba-first-arena-prize')),
     ],
     'joba-hoverbike-entry': hoverbike_milestones(11),
     'todano-ship-ramp': [
