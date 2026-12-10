@@ -121,13 +121,15 @@ python3 -B tools/handheld/qa.py report work/qa/maktar --check
 python3 -B tools/handheld/qa.py report work/qa/maktar --objectives --check
 ```
 
-The first check verifies the two requested routes. The second audits all
-objectives and returns failure while any lacks a completion witness in the
-same successful campaign from Aranos. `objective-coverage.json` lists the
-evidence from continuous and isolated runs, pending route steps, and
-unreached objectives. Focused replays may model an earned loadout or start
-near an encounter. An objective is credited when it changes to complete
-during play. An objective already complete at boot supplies context only.
+The first check verifies the two requested routes. The second requires a
+completion witness for every playable objective in the same successful
+campaign from Aranos. `objective-coverage.json` lists the evidence from
+continuous and isolated runs, pending route steps, and unreached
+objectives. Yeedil's cut orbital battle remains visible as a catalogue row.
+Any other row without a witness still blocks completion. Focused replays
+may model an earned loadout or start near an encounter. An objective is
+credited when it changes to complete during play. An objective already
+complete at boot supplies context only.
 
 Run independent planet cases with `--offscreen --frame-exact --jobs 3`
 while the journey runs in its own process. Use a named case for each mission

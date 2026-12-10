@@ -3,6 +3,14 @@
 import json
 
 
+def cut_from_release(row):
+    # Yeedil's cut orbital battle has neither a show nor a completion predicate
+    # on the NTSC-U v2.00 disc. Keep its text row visible in the audit.
+    return (row['level'], row['row'], row['text'], row['kind'], row['arg'], row['observable']) == (
+        20, 0, 4579, 11, 0, False
+    )
+
+
 def build_identity(suite):
     receipt_types = {'local-build.json': 'engine_sha256', 'device-build.json': 'sha256'}
     receipts = [(suite / name, field) for name, field in receipt_types.items() if (suite / name).is_file()]
@@ -60,29 +68,34 @@ def report_objectives(output, required_levels, suites=()):
         raise SystemExit('No authored mission catalogue was recorded. Run local QA with --objectives or --journey.')
 
     rows = []
+    playable_objectives = set()
     for key, objective in sorted(catalogue.items()):
         evidence = receipts.get(key, [])
-        if any(receipt['continuous'] for receipt in evidence):
+        if cut_from_release(objective):
+            status = 'cut from release'
+        elif any(receipt['continuous'] for receipt in evidence):
             status = 'continuous'
         elif evidence:
             status = 'isolated'
         else:
             status = 'unreached' if objective['observable'] else 'needs completion witness'
+        if status != 'cut from release':
+            playable_objectives.add(key)
         rows.append(dict(objective, status=status, evidence=evidence))
     required = set(required_levels)
     complete = [case for case, seen in completed_routes.items()
-                if catalogue.keys() <= seen and required <= playable_levels[case]]
+                if playable_objectives <= seen and required <= playable_levels[case]]
     journeys = {case: {'playable_levels': sorted(played), 'missing_levels': sorted(required - played)}
                 for case, played in playable_levels.items()}
     output.mkdir(parents=True, exist_ok=True)
     (output / 'objective-coverage.json').write_text(json.dumps(
         dict(objectives=rows, journeys=journeys, blocked=blocked, complete_campaigns=complete), indent=2) + '\n')
-    for status in ('continuous', 'isolated', 'unreached', 'needs completion witness'):
+    for status in ('continuous', 'isolated', 'unreached', 'needs completion witness', 'cut from release'):
         print(f'{sum(row["status"] == status for row in rows)} campaign objectives {status}')
     for step in blocked:
         print(f'{step["case"]} stopped at step {step["index"] + 1} ({step["action"]}) near {step["pos"]}')
     for case, played in playable_levels.items():
         print(f'{case} reached playable mode in {len(played & required)}/{len(required)} campaign locations')
     if not complete:
-        print('No single journey verified every campaign objective and playable location.')
+        print('No single journey verified every playable objective and location.')
     return not complete
