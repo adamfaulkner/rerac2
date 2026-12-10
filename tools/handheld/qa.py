@@ -773,6 +773,11 @@ BRANCHES = {
         'RC_QA_TICKS': '4300', 'RC_QA_CAPTURE_EVERY': '42', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'boldan-silver-city.txt'),
     }, {13}),
+    'boldan-blocked-line-release': (13, {
+        'RC_HERO_AT': '284.4,423.1,113.65,3.14', 'RC_GIVE_ITEMS': '3,19,20',
+        'RC_QA_TICKS': '2600', 'RC_QA_CAPTURE_EVERY': '8', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'boldan-blocked-line-release.txt'),
+    }, {13}),
     'boldan-wall-camera': (13, {
         'RC_SCENES': '0', 'RC_HERO_AT': '322.5,304.9,178.2,0',
         'RC_GIVE_ITEMS': '19,10', 'RC_QA_TICKS': '210',
@@ -1586,6 +1591,14 @@ MILESTONES = {
              match=dict(event='objective', level=13, row=2, done=True, initial=False)),
         dict(label='Ratchet reaches the walkable landing in Silver City',
              match=dict(event='route_gate', level=13, label='boldan-silver-city-walkable')),
+    ],
+    'boldan-blocked-line-release': [
+        dict(label='Ratchet grinds along the centre power line',
+             match=dict(event='view', level=13, state=0x27), minimum=dict(tick=1625)),
+        dict(label='Ratchet grabs the line beneath its support after a hit',
+             match=dict(event='view', level=13, state=0x71)),
+        dict(label='Ratchet releases the obstructed line and falls',
+             match=dict(event='view', level=13, state=6)),
     ],
     'boldan-wall-camera': [
         dict(label='walkway finishes rotating',

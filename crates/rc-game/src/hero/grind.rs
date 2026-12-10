@@ -83,6 +83,7 @@ pub struct GrindBlock {
     pub pole_yaw: f32,
     pub pole_v: f32,
     pub pole_rest: i16,
+    pub pole_blocked_ticks: u8,
 }
 
 impl Hero {
@@ -193,6 +194,7 @@ impl Hero {
                 self.cam_mode = 3;
                 self.grind.pole_off = 0;
                 self.grind.pole_v = 0.0;
+                self.grind.pole_blocked_ticks = 0;
                 if let Some((path, seg, t, looped, _)) = self.grind.pole {
                     let pts = env.rails.get(path).map(|r| r.points.as_slice()).unwrap_or(&[]);
                     let (mut s, mut tt) = (seg, t);
@@ -400,7 +402,14 @@ impl Hero {
             // The grab's key 11 passed: the sound 10 (the line's sparks `0x38cc88` are not ported).
             if v.seq_b == 0x6c && 11.0 < v.frame && v.frame - 11.0 <= v.frame_step { self.sounds.push((10, 0)); }
             if anim.view().seq_b == 0x6c && anim.view().flags & 2 != 0 { self.set_anim(anim, 30.0, 0x5f, 0); }
-            if self.grind.pole_off < 6 { return None; }
+            // A power-line support can block the capsule after a grab from below. Release the line
+            // after sustained contact with no progress so falling and checkpoint recovery still work.
+            if self.cap_hit != 0 && len(sub(self.pos, self.gravity.tick_start)) < 1.0 / 60.0 {
+                self.grind.pole_blocked_ticks = self.grind.pole_blocked_ticks.saturating_add(1);
+            } else {
+                self.grind.pole_blocked_ticks = 0;
+            }
+            if self.grind.pole_off < 6 && self.grind.pole_blocked_ticks < 21 { return None; }
             self.set_state(anim, env, 6, true);
             self.grind.pole_rest = 0x1e;
             return None;

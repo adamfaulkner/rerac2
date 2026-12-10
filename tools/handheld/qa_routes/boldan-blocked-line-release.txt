@@ -1,0 +1,7 @@
+include boldan-silver-city.txt
+
+# The first obstacle knocks Ratchet below the centre rail, which he can grab on the way down.
+walk 254.04 423.47 135.95;
+face 3.14159;
+pad 0-14:press CROSS,0-67:stick 0 -1,68:stick 0 0;
+pad 270:stick 0 0
