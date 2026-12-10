@@ -239,7 +239,11 @@ gadget to ride the lifts and cross all three conveyors.
 The wrench replay holds R1
 throughout three presses of Square and checks every launch, return and catch.
 The Maktar replays ride the dock lift and enter the first arena wave through
-the welcome scene. The Joba replay observes the first active fighter.
+the welcome scene. The Joba arena replays earn the Gravity Boots in the first
+challenge and observe the launch and magnetic landing in the second. The
+`joba-infiltrator` case fights on the upper wall, earns the Infiltrator and
+returns to field controls outside the arena. The fight controller aims and
+moves along the current surface on magnetic walls and spherical terrain.
 The Barlow hoverbike replay solves the repair board and drives all three
 laps to the native result screen. The Joba case checks track loading, its
 countdown and movement during the first lap.

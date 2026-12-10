@@ -1,0 +1,7 @@
+include joba-upper-arena-entry.txt
+
+fight joba-infiltrator-awarded 34000 0d98+0dcf+0df4+0df7+0df9+0d37+0d4a+0d4b+0b3a item 51;
+wait joba-second-results 2400 actor 0d8a 445 6;
+pad 0-4:press TRIANGLE,80:stick 0 0;
+wait joba-returned-from-arena 350 actor 0d8a 445 1;
+wait joba-arena-resort-playable 500 playable 11
