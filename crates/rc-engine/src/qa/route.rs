@@ -167,7 +167,8 @@ impl Condition {
                     }
                 })
             }),
-            Self::Location { centre, radius } => traversing && play.hero.grounded() && dist(centre, play.hero.pos) <= radius,
+            Self::Location { centre, radius } => traversing && play.hero.hp > 0 && !play.hero.damage.dead
+                && play.hero.grounded() && dist(centre, play.hero.pos) <= radius,
             Self::Hanging { centre, radius } => traversing && matches!(play.hero.state, 0x18..=0x1a)
                 && dist(centre, play.hero.pos) <= radius,
             Self::TravelMenu => game.travel.phase == Phase::Menu,
