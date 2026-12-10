@@ -1331,8 +1331,8 @@ fn death(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     ctx.host.play_sound(&w.mobys[id], n, 0);
 }
 
-/// `0x41eeb0`: its parts and itself gone, the fight over (`$gp+0x23e4` 1), the game's flags `0x1395b8 + 0xa1` and
-/// `+ 0x88` set.
+/// `0x41eeb0`: remove the boss and its parts, set the victory and Mapper flags, and return to Damosel
+/// (`0x318e98`). The city director awards the Mapper after the arrival scene.
 fn end(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     for i in 0..5 {
         if let Some(p) = part(w, id, 0x358 + 4 * i) { w.delete(p); }
@@ -1343,5 +1343,46 @@ fn end(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     w.level23.intro = 1;
     for k in [0xa1, 0x88] {
         if let Some(f) = ctx.game.flags.get_mut(k) { *f = 1; }
+    }
+    ctx.game.go_to_level(18, true);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Host;
+    impl crate::moby::MobyHost for Host {}
+
+    #[test]
+    fn mothership_returns_to_damosel_after_victory_scene() {
+        let mut world = MobyWorld::new(Vec::new());
+        let id = world.create(CLASS);
+        pv_grow(&mut world, id);
+        world.level23.boss = Some(id);
+        world.mobys[id].set_state(4, 0);
+        world.mobys[id].state_ticks = 621;
+
+        let mut host = Host;
+        let mut hero = crate::hero::Hero::new();
+        let mut game = crate::game::GameState::default();
+        game.level = 23;
+        game.scenes.mode = crate::scene::SCENE;
+        let level = crate::level::LevelData::default();
+        let mut ctx = Ctx {
+            host: &mut host, hero: &mut hero, game: &mut game, coll: None, scene: None,
+            hero_moby: None, hero_view: Default::default(), level: &level, parts: None, view: None,
+        };
+
+        dying(&mut world, id, &mut ctx);
+        assert_eq!(ctx.game.next_level, None);
+
+        ctx.game.scenes.mode = crate::scene::PLAY;
+        dying(&mut world, id, &mut ctx);
+        assert_eq!(world.level23.boss, None);
+        assert_eq!(ctx.game.next_level, Some(18));
+        assert!(ctx.game.next_level_save);
+        assert_eq!(ctx.game.flags[0x88], 1);
+        assert_eq!(ctx.game.flags[0xa1], 1);
     }
 }
