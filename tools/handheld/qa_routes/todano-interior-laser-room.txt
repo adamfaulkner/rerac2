@@ -1,0 +1,43 @@
+# Pull the tall column through the first beam in this room and into the farther beam.
+wait todano-both-fences-playable 1600 playable 12;
+pad 70:stick 0 0;
+walk 205.3 310.23 157.0;
+face -2.34;
+pad 36:stick 0 0;
+wait todano-second-tall-column-ahead 120 actor-ahead 0fc4 619 10;
+pad 0-20:press CIRCLE,21:stick 0 0;
+pad 0-55:press CIRCLE,56:stick 0 0;
+walk 205.25 315.42 157.0 hold CIRCLE;
+pad 0-145:press CIRCLE,146:stick 0 0;
+walk 206.95 314.35 157.0;
+face -3.10;
+pad 35:stick 0 0;
+wait todano-tall-column-at-second-beam 120 actor-ahead 0fc4 619 12;
+pad 0-26:press CIRCLE,27:stick 0 0;
+pad 0-38:press CIRCLE,39:stick 0 0;
+walk 208.25 315.42 157.0 hold CIRCLE;
+pad 0-105:press CIRCLE,106:stick 0 0;
+face 1.57;
+pad 45:stick 0 0;
+
+# Use the short column to leave a gap in the nearer beam.
+walk 206.2 307.45 157.0;
+face -2.44;
+pad 35:stick 0 0;
+wait todano-short-column-ahead 120 actor-ahead 0fc5 622 12;
+pad 0-24:press CIRCLE,25:stick 0 0;
+pad 0-48:press CIRCLE,49:stick 0 0;
+walk 208.3 312.2 157.0 hold CIRCLE;
+pad 0-140:press CIRCLE,141:stick 0 0;
+face 1.54;
+pad 45:stick 0 0;
+
+# Cross both gaps and approach the Inspector Bot’s security pad.
+walk 211.7 313.78 157.0;
+walk 212.12 317.9 157.0;
+wait todano-second-laser-crossed 150 location 212.12 317.9 157.0 0.9;
+walk 210.3 318.8 157.0;
+walk 210.3 322.45 157.0;
+wait todano-third-laser-crossed 150 location 210.3 322.45 157.0 0.9;
+walk 209.3 328.5 157.0;
+wait todano-inspector-pad-reached 150 location 209.3 328.5 157.0 0.9
