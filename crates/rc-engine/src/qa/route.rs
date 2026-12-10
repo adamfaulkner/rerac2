@@ -342,9 +342,10 @@ impl Route {
         let (hero, level) = (&play.hero, play.game.level);
         let neutral = PadInput::neutral();
         let puzzle = play.game.scenes.mode == rc_game::moby::classes::electrolyzer::MODE;
-        let travel_or_arena = play.game.travel.phase == Phase::Menu || play.game.arena_menu.is_some();
-        let menu = travel_or_arena || play.vendor.menu.as_ref().is_some_and(|menu| menu.sub == 1);
-        let menu_open = travel_or_arena || play.vendor.menu.is_some() || play.game.vendor_open.is_some()
+        let pause_or_world_menu = play.qa_pause_open()
+            || play.game.travel.phase == Phase::Menu || play.game.arena_menu.is_some();
+        let menu = pause_or_world_menu || play.vendor.menu.as_ref().is_some_and(|menu| menu.sub == 1);
+        let menu_open = pause_or_world_menu || play.vendor.menu.is_some() || play.game.vendor_open.is_some()
             || play.game.vendor_virtual.is_some();
         while let Some(step) = self.steps.get(self.reached).filter(|_| !self.failed) {
             let pos = super::position(play.qa_ship().map_or(hero.pos, |ship| ship.pos));

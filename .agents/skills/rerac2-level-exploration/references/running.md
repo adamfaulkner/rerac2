@@ -291,6 +291,9 @@ The `dobbo-repair-generator` case clears the gunship before launching,
 flies through both tunnel turns, and lands at the generator. It solves the
 Electrolyzer panel and requires the authored repair objective to complete.
 Use the default four ticks per rendered frame for this flight replay.
+The `dobbo-pause-swingshot` case opens the pause screen with Start, equips the
+Swingshot from Gadgets, and returns to field controls. Use a `pad` step to open
+the pause screen and a `menu` step for the controls inside it.
 Positions are game-space coordinates. Use
 `RC_QA_CAPTURE_EVERY` for short dense capture intervals around a symptom.
 Set `RC_QA_CAPTURE_FROM` to start periodic captures at the relevant game
