@@ -624,7 +624,7 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     w.mobys[id].count_s(T2A0);
     w.mobys[id].count_s(T2A2);
     let m = &mut w.mobys[id];
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
     if m.pos[2] < 40.0 {
         crate::moby::bolts::drop(w, id, 0, 3, ctx);
         w.delete(id);

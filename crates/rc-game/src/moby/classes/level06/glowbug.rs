@@ -351,7 +351,7 @@ fn tail(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     tick_s(w, id, T310);
     tick_s(w, id, T312);
     let m = &mut w.mobys[id];
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
     // `0x3674d8` = L00 `0x327308`: the head record `+0x260` (the enemies' big heads, 2.5).
     crate::moby::joint_aim::head(w, ctx, id, HEAD, 0, 2.5);
     let m = &mut w.mobys[id];

@@ -428,5 +428,5 @@ fn post(w: &mut MobyWorld, id: usize, _ctx: &mut Ctx) {
     w.mobys[id].count_i(T_REST);
     w.mobys[id].count_s(T_LEAP);
     let m = &mut w.mobys[id];
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
 }

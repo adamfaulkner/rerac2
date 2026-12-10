@@ -407,7 +407,7 @@ fn timers(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     if !w.mobys[id].count_s(T_ALERT) { w.mobys[id].set_pv_s(T_CALM, 600); }
     for off in [T_2E2, T_BURST, T_CALM] { w.mobys[id].count_s(off); }
     let m = &mut w.mobys[id];
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
     // The head aim on the turret's list 3 (`$gp+0x2818` = 2.5): crate::moby::joint_aim::head_on.
     if let Some(t) = turret(w, id) { crate::moby::joint_aim::head_on(w, ctx, id, HEAD_AIM, t, 3, f32::from_bits(0x4020_0000)); }
 }

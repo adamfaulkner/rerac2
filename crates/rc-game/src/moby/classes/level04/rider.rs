@@ -1122,5 +1122,5 @@ fn tail(w: &mut MobyWorld, id: usize) {
         crate::moby::countdown(&mut t);
         m.set_pv_s(off, t as i16);
     }
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
 }

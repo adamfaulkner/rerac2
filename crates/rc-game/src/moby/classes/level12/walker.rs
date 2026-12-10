@@ -180,7 +180,7 @@ fn tail(w: &mut MobyWorld, id: usize) {
         crate::moby::countdown(&mut t);
         m.set_pv_s(off, t as i16);
     }
-    if m.state_ticks != -1 { m.state_ticks += 1; }
+    m.advance_state_timer();
 }
 
 fn seeing(w: &MobyWorld, id: usize) -> bool { w.mobys[id].pv_s(SEEING) == 1 }
@@ -414,5 +414,28 @@ fn take_one(w: &mut MobyWorld, o: usize, ctx: &mut Ctx, hand: V3, yaw: f32, last
         let at = m.pos;
         crate::moby::blast::smoke_burst(w, ctx, 1.0, 0.0, Some(o), at, -1);
         st(w, o, 1, 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn walker_state_timer_wraps_and_respects_the_stopped_value() {
+        let mut world = MobyWorld::new(Vec::new());
+        let id = world.create(0x0fb4);
+
+        world.mobys[id].state_ticks = i16::MAX - 1;
+        tail(&mut world, id);
+        assert_eq!(world.mobys[id].state_ticks, i16::MAX);
+        tail(&mut world, id);
+        assert_eq!(world.mobys[id].state_ticks, i16::MIN);
+
+        world.mobys[id].state_ticks = -2;
+        tail(&mut world, id);
+        assert_eq!(world.mobys[id].state_ticks, -1);
+        tail(&mut world, id);
+        assert_eq!(world.mobys[id].state_ticks, -1);
     }
 }
