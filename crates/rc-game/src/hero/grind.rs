@@ -532,8 +532,8 @@ impl Hero {
                     if end { p = add(self.pos, scale(self.disp, 48.0)); }
                     let (sn, cs) = side.sin_cos();
                     p = add(p, [cs * d, sn * d, 0.0]);
-                    let floor = |a: V3, b: V3| env.line(a, b, 2).is_some();
-                    if let Some(h) = find_rail(env.rails, p, Some(g.path), 0.9, 1.5, &floor) {
+                    // The sideways hop can target an adjacent rail over open air.
+                    if let Some(h) = find_rail(env.rails, p, Some(g.path), 0.9, 1.5, &|_, _| true) {
                         let gb = &mut self.grind;
                         gb.old = (gb.path, gb.seg, gb.t, gb.looped);
                         gb.old_point = gb.point;
