@@ -1,0 +1,22 @@
+wait grelbin-field-playable 1500 playable 19;
+walk 224.20 297.2 305.55;
+walk 224.20 301.2 304.24;
+walk 224.20 305.2 302.93;
+walk 224.20 309.2 301.60;
+walk 224.20 313.2 300.28;
+walk 224.20 317.2 299.47;
+walk 224.2 321.1 299.47;
+walk 224.2 324.8 299.47;
+wait grelbin-ice-field-reached 220 location 224.2 324.8 299.47 0.8;
+walk 223.2 328.8 299.48;
+walk 219.3 332.65 299.48;
+walk 215.2 336.9 299.48;
+walk 211.0 341.0 299.48;
+walk 207.3 345.0 299.48;
+walk 207.3 349.0 299.48;
+walk 203.0 353.0 299.47;
+walk 199.0 357.0 299.47;
+walk 195.0 360.1 299.46;
+walk 192.7 363.3 299.47;
+wait grelbin-mystic-met 800 scene 152;
+wait grelbin-mystic-road-open 4800 playable 19

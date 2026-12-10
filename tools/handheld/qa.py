@@ -700,6 +700,21 @@ BRANCHES = {
         'RC_QA_TICKS': '24000', 'RC_QA_CAPTURE_EVERY': '75', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'smolg-warehouse-lift.txt'),
     }, {17}),
+    'damosel-save-overrun-planet': (18, {
+        'RC_HERO_AT': '603.1,482.1,133.51,1.57',
+        'RC_QA_TICKS': '11000', 'RC_QA_CAPTURE_EVERY': '75', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait damosel-city-playable 1300 playable 18;'
+            'walk 602.8 485.4 133.52;walk 602.3 489.45 133.515;walk 598.1 489.75 133.515;'
+            'walk 597.5 492.9 133.50;walk 597.8 495.0 133.54;'
+            'wait damosel-meet-hypnotist 800 scene 144;'
+            'wait damosel-hypnotist-scene-ends 6200 playable 18'
+        ),
+    }, {18}),
+    'grelbin-ice-field-mystic': (19, {
+        'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-ice-field-mystic.txt'),
+    }, {19}),
     'grelbin-find-angela': (19, {
         'RC_HERO_AT': '386.8,289.15,307.42,3.03',
         'RC_QA_TICKS': '26000', 'RC_QA_CAPTURE_EVERY': '130', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1295,6 +1310,20 @@ MILESTONES = {
              match=dict(event='objective', level=17, row=1, done=True, initial=False)),
         dict(label='the warehouse cinematic has played and Ratchet can continue',
              match=dict(event='route_gate', level=17, label='smolg-warehouse-exit')),
+    ],
+    'damosel-save-overrun-planet': [
+        dict(label='meeting the Hypnotist completes the native Damosel objective',
+             match=dict(event='objective', level=18, row=0, done=True, initial=False)),
+        dict(label='Ratchet regains control in the plaza after meeting the Hypnotist',
+             match=dict(event='route_gate', level=18, label='damosel-hypnotist-scene-ends')),
+    ],
+    'grelbin-ice-field-mystic': [
+        dict(label='Ratchet reaches the ice field from the ship',
+             match=dict(event='route_gate', level=19, label='grelbin-ice-field-reached')),
+        dict(label='meeting the Mystic completes the native ice field objective',
+             match=dict(event='objective', level=19, row=1, done=True, initial=False)),
+        dict(label='Ratchet regains control by the Mystic',
+             match=dict(event='route_gate', level=19, label='grelbin-mystic-road-open')),
     ],
     'grelbin-find-angela': [
         dict(label='meeting Angela completes the native Grelbin objective',
