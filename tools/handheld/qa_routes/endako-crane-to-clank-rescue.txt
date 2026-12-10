@@ -1,0 +1,83 @@
+# After the first crane crossing, open the passage with the second crane.
+include endako-second-crane.txt
+
+# Use the released crane again to put the metal crate under the high ledge.
+pad 0-4:press TRIANGLE,55:stick 0 0;
+wait second-crane-for-crate 270 actor 0949 294 3;
+crane crate-through-first-room 1400 crane-at 296 200.3 260.6 0.58;
+crane crate-through-second-room 1300 crane-at 296 200.3 252.2 0.58;
+crane crate-north-rail 950 crane-at 296 201.1 245.6 0.6;
+crane crate-across-rail 1000 crane-at 296 191.0 243.6 0.65;
+crane crate-far-room-rail 1000 crane-at 296 184.0 242.6 0.6;
+crane crate-far-west-rail 950 crane-at 296 177.65 242.2 0.55;
+crane crate-around-inner-corner 1050 crane-at 296 177.35 248.5 0.48;
+crane crate-into-storage-room 1100 crane-at 296 176.95 253.7 0.55;
+crane crane-above-metal-crate 1200 crane-at 296 181.95 254.1 0.56;
+pad 0-4:press SQUARE,90:stick 0 0;
+wait second-metal-crate-held 420 actor 0b85 475 2;
+crane crate-to-ledge 1500 crane-at 296 174.46 264.55 0.68;
+pad 0-4:press SQUARE,90:stick 0 0;
+wait second-metal-crate-down 420 actor 0b85 475 1;
+pad 0-4:press TRIANGLE,90:stick 0 0;
+wait endako-second-crane-released-again 280 actor 0949 294 2;
+
+# Go through the bomb room and cross to the metal crate.
+walk 194.8 277.55 128;
+walk 199.2 277.35 128;
+jump 200.25 274.1 128.88 1.55 high;
+walk 200.5 272.2 128.0;
+walk 203.0 270.4 128.0;
+walk 202.55 266 128;
+walk 202.05 259 128;
+walk 201.65 254.2 127.6;
+walk 200.65 253 127.5;
+walk 200.2 250.15 127;
+walk 201.3 246 126.75;
+walk 201.0 240.9 126.75;
+walk 201.0 235.3 126.75;
+walk 199 235.6 126.75;
+walk 196.5 237.1 126.75;
+walk 194.7 237.1 126.75;
+jump 191.55 237.1 126.75 1.0 high;
+jump 187.8 237.05 126.75 1.45 high;
+walk 185.7 236.2 126.75;
+walk 182.6 240.5 126.91;
+walk 179.6 244.0 127;
+walk 177.65 247.7 126.5;
+walk 177.0 251.0 126.12;
+walk 175.3 256.4 126;
+walk 174.55 261.65 126;
+
+# Use the crate to reach the upper ledge.
+jump 174.46 264.55 128.0 1.1 high;
+wait second-crate-top 180 location 174.46 264.55 128.0 1.15;
+jump 174.1 267.8 130.25 1.6 high;
+walk 174.35 270.3 130.0;
+
+# Cross the room to the elevator.
+walk 174.0 273.3 130.25;
+walk 175.45 277.3 130 vault 0ff3+01f4+01f5;
+walk 175.6 282.0 130 vault 0ff3+01f4+01f5;
+walk 175.5 285.8 130;
+jump 175.2 291.2 130 1.7 high;
+walk 174.5 295.4 130 vault 0ff3;
+
+# Ride the elevator and jump to the upper hall.
+walk 171.85 293.75 130;
+pad 110:stick 0 0;
+walk 173.3 294.75 130.0;
+pad 0-23:stick 0 -0.64,1-16:press CROSS,24:stick 0 0,36:stick 0 0;
+wait endako-upper-lift 720 location 174.23 296.44 139.75 2.2;
+pad 65:stick 0 0;
+jump 179.35 297.35 140 1.55 high;
+walk 182.0 297.85 140;
+walk 185.4 298.4 140;
+
+# Approach the native rescue trigger from the upper hall.
+walk 185.15 300.85 140;
+walk 186.15 302.65 140;
+walk 188.1 304.3 140;
+walk 190.2 307.0 140;
+walk 191.45 309.55 140;
+
+include endako-clank-rescue.txt
