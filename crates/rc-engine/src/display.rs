@@ -46,6 +46,11 @@ pub struct GameFrame {
     pub size: UVec2,
 }
 
+/// Offscreen output of the handheld's final presentation pass for QA captures.
+#[cfg(feature = "qa")]
+#[derive(Resource)]
+pub(crate) struct QaPresentation(pub Handle<Image>);
+
 /// The frame's shape: the TV's 4:3, or a wide screen's 16:10 / 16:9 (the Port Options row's order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Aspect {
@@ -238,6 +243,13 @@ impl Plugin for DisplayPlugin {
                 return;
             }
             app.add_systems(Startup, spawn_present);
+        }
+        #[cfg(all(feature = "rg40xxh", feature = "qa"))]
+        if !self.present && std::env::var_os("RC_QA_FRAMES").is_some()
+            && std::env::var("RC_DIRECT_PRESENT").as_deref() == Ok("1")
+        {
+            let output = app.world_mut().resource_mut::<Assets<Image>>().add(frame_image(size));
+            app.insert_resource(QaPresentation(output)).add_plugins(crate::direct_present::DirectPresentPlugin);
         }
     }
 }

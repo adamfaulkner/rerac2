@@ -1,0 +1,5 @@
+# Start at the arena approach with the Heavy Bouncer to exercise both damage thresholds.
+walk 175.7 611.1 385.92;
+jump 175.8 626.3 381.53 4.8 long;
+fight mutant-protopet-defeated 12000 11e0 actor 11e0 496 17;
+wait protopet-defeat-scene 900 scene 161

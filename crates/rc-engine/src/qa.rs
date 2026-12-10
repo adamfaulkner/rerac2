@@ -453,6 +453,8 @@ fn flight_pad(tick: u64) -> PadInput {
 fn publish(
     mut commands: Commands, mut qa: ResMut<Survey>, mut exit: MessageWriter<AppExit>,
     play: Option<Res<Play>>, camera: Query<&Transform, With<FlyCam>>,
+    framebuffer: Res<crate::display::GameFrame>, output: Option<Res<crate::display::QaPresentation>>,
+    windows: Query<(), With<bevy::window::PrimaryWindow>>,
 ) {
     qa.read_route_feed();
     let surveyed = qa.ticks.min(qa.budget);
@@ -485,7 +487,12 @@ fn publish(
         if let Some(dir) = &qa.capture_dir {
             let path = dir.join(file);
             let images = qa.images.clone();
-            commands.spawn(Screenshot::primary_window()).observe(move |shot: On<ScreenshotCaptured>| {
+            let capture = if windows.is_empty() {
+                Screenshot::image(output.as_ref().map_or(&framebuffer.image, |output| &output.0).clone())
+            } else {
+                Screenshot::primary_window()
+            };
+            commands.spawn(capture).observe(move |shot: On<ScreenshotCaptured>| {
                 match shot.image.clone().try_into_dynamic() {
                     Ok(img) => match img.to_rgb8().save(&path) {
                         Ok(()) => { images.fetch_add(1, Ordering::Relaxed); }

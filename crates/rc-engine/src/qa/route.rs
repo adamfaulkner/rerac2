@@ -10,7 +10,7 @@ const JUMP_LIMIT_TICKS: u64 = 600;
 
 #[derive(Debug)]
 enum Step {
-    Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16>, on_sphere: bool },
+    Walk { goal: V3, buttons: u32, obstacles: Vec<i16>, slalom: Option<i16>, on_sphere: bool, full_stick: bool },
     Jump { goal: V3, radius: f32, timing: JumpTiming, buttons: u32, on_sphere: bool },
     Face(f32),
     Pad(Script),
@@ -271,8 +271,9 @@ impl Route {
                 _ => (rest, 0),
             };
             match (*action, rest) {
-                ("walk" | "walk-sphere", []) => Ok(Step::Walk {
-                    goal, buttons, obstacles: Vec::new(), slalom: None, on_sphere: *action == "walk-sphere",
+                ("walk" | "walk-sphere" | "run-sphere", []) => Ok(Step::Walk {
+                    goal, buttons, obstacles: Vec::new(), slalom: None,
+                    on_sphere: *action != "walk", full_stick: *action == "run-sphere",
                 }),
                 ("walk", ["vault", classes, options @ ..]) if buttons == 0 => {
                     let obstacles = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
@@ -281,7 +282,7 @@ impl Route {
                         ["slalom", class] => Some(i16::from_str_radix(class, 16)?),
                         _ => anyhow::bail!("Invalid route vault options: {step:?}"),
                     };
-                    Ok(Step::Walk { goal, buttons: 0, obstacles, slalom, on_sphere: false })
+                    Ok(Step::Walk { goal, buttons: 0, obstacles, slalom, on_sphere: false, full_stick: false })
                 }
                 ("jump" | "jump-sphere", [] | [_] | [_, "high" | "single" | "long"]) => {
                     anyhow::ensure!(buttons & button::CROSS == 0, "A jump controls its own Cross input");
@@ -402,7 +403,7 @@ impl Route {
                         return steer(pos, [pos[0] + yaw.cos(), pos[1] + yaw.sin(), pos[2]], forward, 0.45);
                     }
                 }
-                Step::Walk { goal, mut buttons, ref obstacles, slalom, on_sphere } => {
+                Step::Walk { goal, mut buttons, ref obstacles, slalom, on_sphere, full_stick } => {
                     let distance = dist(pos, goal);
                     let at_destination = if on_sphere { distance <= 0.55 } else { near(pos, goal, 0.35) };
                     if !supported || !at_destination {
@@ -432,7 +433,7 @@ impl Route {
                             }
                         }
                         let input = if on_sphere && hero.gravity.mode == 2 {
-                            steer_on_sphere(play, pos, steer_to, pace)
+                            steer_on_sphere(play, pos, steer_to, if full_stick { 1.0 } else { pace }, full_stick)
                         } else {
                             steer(pos, steer_to, forward, pace)
                         };
@@ -458,7 +459,7 @@ impl Route {
                     let steer_to_goal = |from: V3, speed: f32| {
                         if on_sphere {
                             let pace = (len(hero.flat(sub(goal, from))) * speed).min(1.0);
-                            steer_on_sphere(play, from, goal, pace)
+                            steer_on_sphere(play, from, goal, pace, false)
                         } else {
                             let pace = (super::horizontal(from, goal) * speed).min(1.0);
                             steer(from, goal, forward, pace)
@@ -520,7 +521,7 @@ fn aim_at_actor(play: &Play, pos: V3, forward: V3, condition: &Condition) -> Pad
     actor.map_or_else(PadInput::neutral, |m| steer(pos, m.pos, forward, 0.45))
 }
 
-fn steer_on_sphere(play: &Play, from: V3, goal: V3, pace: f32) -> PadInput {
+fn steer_on_sphere(play: &Play, from: V3, goal: V3, pace: f32, full_stick: bool) -> PadInput {
     let hero = &play.hero;
     let neutral = PadInput::neutral();
     let rows = play.game.cameras.hero_view().map_or(play.camera.rows, |view| view.1);
@@ -535,7 +536,8 @@ fn steer_on_sphere(play: &Play, from: V3, goal: V3, pace: f32) -> PadInput {
     } else {
         (tl, ta)
     };
-    let length = x.hypot(y);
+    // A full DualShock deflection reaches the edge of the square axis range.
+    let length = if full_stick { x.abs().max(y.abs()) } else { x.hypot(y) };
     if length <= 1e-4 { return neutral; }
     neutral.stick(-pace * x / length, -pace * y / length)
 }
@@ -652,7 +654,7 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     if range > reach || !aimed {
         let pace = if range > reach { 1.0 } else { 0.45 };
         return if on_sphere {
-            steer_on_sphere(play, hero.pos, target, pace)
+            steer_on_sphere(play, hero.pos, target, pace, false)
         } else {
             steer(hero.pos, target, camera, pace)
         };

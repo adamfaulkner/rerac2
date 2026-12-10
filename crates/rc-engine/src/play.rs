@@ -1485,6 +1485,11 @@ impl Play {
     pub(crate) fn qa_ship(&self) -> Option<&rc_game::ship::Flight> { self.ship.as_ref() }
 
     #[cfg(feature = "qa")]
+    pub(crate) fn qa_decoded_movie(&self) -> Option<i32> {
+        self.movie.as_ref().filter(|movie| movie.received() > 0).map(|movie| movie.id() as i32)
+    }
+
+    #[cfg(feature = "qa")]
     pub(crate) fn qa_screen_transition(&self) -> bool {
         let game = &self.game;
         self.death_fade.is_some() || game.held_fade.is_some()
