@@ -36,8 +36,8 @@
 //!
 //! The world side of the body (its shots, its bite, its blast, the fade) is [`pass`], after the hero's tick.
 //!
-//! Not ported: the creature's gun aim (`0x4295f0` → the record `0x2571a0` the Hypnomatic's update aims, `0x3db8f8`),
-//! the look stance from the idle (L1: state 1), the item triggers and the water checks of the transitions' prologue
+//! Not ported: the creature's gun aim pose, the look stance from the idle (L1: state 1),
+//! the item triggers and the water checks of the transitions' prologue
 //! (`0x2c96d0`, `0x2e42f8`, `0x2c8cb0`, `0x2c8c00`, `0x2cb218`, `0x2cb2d8`), the hurt's playback-rate table
 //! (`0x2672a0`, as for Ratchet's hurts), the flags `0x18c0d5` / `0x18c2e1` / `0x18c2e2`, the `0x18a1c4` / `0x18a1c0`
 //! words of the way back, the help texts of the body on L19 / L20 (`0x18c958 + 0x504`, `0x18c958 + 0x7900`,
@@ -95,6 +95,8 @@ pub struct HypnoBlock {
     pub meter: bool,
     /// The bite's end as the last [`pass`] found it.
     pub bite_done: bool,
+    /// The controlled Receiver Bot's built-in Hypnomatic.
+    pub(crate) beam: crate::moby::classes::hypnomatic::ReceiverBeam,
     /// The requests of this tick.
     pub reqs: Vec<HypnoReq>,
 }
@@ -118,6 +120,7 @@ impl Hero {
         h.time_full = time;
         h.kill_z = kill_z;
         h.bite_done = false;
+        h.beam = Default::default();
         // `0x2d2508(15, 0, 5)` after the state: the take-over.
         self.anim_req = Some((5.0, 15, 0));
     }
@@ -562,6 +565,7 @@ pub fn pass(world: &mut MobyWorld, ctx: &mut Ctx) {
         let m = &mut world.mobys[id];
         m.set_pv_s(capturable::TIME, ctx.hero.hypno.time);
         ctx.hero.hypno.kill_z = m.pv_f(capturable::KILL_Z);
+        crate::moby::classes::hypnomatic::receiver_pass(world, id, ctx);
     }
 }
 
