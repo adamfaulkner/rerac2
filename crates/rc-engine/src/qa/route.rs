@@ -342,14 +342,18 @@ impl Route {
         let (hero, level) = (&play.hero, play.game.level);
         let neutral = PadInput::neutral();
         let puzzle = play.game.scenes.mode == rc_game::moby::classes::electrolyzer::MODE;
-        let menu = play.game.travel.phase == Phase::Menu || play.game.arena_menu.is_some()
-            || play.vendor.menu.as_ref().is_some_and(|menu| menu.sub == 1);
+        let travel_or_arena = play.game.travel.phase == Phase::Menu || play.game.arena_menu.is_some();
+        let menu = travel_or_arena || play.vendor.menu.as_ref().is_some_and(|menu| menu.sub == 1);
+        let menu_open = travel_or_arena || play.vendor.menu.is_some() || play.game.vendor_open.is_some()
+            || play.game.vendor_virtual.is_some();
         while let Some(step) = self.steps.get(self.reached).filter(|_| !self.failed) {
             let pos = super::position(play.qa_ship().map_or(hero.pos, |ship| ship.pos));
             let supported = hero.grounded() && !(hero.surf.sand || hero.surf.hot || hero.surf.pit || hero.surf.deep);
+            // A menu can close before its script has used every scheduled input.
+            let menu_ended = matches!(step, Step::Menu(_)) && self.pad_tick != 0 && !menu_open;
             let ready = match step {
                 Step::Wait { .. } => true,
-                Step::Menu(script) => menu || !script.has_remaining(self.pad_tick),
+                Step::Menu(script) => menu || menu_ended || !script.has_remaining(self.pad_tick),
                 Step::Pad(script) => traversing || puzzle || !script.has_remaining(self.pad_tick),
                 _ => traversing,
             };
@@ -394,7 +398,7 @@ impl Route {
                     self.mark = Some("route_condition");
                 }
                 Step::Pad(ref script) | Step::Menu(ref script) => {
-                    if script.has_remaining(self.pad_tick) {
+                    if !menu_ended && script.has_remaining(self.pad_tick) {
                         let input = script.at(self.pad_tick);
                         self.pad_tick += 1;
                         return input;
