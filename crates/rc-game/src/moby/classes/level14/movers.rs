@@ -57,7 +57,7 @@ const B_DIST: usize = 0xf0;
 /// 0x0ae4 (`0x3df210`). Its pvars: `+0x60` the far end's point, `+0x70` it starts there, `+0x74` a cuboid that wakes
 /// it (−1 none), `+0x78` its looped sound, `+0x7c` its swing a tick (0.5°), `+0x80` the swing's angle (0 at end A,
 /// 90° at B), `+0x84` / `+0x88` the reach to A and to B from the pivot, `+0x8c` a wait counted down, `+0x90` / `+0xa0`
-/// the ends B and A, `+0xb0` the pivot (A at B's height), `+0xc0` the axis (B − pivot × A − pivot), `+0xd0..+0xdc`
+/// the ends B and A, `+0xb0` the pivot (A at B's height), `+0xc0` the axis ((A − pivot) × (B − pivot)), `+0xd0..+0xdc`
 /// the four guards on it (moby indices, 0 none), `+0xe0..+0xec` the same as links (cleared once one is dead,
 /// `0x3df7e8`), `+0xf0..+0x10c` their reaches from the pivot at either end (read by nothing here).
 ///
@@ -68,7 +68,7 @@ const B_DIST: usize = 0xf0;
 /// **5** / **6** the swing to A / B, its sound 0 looped from the first tick ([`swing`], `0x3df838`); there, the sound
 /// stopped and (Ratchet off it) at rest.
 pub fn update_0ae4(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
-    let (old, old_rot) = (w.mobys[id].pos, w.mobys[id].rot);
+    let (old, old_rot, old_rows) = (w.mobys[id].pos, w.mobys[id].rot, w.mobys[id].rows);
     let mut state = w.mobys[id].state;
     match state {
         0 => {
@@ -134,7 +134,10 @@ pub fn update_0ae4(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         let Some(g) = ai::link(&w.mobys[id], B_LINKS + 4 * k) else { continue };
         if w.mobys.get(g).is_none_or(|o| 0x80 <= o.state || o.pv_f(0x40) <= 0.0) { ai::set_link(&mut w.mobys[id], B_LINKS + 4 * k, None); }
     }
-    finish(w, id, ctx, old, old_rot);
+    let m = &mut w.mobys[id];
+    crate::moby::platform::write(m, BLOCK, sub(m.pos, old), old_rot, m.rot);
+    crate::moby::carry_hero_rotating(ctx, id, old, &old_rows, m.pos, &m.rows);
+    w.changed = true;
 }
 
 /// `0x3df7b0`: its guards left.
@@ -161,10 +164,12 @@ fn bridge_setup(w: &mut MobyWorld, id: usize) {
     let (a, b) = (m.pv_v(B_A), m.pv_v(B_B));
     let pivot = [a[0], a[1], b[2]];
     m.set_pv_v(B_PIVOT, pivot);
-    let (d1, d2) = (sub(a, pivot), sub(b, pivot));
-    m.set_pv_f(B_LEN_A, len(d1));
-    m.set_pv_f(B_LEN_B, len(d2));
-    m.set_pv_v(B_AXIS, cross(d2, d1));
+    let from_a = sub(a, pivot);
+    let from_b = sub(b, pivot);
+    m.set_pv_f(B_LEN_A, len(from_a));
+    m.set_pv_f(B_LEN_B, len(from_b));
+    // The native helper crosses its second operand with its first.
+    m.set_pv_v(B_AXIS, cross(from_a, from_b));
     let at_b = m.state == 4;
     for k in 0..4 {
         let idx = w.mobys[id].pv_i(B_IDS + 4 * k);
@@ -193,7 +198,8 @@ fn swing(m: &mut crate::moby::Moby, step: f32) {
     m.pos = add(pivot, v);
     let r1 = set_len(axis, 1.0);
     let r2 = set_len(v, -1.0);
-    m.rows = [cross(r2, r1), r1, r2];
+    // The native cross-product helper takes its operands in reverse order.
+    m.rows = [cross(r1, r2), r1, r2];
 }
 
 /// Each tick's end: the platform block takes the move (its angles kept as they are), Ratchet carried.
@@ -306,4 +312,32 @@ pub(crate) fn over(id: usize, ctx: &Ctx) -> bool {
     let a = ctx.hero.pos;
     let b = [a[0], a[1], a[2] - 3.0];
     ctx.coll.and_then(|c| crate::collision::coll_line_m(c, ctx.scene, a, b, crate::collision::QueryFlags(0x10), None)).is_some_and(|h| h.moby == Some(id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hero::physics::dot;
+
+    #[test]
+    fn bridge_swings_to_both_endpoints_with_a_right_handed_frame() {
+        let a = [285.0, 188.5, 108.75];
+        let b = [273.33, 188.81, 116.7];
+        for (from, to, end, step) in [(a, b, 0, FRAC_PI_2), (b, a, 1, -FRAC_PI_2)] {
+            let mut world = MobyWorld::new(Vec::new());
+            let id = world.create(BRIDGE);
+            world.mobys[id].pos = from;
+            world.mobys[id].set_pv_v(B_POINT, to);
+            world.mobys[id].set_pv_i(B_END, end);
+            bridge_setup(&mut world, id);
+
+            let bridge = &mut world.mobys[id];
+            for _ in 0..180 {
+                swing(bridge, step / 180.0);
+                let [across, axis, toward_pivot] = bridge.rows;
+                assert!(dot(cross(across, axis), toward_pivot) > 0.999);
+            }
+            assert!(dist(bridge.pos, to) < 0.001, "bridge ended at {:?}, expected {to:?}", bridge.pos);
+        }
+    }
 }

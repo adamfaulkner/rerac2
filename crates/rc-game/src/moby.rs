@@ -319,17 +319,45 @@ pub fn carry_hero(ctx: &mut Ctx, id: usize, old: V3, old_yaw: f32, new: V3, yaw:
 
 /// [`carry_hero`] by a mover with its platform block's flags.
 pub fn carry_hero_with(ctx: &mut Ctx, id: usize, flags: u32, old: V3, old_yaw: f32, new: V3, yaw: f32) {
+    let dy = crate::hero::physics::sub_rot(yaw, old_yaw);
+    carry_hero_step(ctx, id, flags, dy, false, |p| {
+        let (s, c) = dy.sin_cos();
+        let r = [p[0] - old[0], p[1] - old[1]];
+        [new[0] + r[0] * c - r[1] * s, new[1] + r[0] * s + r[1] * c, p[2] + new[2] - old[2]]
+    });
+}
+
+/// Carries Ratchet through a platform's full change of orientation, including the boots' frame.
+fn carry_hero_rotating(ctx: &mut Ctx, id: usize, old: V3, old_rows: &[V3; 3], new: V3, rows: &[V3; 3]) {
+    use crate::gravity::{to_local, to_world};
+    use crate::hero::physics::{add, euler_rows, sub};
+    if old_rows == rows {
+        carry_hero(ctx, id, old, 0.0, new, 0.0);
+        return;
+    }
+    let h = &ctx.hero;
+    // A tilted surface can be a fraction below the grounded threshold while it is moving.
+    let magnetic = h.ground_moby == Some(id) && h.surf.boots != 0
+        && matches!(h.group, 0..=2) && h.height < 0.15;
+    let rotate = |v| to_world(to_local(v, old_rows), rows);
+    let follow = |p| add(new, rotate(sub(p, old)));
+    carry_hero_step(ctx, id, 0, 0.0, magnetic, follow);
+    if magnetic {
+        let h = &mut *ctx.hero;
+        h.rot = attach::angles_of(&euler_rows(h.rot).map(rotate));
+        h.rows = euler_rows(h.rot);
+        h.ground_normal = rotate(h.ground_normal);
+        h.ground_point = follow(h.ground_point);
+        h.gravity.down = rotate(h.gravity.down);
+    }
+}
+
+fn carry_hero_step(ctx: &mut Ctx, id: usize, flags: u32, dy: f32, magnetic: bool, follow: impl Fn(V3) -> V3) {
     let h = &mut *ctx.hero;
     let ground = h.ground_moby == Some(id) && h.air_ticks == 0;
     let ledge = h.air_ticks != 0 && (h.state == 0x1b || h.group == 3) && h.ledge.moby == Some(id);
     let air = h.air_ticks != 0 && !ledge && flags & 2 != 0 && h.plat.is_some_and(|p| p.moby == id);
-    if !ground && !ledge && !air { return; }
-    let dy = crate::hero::physics::sub_rot(yaw, old_yaw);
-    let (s, c) = dy.sin_cos();
-    let follow = |p: V3| {
-        let r = [p[0] - old[0], p[1] - old[1]];
-        [new[0] + r[0] * c - r[1] * s, new[1] + r[0] * s + r[1] * c, p[2] + new[2] - old[2]]
-    };
+    if !ground && !ledge && !air && !magnetic { return; }
     let was = h.pos;
     h.pos = follow(h.pos);
     if ledge {
