@@ -1,0 +1,15 @@
+# Approach the floor switch from the upper side of the entrance.
+wait boldan-entrance-switch-approach 900 playable 13;
+walk 281.0 423.1 113.66;
+wait boldan-entrance-switch-pressed 350 actor 08a1 356 2;
+wait boldan-main-entrance-open 450 flag 38;
+wait boldan-main-entrance-field-clears 450 actor 031a 340 253;
+
+# Walk through the opened entrance and into its exterior objective volume.
+walk 286.0 423.1 113.1;
+walk 290.0 423.1 111.9;
+walk 295.0 423.1 110.35;
+walk 299.1 423.1 109.2;
+walk 303.8 423.1 108;
+walk 307.7 422.8 108;
+wait boldan-main-entrance-crossed 270 flag 37

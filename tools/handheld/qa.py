@@ -763,6 +763,11 @@ BRANCHES = {
         'RC_QA_WAYPOINTS': '325.25,304.07,165', 'RC_QA_CAPTURE_EVERY': '12',
         'RC_MOBY_TRACE': '0d65', 'RC_MOBY_TRACE_EVERY': '3',
     }, {13}),
+    'boldan-entrance-switch': (13, {
+        'RC_HERO_AT': '284.4,423.1,113.65,3.14', 'RC_GIVE_ITEMS': '3,19,20',
+        'RC_QA_TICKS': '2300', 'RC_QA_CAPTURE_EVERY': '38', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'boldan-entrance-switch.txt'),
+    }, {13}),
     'boldan-wall-camera': (13, {
         'RC_SCENES': '0', 'RC_HERO_AT': '322.5,304.9,178.2,0',
         'RC_GIVE_ITEMS': '19,10', 'RC_QA_TICKS': '210',
@@ -1560,6 +1565,14 @@ MILESTONES = {
         dict(label='walkway finishes rotating',
              match=dict(event='actor', level=13, index=571, moby_class='0x0d65', state=7)),
         dict(label='Ratchet traverses the upright section', match=dict(event='waypoint', level=13, index=0)),
+    ],
+    'boldan-entrance-switch': [
+        dict(label='Ratchet presses the floor switch behind the main entrance',
+             match=dict(event='route_gate', level=13, label='boldan-entrance-switch-pressed')),
+        dict(label='the forcefield clears and Ratchet completes the entrance objective',
+             match=dict(event='objective', level=13, row=1, done=True, initial=False)),
+        dict(label='Ratchet crosses the open main entrance',
+             match=dict(event='route_gate', level=13, label='boldan-main-entrance-crossed')),
     ],
     'boldan-wall-camera': [
         dict(label='walkway finishes rotating',
