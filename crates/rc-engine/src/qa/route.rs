@@ -364,12 +364,16 @@ impl Route {
         while let Some(step) = self.steps.get(self.reached).filter(|_| !self.failed) {
             let pos = super::position(play.qa_ship().map_or(hero.pos, |ship| ship.pos));
             let supported = hero.grounded() && !(hero.surf.sand || hero.surf.hot || hero.surf.pit || hero.surf.deep);
-            // A menu can close before its script has used every scheduled input.
-            let menu_ended = matches!(step, Step::Menu(_)) && self.pad_tick != 0 && !menu_open;
+            // Hand off between field and menu scripts as soon as the menu changes.
+            let script_ended = self.pad_tick != 0 && match step {
+                Step::Pad(_) => menu,
+                Step::Menu(_) => !menu_open,
+                _ => false,
+            };
             let ready = match step {
                 Step::Wait { .. } => true,
-                Step::Menu(script) => menu || menu_ended || !script.has_remaining(self.pad_tick),
-                Step::Pad(script) => traversing || puzzle || !script.has_remaining(self.pad_tick),
+                Step::Menu(script) => menu || script_ended || !script.has_remaining(self.pad_tick),
+                Step::Pad(script) => traversing || puzzle || script_ended || !script.has_remaining(self.pad_tick),
                 _ => traversing,
             };
             if !ready {
@@ -427,7 +431,7 @@ impl Route {
                 }
                 Step::Pad(ref script) | Step::Menu(ref script) => {
                     self.wait_started = None;
-                    if !menu_ended && script.has_remaining(self.pad_tick) {
+                    if !script_ended && script.has_remaining(self.pad_tick) {
                         let input = script.at(self.pad_tick);
                         self.pad_tick += 1;
                         return input;
