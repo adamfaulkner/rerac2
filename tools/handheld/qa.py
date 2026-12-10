@@ -735,6 +735,18 @@ BRANCHES = {
             'wait damosel-hypnotist-scene-ends 6200 playable 18'
         ),
     }, {18}),
+    'damosel-ultra-mech-pad': (18, {
+        'RC_HERO_AT': '508.2,192.55,109.22,-1.52', 'RC_GIVE_ITEMS': '2',
+        'RC_QA_TICKS': '16000', 'RC_QA_CAPTURE_EVERY': '55', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait damosel-pad-approach 2800 playable 18;'
+            'walk 508.299 189.926 109.241;'
+            'pad 8:press TRIANGLE,9:stick 0 0;'
+            'wait damosel-launch-scene 1500 scene 146;'
+            'wait damosel-moon-arrival 9000 playable 23;'
+            'pad 40:stick 0 0'
+        ),
+    }, {18, 23}),
     'grelbin-ice-field-mystic': (19, {
         'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-ice-field-mystic.txt'),
@@ -1387,6 +1399,12 @@ MILESTONES = {
              match=dict(event='objective', level=18, row=0, done=True, initial=False)),
         dict(label='Ratchet regains control in the plaza after meeting the Hypnotist',
              match=dict(event='route_gate', level=18, label='damosel-hypnotist-scene-ends')),
+    ],
+    'damosel-ultra-mech-pad': [
+        dict(label='the native transformation plays on Damosel',
+             match=dict(event='route_gate', level=18, label='damosel-launch-scene')),
+        dict(label='Giant Clank is controllable on the moon',
+             match=dict(event='route_gate', level=23, label='damosel-moon-arrival')),
     ],
     'grelbin-ice-field-mystic': [
         dict(label='Ratchet reaches the ice field from the ship',
