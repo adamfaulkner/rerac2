@@ -52,9 +52,10 @@ def report_objectives(output, required_levels, suites=()):
         catalogue = found
         if 'pending_route' in result:
             blocked.append({'case': name, **result['pending_route']})
+        passed = not result['failures']
         if continuous:
             playable_levels[name] = {event['level'] for event in result['progress']}
-        if continuous and not result['failures']:
+        if continuous and passed:
             completed_routes[name] = set()
         first_retry = min((event['tick'] for event in result.get('route_retries', [])), default=None)
         for event in events:
@@ -64,7 +65,7 @@ def report_objectives(output, required_levels, suites=()):
             had_retry = first_retry is not None and first_retry <= event['tick']
             receipts.setdefault(key, []).append(dict(case=name, tick=event['tick'],
                                                     played_level=event['played_level'], continuous=continuous,
-                                                    live_correction=had_retry))
+                                                    live_correction=had_retry, case_passed=passed))
             if name in completed_routes:
                 completed_routes[name].add(key)
     if not catalogue:
@@ -76,12 +77,14 @@ def report_objectives(output, required_levels, suites=()):
         evidence = receipts.get(key, [])
         if cut_from_release(objective):
             status = 'cut from release'
-        elif any(receipt['continuous'] and not receipt['live_correction'] for receipt in evidence):
+        elif any(receipt['continuous'] and receipt['case_passed'] for receipt in evidence):
             status = 'continuous'
-        elif any(receipt['continuous'] for receipt in evidence):
+        elif any(receipt['case_passed'] for receipt in evidence):
+            status = 'isolated'
+        elif any(receipt['continuous'] and receipt['live_correction'] for receipt in evidence):
             status = 'continuous with live corrections'
         elif evidence:
-            status = 'isolated'
+            status = 'observed in incomplete replay'
         else:
             status = 'unreached' if objective['observable'] else 'needs completion witness'
         if status != 'cut from release':
@@ -95,7 +98,7 @@ def report_objectives(output, required_levels, suites=()):
     output.mkdir(parents=True, exist_ok=True)
     (output / 'objective-coverage.json').write_text(json.dumps(
         dict(objectives=rows, journeys=journeys, blocked=blocked, complete_campaigns=complete), indent=2) + '\n')
-    for status in ('continuous', 'continuous with live corrections', 'isolated', 'unreached',
+    for status in ('continuous', 'continuous with live corrections', 'isolated', 'observed in incomplete replay', 'unreached',
                    'needs completion witness', 'cut from release'):
         print(f'{sum(row["status"] == status for row in rows)} campaign objectives {status}')
     for step in blocked:
