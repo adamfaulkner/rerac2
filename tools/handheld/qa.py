@@ -722,6 +722,11 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0bbc', 'RC_MOBY_TRACE_EVERY': '2', 'RC_MOBY_PV': '30c,318,394',
         'RC_PLAY_SCRIPT': '20:press TRIANGLE,60:press CROSS,214-280:press CROSS,295:stick 0 0',
     }, {11}),
+    'joba-hoverbike-first-lap': (11, {
+        'RC_HERO_AT': '495,311.7,100.52,-1.4',
+        'RC_QA_TICKS': '8600', 'RC_QA_CAPTURE_EVERY': '25', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-hoverbike-first-lap.txt'),
+    }, {11}),
     'todano-ship-ramp': (12, {
         'RC_SCENES': '0', 'RC_HERO_AT': '338.68,118.21,136.05,-0.52',
         'RC_QA_TICKS': '140', 'RC_QA_CAPTURE_EVERY': '12',
@@ -1624,6 +1629,12 @@ MILESTONES = {
              match=dict(event='route_gate', level=11, label='joba-levitator-field')),
     ],
     'joba-hoverbike-entry': hoverbike_milestones(11),
+    'joba-hoverbike-first-lap': [
+        dict(label='Ratchet leaves the lower tunnel while racing',
+             match=dict(event='route_gate', level=11, label='joba-tunnel-exit')),
+        dict(label='The native hoverbike counter advances to lap two',
+             match=dict(event='route_gate', level=11, label='joba-second-lap-started')),
+    ],
     'todano-ship-ramp': [
         dict(label='ship-ramp ledge climb', match=dict(event='ledge_climb', level=12)),
         dict(label='grounded on the ship ramp', match=dict(event='route_step', level=12, index=0)),

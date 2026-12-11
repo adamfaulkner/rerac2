@@ -97,6 +97,7 @@ route file. The case records the expanded route.
 | `turn-crank LABEL TICKS actor 0118 PVAR_INDEX 4` | Turn an engaged Jamming Array crank by walking around it until the crank reaches its finished state. |
 | `wait LABEL TICKS location X Y Z RADIUS` | Confirm that the player character is alive and grounded at a destination reached by the interaction. |
 | `wait LABEL TICKS rail-at RAIL_INDEX X Y Z RADIUS` | Confirm that Ratchet is grinding on the zero-based gameplay rail at the specified position. Use it before a timed jump or after a rail transfer. |
+| `race LABEL TICKS bike-at LAPS X Y Z RADIUS` | Drive to a position during an active race after the specified number of completed laps. Use zero for the opening lap. This works as a `wait` witness after timed controller input. |
 | `wait LABEL TICKS item ID`, `planet ID`, `flag ID`, `scene ID`, or `travel-menu` | Observe the outcome in game state. Integer IDs here are decimal. |
 | `wait LABEL TICKS crystals COUNT` | Observe at least that many unspent crystals in Ratchet's inventory. |
 | `wait LABEL TICKS flag-bit INDEX BIT` | Observe one bit of a shared progress byte. Bit numbers run from 0 to 7. |
