@@ -969,6 +969,23 @@ BRANCHES = {
             wait cave-complete 250 flag-bit 154 2
         """,
     }, {19}),
+    'grelbin-ice-field-bridge-control': (19, {
+        'RC_HERO_AT': '215.8677,280.7181,306.0625,1.6274',
+        'RC_GIVE_ITEMS': '2,51',
+        'RC_QA_TICKS': '4000', 'RC_QA_CAPTURE_EVERY': '56', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'wait grelbin-bridge-panel-ready 600 playable 19;'
+            'walk 216.37 280.29 306.05;'
+            'pad 0-6:press TRIANGLE,15:stick 0 0;'
+            'hack grelbin-bridge-hacker-solved 1480 actor 0b29 198 8;'
+            'wait grelbin-bridge-panel-controls-return 750 playable 19;'
+            'walk 214.5 278.05 305.797;walk 214.395 277.17 305.797;'
+            'wait grelbin-west-riser-raised 700 actor 1271 1248 4;'
+            'wait grelbin-northwest-riser-raised 100 actor 1271 1249 4;'
+            'wait grelbin-north-riser-raised 100 actor 1271 1250 4;'
+            'wait grelbin-east-riser-raised 100 actor 1271 1251 4'
+        ),
+    }, {19}),
     'museum-exhibit-camera-near': (21, {
         'RC_SCENES': '0', 'RC_HERO_AT': '255.29175,249.48595,72.375,1.3471262',
         'RC_QA_TICKS': '190', 'RC_QA_CAPTURE_EVERY': '12',
@@ -992,6 +1009,17 @@ BRANCHES = {
         'RC_SCENES': '0', 'RC_HERO_AT': '445.61795,174.55524,500.1682,1.8',
         'RC_QA_TICKS': '2500', 'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-pads.txt'),
+    }, {26}),
+    'jamming-array-east-return': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '559.9678,201.6229,502.83926,-1.57',
+        'RC_GRAVITY_AT': '500,200,500',
+        'RC_QA_TICKS': '1000', 'RC_QA_CAPTURE_EVERY': '28', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'wait array-east-return-playable 600 playable 26;'
+            'jump-sphere 559.9375 205.66 502.54 1.25 high;'
+            'jump-sphere 528.75 207.95 500.95 2.45 high;'
+            'wait array-east-core-returned 155 location 528.75 207.95 500.95 2.6'
+        ),
     }, {26}),
     'jamming-array-fourth-transponder': (26, {
         'RC_SCENES': '0', 'RC_HERO_AT': '445.45,224.78,499.63,1.11',
@@ -1852,6 +1880,17 @@ MILESTONES = {
         dict(label='Ratchet stands after teleporting', match=dict(event='view', level=19, mode=0, variant=1, state=0)),
         dict(label='Ratchet double-jumps in the lower cave', match=dict(event='view', level=19, mode=0, variant=1, state=14)),
         dict(label='Ratchet lands in the lower cave', match=dict(event='view', level=19, mode=0, variant=1, state=0)),
+    ],
+    'grelbin-ice-field-bridge-control': [
+        dict(label='Ratchet solves the bridge Hacker panel through controller input',
+             match=dict(event='route_gate', level=19, label='grelbin-bridge-hacker-solved')),
+        *(dict(label=f'The {side} ice-field riser reaches its upper position',
+               match=dict(event='route_gate', level=19, label=f'grelbin-{side}-riser-raised'))
+          for side in ('west', 'northwest', 'north', 'east')),
+    ],
+    'jamming-array-east-return': [
+        dict(label='Ratchet jumps from the east tower and lands on the Array core',
+             match=dict(event='route_gate', level=26, label='array-east-core-returned')),
     ],
     'museum-exhibit-camera': [
         dict(label='the follow camera pulls in ahead of the exhibit',
