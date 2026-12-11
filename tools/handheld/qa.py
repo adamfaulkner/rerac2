@@ -237,6 +237,11 @@ BRANCHES = {
         'RC_QA_TICKS': '2000', 'RC_QA_CAPTURE_EVERY': '14', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'oozla-snapper-staircase.txt'),
     }, {1}),
+    'oozla-tractor-beam-sale': (1, {
+        'RC_HERO_AT': '342.9534,344.521,114.625,2.635', 'RC_QA_STARTING_BOLTS': '1200',
+        'RC_QA_TICKS': '7500', 'RC_QA_CAPTURE_EVERY': '48', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'oozla-tractor-beam-sale.txt'),
+    }, {1}),
     'oozla-tractor-return': (1, {
         'RC_SCENES': '0', 'RC_HERO_AT': '293.15546,350.9211,108.890625,2.659', 'RC_GIVE_ITEMS': '46',
         'RC_QA_TICKS': '4400', 'RC_QA_CAPTURE_EVERY': '20', 'RC_QA_JOURNEY': '1',
@@ -362,8 +367,19 @@ BRANCHES = {
             'endako-first-crane-exit.txt', 'endako-crane-to-clank-rescue.txt',
         )),
     }, {3}),
+    'endako-gunship-flyby': (3, {
+        'RC_HERO_AT': '394.27,291.77,136.20313,.57',
+        'RC_QA_TICKS': '800', 'RC_QA_CAPTURE_EVERY': '40', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'walk 396.35 293.13 136.2;walk 398.8 295.35 136;walk 401.2 297.75 136;'
+            'walk 404 300.6 136;walk 406 301.65 136;walk 408.25 303.76 136;'
+            'wait endako-gunship-flyby-seen 150 flag 10'
+        ),
+    }, {3}),
     'endako-gunship': (3, {
         'RC_HERO_AT': '435.25,373.52,155.05,-0.79', 'RC_GIVE_ITEMS': '2,26',
+        # The flyby opens the mission on the approach to this rooftop.
+        'RC_QA_STARTING_PROGRESS': 'flag=10',
         'RC_QA_TICKS': '11000', 'RC_QA_CAPTURE_EVERY': '42', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_MOBY_TRACE': '0c8a,0985,0c25', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '20',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'endako-gunship.txt'),
@@ -549,6 +565,8 @@ BRANCHES = {
     }, {8}),
     'tabora-glider-pickup': (8, {
         'RC_HERO_AT': '382.76,265.85,161.5625,1.56', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        # The tunnel exit unlocks Dobbo and opens Explore the Area.
+        'RC_QA_STARTING_PROGRESS': 'planet=9',
         'RC_QA_TICKS': '8500', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_MOBY_TRACE': '0e5b,0905,0988', 'RC_MOBY_TRACE_EVERY': '4',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-glider-pickup.txt'),
@@ -1246,9 +1264,15 @@ MILESTONES = {
         dict(label='both Microbots open the door', match=dict(event='route_gate', level=3, label='microbots-open-exit')),
         dict(label='Clank frees Ratchet', match=dict(event='objective', level=3, row=2, done=True, initial=False)),
     ],
+    'endako-gunship-flyby': [
+        dict(label='the gunship flies past and opens its mission',
+             match=dict(event='route_gate', level=3, label='endako-gunship-flyby-seen')),
+    ],
     'endako-gunship': [
         dict(label='the native gunship scene starts', match=dict(event='route_gate', level=3, label='endako-gunship-start')),
         dict(label='the gunship enters its dying animation', match=dict(event='actor', level=3, moby_class='0x0c8a', state=14)),
+        dict(label='the gunship defeat completes its native mission',
+             match=dict(event='objective', level=3, row=4, played_level=3, done=True, initial=False)),
         dict(label='the gunship sets its defeat flag', match=dict(event='route_gate', level=3, label='endako-gunship-defeated')),
         dict(label='the teleporter sends Ratchet to the apartment', match=dict(event='route_gate', level=3, label='endako-apartment-arrival')),
         dict(label='the native apartment mission completes', match=dict(event='objective', level=3, row=3, done=True, initial=False)),
@@ -1388,6 +1412,15 @@ MILESTONES = {
              match=dict(event='actor', level=1, index=294, moby_class='0x0936', state=3)),
         dict(label='grounded on the raised lift', match=dict(event='route_step', index=75, level=1)),
         dict(label='first upper facility floor reached', match=dict(event='route_step', index=77, level=1)),
+    ],
+    'oozla-tractor-beam-sale': [
+        dict(label='the seller introduces the Tractor Beam offer',
+             match=dict(event='route_gate', level=1, label='introduced-to-tractor-beam-seller')),
+        dict(label='the Tractor Beam purchase completes the native objective',
+             match=dict(event='objective', level=1, row=1, played_level=1, done=True, initial=False)),
+        dict(label='the seller charges 1000 bolts', match=dict(event='progress', level=1, bolts=200)),
+        dict(label='Ratchet receives the Tractor Beam and regains control',
+             match=dict(event='route_gate', level=1, label='tractor-beam-ready')),
     ],
     'oozla-dynamo': [
         dict(label='first flower platform reached', match=dict(event='route_step', index=7, level=1)),
@@ -1675,6 +1708,8 @@ MILESTONES = {
         dict(label='Ratchet brought the Swingshot into the room',
              match=dict(event='route_gate', level=8, label='tabora-glider-has-swingshot')),
         dict(label='the Glider scene starts', match=dict(event='route_gate', level=8, label='tabora-glider-scene')),
+        dict(label='the Glider pickup completes Explore the Area',
+             match=dict(event='objective', level=8, row=5, played_level=8, done=True, initial=False)),
         dict(label='the scene awards the Glider', match=dict(event='item', level=8, item=21)),
         dict(label='Ratchet can move with the Glider in his inventory',
              match=dict(event='route_gate', level=8, label='tabora-glider-control-returned')),
