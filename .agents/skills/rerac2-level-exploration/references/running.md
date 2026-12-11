@@ -111,6 +111,10 @@ The `endako-vendor-close` case leaves a scheduled input after Triangle and
 checks that Ratchet can still walk away from the vendor.
 
 Use the game's expected outcome to select the witness before running the route.
+After a long pad sequence, check a durable result. For a placed actor that
+disappears when destroyed, state 253 (0xfd) confirms its removal even if the
+explosion has already finished. Follow an opened panel with a check for the
+platform or door it controls.
 At named gates the controller takes a capture, and a timeout records the first
 missing outcome with the level, tick, coordinates, and screenshot. If it stops,
 replay the smallest preceding section and compare the input and evidence
