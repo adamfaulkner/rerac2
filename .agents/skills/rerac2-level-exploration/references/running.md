@@ -280,8 +280,9 @@ respawn lily. The Dynamo gates replay starts at the pickup and uses the earned
 gadget to ride the lifts and cross all three conveyors.
 The wrench replay holds R1
 throughout three presses of Square and checks every launch, return and catch.
-The Maktar replays ride the dock lift and enter the first arena wave through
-the welcome scene. The Joba arena replays earn the Gravity Boots in the first
+The Maktar replays ride the dock lift, cross the west ladder, clear the guards
+at the wall-jump shaft and enter the first arena wave through the welcome
+scene. The Joba arena replays earn the Gravity Boots in the first
 challenge and observe the launch and magnetic landing in the second. The
 `joba-infiltrator` case fights on the upper wall, earns the Infiltrator and
 returns to field controls outside the arena. The fight controller aims and

@@ -1,4 +1,9 @@
-# From the upper west walkway, wall-jump to the top of the shaft.
+# Clear the four guards on the narrow approach before wall-jumping up the shaft.
+walk 565.5 750.0 114 vault 0a4e;
+fight west-shaft-guard-464 2200 0a4e actor 0a4e 464 253;
+fight west-shaft-guard-465 2200 0a4e actor 0a4e 465 253;
+fight west-shaft-guard-466 2200 0a4e actor 0a4e 466 253;
+fight west-shaft-guard-467 2200 0a4e actor 0a4e 467 253;
 walk 562.1 749.7 114;
 walk 557.55 749.15 114;
 walk 556.92 748.34 114;

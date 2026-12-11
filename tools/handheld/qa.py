@@ -270,7 +270,9 @@ BRANCHES = {
     'maktar-west-ladder': (2, {
         'RC_SCENES': '0', 'RC_HERO_AT': '615.78186,714.4229,106.09375,2.98',
         'RC_QA_TICKS': '4200', 'RC_QA_CAPTURE_EVERY': '27', 'RC_QA_JOURNEY': '1',
-        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-west-ladder.txt'),
+        'RC_QA_ROUTE': ';\n'.join(read_route(HERE / 'qa_routes' / name) for name in (
+            'maktar-west-ladder.txt', 'maktar-wall-jump.txt',
+        )),
     }, {2}),
     'maktar-east-security': (2, {
         'RC_QA_TICKS': '10200', 'RC_QA_CAPTURE_EVERY': '120', 'RC_QA_JOURNEY': '1',
@@ -1165,6 +1167,14 @@ def hoverbike_milestones(level):
 
 
 MILESTONES = {
+    'maktar-west-ladder': [
+        dict(label='Ratchet lands on the upper walkway',
+             match=dict(event='route_gate', level=2, label='maktar-upper-ledge')),
+        dict(label='Ratchet clears the last guard at the shaft entrance',
+             match=dict(event='route_gate', level=2, label='west-shaft-guard-467')),
+        dict(label='Ratchet reaches the top of the wall-jump shaft',
+             match=dict(event='route_gate', level=2, label='wall-shaft-complete')),
+    ],
     'endako-vendor-close': [
         dict(label='Ratchet can walk after the shop closes',
              match=dict(event='route_gate', level=3, label='endako-control-back')),
