@@ -239,7 +239,7 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                         let k = ctx.game.rng.rand_range(480, 600);
                         w.mobys[id].set_pv_i(0x258, k);
                     }
-                } else if w.mobys[id].drawn != 0 && distance < 80.0 {
+                } else if distance < 80.0 && ctx.moby_in_view(&w.mobys[id]) {
                     let to = w.mobys[id].pv_v(0x2a0);
                     go(w, id, ctx, to, true, SPEED_0);
                 } else {

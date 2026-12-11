@@ -68,10 +68,7 @@ pub fn fire(w: &mut MobyWorld, ctx: &mut Ctx, owner: usize, at: V3, target: Opti
     if let Some(t) = target.filter(|_| m.pv_i(0x28) == 0) {
         let target = &w.mobys[t];
         let (tpos, trows) = (target.pos, target.rows);
-        // Sample the simulation's camera so homing behaves the same between rendered frames.
-        let offscreen = hero && ctx.view.map_or(target.drawn == 0, |view| {
-            view.culled(target.draw_dist as f32, target.bsphere.map(|v| v / 1024.0))
-        });
+        let offscreen = hero && !ctx.moby_in_view(target);
         let radius = w.level22.radius;
         let toward = add(tpos, scale(trows[2], 5.0));
         let on = surface(ctx, radius, tpos, 0.0);

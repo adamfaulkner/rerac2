@@ -114,6 +114,13 @@ pub struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// Test a moby's sphere against the simulation camera between rendered frames.
+    pub fn moby_in_view(&self, m: &Moby) -> bool {
+        self.view.map_or(m.drawn != 0, |view| {
+            !view.culled(m.draw_dist as f32, m.bsphere.map(|v| v / 1024.0))
+        })
+    }
+
     /// `0x3082e0(k, track)` (L02): the chunk switch — its world after the tick (crate::game::GameState::switch_chunk),
     /// its sound part (the bank, the sounds and the music stopped, `track` started) at once ([`MobyHost::switch_chunk_sound`]).
     /// Nothing when chunk `k` is in place.
