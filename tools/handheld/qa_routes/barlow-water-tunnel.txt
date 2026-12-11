@@ -1,0 +1,15 @@
+# Enter the pool from the ferry dock and dive through the submerged tube.
+pad 0-81:stick 0 -1,90:stick 0 0;
+pad 0-36:press SQUARE,0-36:stick 0 -1,42:stick 0 0;
+pad 0-36:stick 0.92 0.4,13-40:press CROSS,45:stick 0 0;
+pad 0-45:stick 0.67 -0.74,0-27:press CROSS,55:stick 0 0;
+pad 0-81:stick -0.08 -0.997,87:stick 0 0;
+pad 0-38:stick -0.08 -0.997,43:stick 0 0;
+# Surface in the far room and jump across the lip of the dry exit.
+pad 0-53:press CROSS,0-36:stick 0 -0.6,58:stick 0 0;
+pad 0-28:press CROSS,0-28:stick 0.76 -0.3,45:stick 0 0;
+pad 0-45:stick 1 0,52:stick 0 0;
+pad 0-75:stick -1 0,13-53:press CROSS,79:stick 0 0;
+wait barlow-tunnel-dry-landing 160 location 201.0 456.1 58.98 3.3;
+walk 200.7 458.65 58.98;
+wait barlow-beyond-water-tunnel 120 location 200.7 458.65 58.98 1.0

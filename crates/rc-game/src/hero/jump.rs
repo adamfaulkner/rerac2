@@ -341,7 +341,10 @@ impl Hero {
         let early = matches!(self.state, 0xb | 0x10 | 0xc | 0x11 | 0x1b | 0x89 | 0x48);
         if self.jump.landed == 0 && (self.jump.takeoff <= self.timer || early) {
             self.jump_air(env, anim);
-            if self.state == 0x12 && 0.061_666_67 < len(self.vel) { self.vel = set_len(self.vel, 0.061_666_67); }
+            // Barlow v2.00 (0x2e6230) caps the swim jump's horizontal speed and preserves its upward motion.
+            if self.state == 0x12 && 0.061_666_67 < len2(self.vel) {
+                self.vel = set_len2(self.vel, 0.061_666_67);
+            }
         } else if self.jump.keep_speed == 0 {
             self.turn_to(0.015, 0.2, 0.250_011_4, 0);
             let s = self.speed;
