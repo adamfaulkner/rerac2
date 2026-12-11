@@ -319,6 +319,8 @@ the animation hangs before a target moves.
 `barlow-water-tunnel` follows the submerged turns using positions and depths
 measured in play. It verifies swimming through the tube, a grounded landing
 across the lip, and walking farther onto the dry path.
+`barlow-upper-water-tunnel` starts after the following Swingshot crossing,
+dives below the second pool, and verifies the dry run-up to the next swing.
 `barlow-machinery-swing-transfer` waits for a platform at the boarding dock
 with enough time left to jump. Use `wheel-dock` to check the position of a
 platform and the remaining stop time, and `on-wheel` to check that one of

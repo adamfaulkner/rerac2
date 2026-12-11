@@ -504,6 +504,11 @@ BRANCHES = {
         'RC_QA_ROUTE': 'pad 242:stick 0 0;' + read_route(HERE / 'qa_routes' / 'barlow-machinery-swing-transfer.txt'),
         'RC_MOBY_TRACE': '0968,0969', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '1c',
     }, {4}),
+    'barlow-upper-water-tunnel': (4, {
+        'RC_HERO_AT': '235.0,524.4,62.0,1.12', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_JOURNEY': '1', 'RC_QA_CAPTURE_EVERY': '38', 'RC_QA_TICKS': '8000',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-upper-water-tunnel.txt'),
+    }, {4}),
     'barlow-third-wheel-ferry': (4, {
         'RC_HERO_AT': '278.39108,531.6078,58.828125,-0.65', 'RC_GIVE_ITEMS': '2,13',
         'RC_QA_TICKS': '3300', 'RC_QA_CAPTURE_EVERY': '60', 'RC_QA_JOURNEY': '1',
@@ -1701,6 +1706,16 @@ MILESTONES = {
              match=dict(event='route_gate', level=4, label='barlow-swing-transfer-dry-landing')),
         dict(label='Ratchet walks beyond the Swingshot landing',
              match=dict(event='route_gate', level=4, label='barlow-past-second-wheel-swing')),
+    ],
+    'barlow-upper-water-tunnel': [
+        dict(label='Ratchet dives below the second pool and enters the deep passage',
+             match=dict(event='route_gate', level=4, label='barlow-upper-pool-bottom')),
+        dict(label='Ratchet swims past the bend below the second pool',
+             match=dict(event='route_gate', level=4, label='barlow-upper-passage-crossed')),
+        dict(label='Ratchet lands on the dry path beyond the upper tunnel',
+             match=dict(event='route_gate', level=4, label='barlow-upper-tunnel-dry')),
+        dict(label='Ratchet walks to the next swing approach',
+             match=dict(event='route_gate', level=4, label='barlow-upper-swing-runup')),
     ],
     'barlow-third-wheel-ferry': [
         dict(label='Ratchet transfers across six anchors and lands on the wheel',
