@@ -655,6 +655,7 @@ pub(crate) fn swing_targets(w: &super::MobyWorld) -> [Vec<crate::hero::swing::No
             0x99d => 2,
             _ => continue,
         };
+        let cap_override = m.pv_f(0x10);
         targets[group].push(crate::hero::swing::Node {
             id,
             pos: m.pos,
@@ -664,7 +665,7 @@ pub(crate) fn swing_targets(w: &super::MobyWorld) -> [Vec<crate::hero::swing::No
             range: m.pv_f(0x20),
             drawn: m.drawn != 0,
             hidden: m.mode & 1 != 0,
-            cap: m.pv_f(0x10),
+            cap: if cap_override != 0.0 { cap_override } else { m.pv_f(0xc) },
             spring: [m.pv_f(0x24), m.pv_f(0x28), m.pv_f(0x2c)],
             keep_yaw: m.pv_i(0x34) != 0,
             yaw: m.rot[2],

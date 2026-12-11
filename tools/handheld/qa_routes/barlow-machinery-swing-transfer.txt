@@ -1,0 +1,11 @@
+wait barlow-second-wheel-boarding-stop 520 actor 0968 335 2;
+walk 203.75 467.18 58.98;
+jump 208.9 471.7 59.15 2.7 high;
+wait barlow-second-wheel-opposite-side 1050 location 218.35 492.2 62.05 3.6;
+wait barlow-second-wheel-at-swing-stop 140 actor 0968 335 2;
+face 1.13;
+# Release and catch the next anchor in midair.
+pad 0-52:press CIRCLE,65-123:press CIRCLE,132-226:press CIRCLE,24-190:stick 0 -1,232:stick 0 0;
+wait barlow-swing-transfer-dry-landing 160 location 234.0 522.5 62.0 4.2;
+walk 235.0 524.4 62.0;
+wait barlow-past-second-wheel-swing 140 location 235.0 524.4 62.0 1.2

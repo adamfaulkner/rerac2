@@ -1,11 +1,2 @@
-include tabora-first-swingshot.txt
-
-# Cross the shelf to the second hook and take the transporter and lift.
-walk 541.0 198.2 70;
-walk 542.1 201.9 70;
-walk 544.5 202.0 70;
-walk 547.3 202.05 70;
-walk 550.1 201.6 70;
-face 1.08;
 include tabora-native-tunnel-exit.txt
 include tabora-desert-to-mystic.txt
