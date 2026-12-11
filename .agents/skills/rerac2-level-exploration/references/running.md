@@ -92,6 +92,7 @@ route file. The case records the expanded route.
 | `shoot LABEL TICKS HEX_CLASS PVAR_INDEX HEIGHT RANGE WITNESS` | Hold position and use L1, the right stick, and Circle to fire the equipped weapon at the specified actor. Set HEIGHT relative to the actor's origin, and use a positive maximum firing distance. Include a normal `wait` witness such as an actor state or planet unlock. |
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |
 | `hack LABEL TICKS actor 0b29 PVAR_INDEX 8` | Walk onto the Hacker panel and press Triangle before this step. The runner uses the left stick to solve the board. Follow with a check for the linked gate or mission flag. |
+| `giant-fight LABEL TICKS CONDITION` | Fight in Damosel orbit with native stick and attack inputs until a witnessed phase or location. |
 | `swim LABEL TICKS swim-at X Y Z RADIUS` | Use stick input and the dive or rise button to reach a point while swimming. |
 | `swim-exit LABEL TICKS location X Y Z RADIUS` | Steer toward the exit and surface or jump. Require grounded movement at the destination. |
 | `grab-ledge LABEL TICKS hanging X Y Z RADIUS` | Aim the jump toward the ledge using the current camera and wait for Ratchet to grab it. |
@@ -348,6 +349,11 @@ to unlock and the game's cruiser assault objective to complete.
 `feltzin-through-notak-wharf` also claims the reward, travels from the results
 screen to Notak, equips the carried Thermanator through the gadget menu,
 and completes the wharf objective.
+`damosel-mothership-through-mapper` starts at the transformation pad and
+uses local frame-exact mode with four ticks per rendered frame. It verifies
+the destroyed core, reacquired ammunition, the game's mothership and moon
+objectives, and control after the Mapper award. Timed attack windows in
+this route still require the native defeat and return receipts.
 The `hrugis-defense-carriers` case plays the native intro, selects the
 first flight mission, and destroys the carriers. It requires Joba to unlock
 and the game's disposal facility defense objective to complete. When a ship

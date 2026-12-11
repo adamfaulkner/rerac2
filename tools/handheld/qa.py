@@ -171,6 +171,14 @@ FELTZIN_ASSAULT_ROUTE = (
     'engage feltzin-assault-victory 19000 planet 6'
 )
 
+DAMOSEL_MOON_LAUNCH = (
+    'wait damosel-pad-approach 2800 playable 18;'
+    'walk 508.299 189.926 109.241;'
+    'pad 8:press TRIANGLE,9:stick 0 0;'
+    'wait damosel-launch-scene 1500 scene 146;'
+    'wait damosel-moon-arrival 9000 playable 23'
+)
+
 # Each level starts from its authored entry. Additional branches use normal pad
 # input from reproducible checkpoints, including encounters far from the entry.
 BRANCHES = {
@@ -1049,14 +1057,15 @@ BRANCHES = {
     'damosel-ultra-mech-pad': (18, {
         'RC_HERO_AT': '508.2,192.55,109.22,-1.52', 'RC_GIVE_ITEMS': '2',
         'RC_QA_TICKS': '16000', 'RC_QA_CAPTURE_EVERY': '55', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
-        'RC_QA_ROUTE': (
-            'wait damosel-pad-approach 2800 playable 18;'
-            'walk 508.299 189.926 109.241;'
-            'pad 8:press TRIANGLE,9:stick 0 0;'
-            'wait damosel-launch-scene 1500 scene 146;'
-            'wait damosel-moon-arrival 9000 playable 23;'
-            'pad 40:stick 0 0'
-        ),
+        'RC_QA_ROUTE': DAMOSEL_MOON_LAUNCH + ';pad 40:stick 0 0',
+    }, {18, 23}),
+    'damosel-mothership-through-mapper': (18, {
+        'RC_HERO_AT': '508.2,192.55,109.22,-1.52', 'RC_GIVE_ITEMS': '2',
+        'RC_QA_TICKS': '225000', 'RC_QA_CAPTURE_EVERY': '360', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0f7f,0f7e,120f,0e3b,0e3d', 'RC_MOBY_TRACE_EVERY': '360',
+        'RC_MOBY_PV': '20,24,5b8,5bc,604,60c,610',
+        'RC_QA_ROUTE': DAMOSEL_MOON_LAUNCH + ';' + read_route(
+            HERE / 'qa_routes' / 'damosel-mothership-through-mapper.txt'),
     }, {18, 23}),
     'damosel-freight-rail-grind': (18, {
         'RC_HERO_AT': '504.268,393.7,99.55,1.5708', 'RC_GIVE_ITEMS': '2,20',
@@ -2401,6 +2410,24 @@ MILESTONES = {
              minimum=dict(tick=144), maximum=dict(eye_distance=3.8)),
     ],
 }
+
+MILESTONES['damosel-mothership-through-mapper'] = [
+    *MILESTONES['damosel-ultra-mech-pad'],
+    dict(label='Giant Clank destroys the core',
+         match=dict(event='route_gate', level=23, label='damosel-core-destroyed')),
+    dict(label='Giant Clank reaches the bank for the final reload',
+         match=dict(event='route_gate', level=23, label='damosel-resupply-bank')),
+    dict(label='Giant Clank replenishes the gun before returning to the hull',
+         match=dict(event='giant_loadout', level=23), minimum=dict(gun_ammo=90)),
+    dict(label='Giant Clank wins the space battle',
+         match=dict(event='objective', level=18, row=4, played_level=18, done=True, initial=False)),
+    dict(label='Returning from the moon completes the Mapper objective',
+         match=dict(event='objective', level=18, row=3, played_level=18, done=True, initial=False)),
+    dict(label='Ratchet receives the Mapper',
+         match=dict(event='item', level=18, item=5)),
+    dict(label='Ratchet regains field control after the Mapper award',
+         match=dict(event='route_gate', level=18, label='damosel-mapper-field')),
+]
 
 MILESTONES['feltzin-through-notak-wharf'] = [
     *MILESTONES['feltzin-cruiser-assault'],

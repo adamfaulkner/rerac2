@@ -54,6 +54,7 @@ enum WaitInput {
     Travel,
     Electrolyzer,
     Hacker,
+    GiantFight,
     Fight(Vec<i16>),
     Shoot { class: i16, placement: i32, height: f32, range: f32 },
     Swim,
@@ -67,6 +68,7 @@ enum WaitInput {
 
 #[derive(Debug)]
 enum Condition {
+    Elapsed(u64),
     Playable(i32),
     Item(usize),
     Crystals(u16),
@@ -105,6 +107,7 @@ const CRANE_VELOCITY: usize = 0xe0;
 impl Condition {
     fn parse(words: &[&str]) -> anyhow::Result<Self> {
         Ok(match *words {
+            ["elapsed", ticks] => Self::Elapsed(ticks.parse()?),
             ["playable", level] => Self::Playable(level.parse()?),
             ["item", item] => Self::Item(item.parse()?),
             ["crystals", count] => Self::Crystals(count.parse()?),
@@ -202,9 +205,10 @@ impl Condition {
         })
     }
 
-    fn met(&self, play: &Play, traversing: bool) -> bool {
+    fn met(&self, play: &Play, traversing: bool, elapsed: u64) -> bool {
         let game = &play.game;
         match *self {
+            Self::Elapsed(ticks) => elapsed >= ticks,
             Self::Playable(level) => traversing && game.level == level,
             Self::Item(item) => game.items.get(item).is_some_and(|&value| value != 0),
             Self::Crystals(count) => game.crystals >= count,
@@ -327,7 +331,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "aim" | "engage" | "race" | "race-line" | "travel" | "electrolyze" | "hack" | "fight" | "shoot" | "swim" | "swim-exit" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "race" | "race-line" | "travel" | "electrolyze" | "hack" | "giant-fight" | "fight" | "shoot" | "swim" | "swim-exit" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -355,6 +359,7 @@ impl Route {
                     ("crane", _) => anyhow::bail!("A crane move needs a crane location"),
                     ("turret", _) => (WaitInput::Turret, condition),
                     ("turn-crank", _) => (WaitInput::TurnCrank, condition),
+                    ("giant-fight", _) => (WaitInput::GiantFight, condition),
                     ("fight", [classes, witness @ ..]) => {
                         let classes = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
                         (WaitInput::Fight(classes), witness)
@@ -372,6 +377,9 @@ impl Route {
                     _ => (WaitInput::Neutral, condition),
                 };
                 let condition = Condition::parse(condition)?;
+                if let Condition::Elapsed(ticks) = condition {
+                    anyhow::ensure!(ticks > 0 && ticks <= budget, "Route elapsed time must be within its tick budget");
+                }
                 if matches!(input, WaitInput::TurnCrank) {
                     anyhow::ensure!(matches!(condition, Condition::Actor {
                         class: rc_game::moby::classes::level26::crank::CLASS, witness: ActorWitness::State(4), ..
@@ -503,7 +511,7 @@ impl Route {
             match *step {
                 Step::Wait { ref label, budget, ref condition, ref input } => {
                     let start = *self.wait_started.get_or_insert(tick);
-                    if !condition.met(play, traversing) {
+                    if !condition.met(play, traversing, tick - start) {
                         if tick - start >= budget {
                             println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"{label}\",\"pos\":{pos:?}}}", self.reached);
                             self.abort();
@@ -522,6 +530,7 @@ impl Route {
                                 WaitInput::Hacker if puzzle => play.game.hacker.board.as_ref()
                                     .and_then(rc_game::hacker::Board::solution_stick)
                                     .map_or(neutral, |[x, y]| neutral.stick(x, y)),
+                                WaitInput::GiantFight if traversing => mothership_combat(play),
                                 WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
                                 WaitInput::Shoot { class, placement, height, range } if traversing =>
                                     aimed_shot(play, collision, *class, *placement, *height, *range),
@@ -826,6 +835,76 @@ fn electrolyzer_input(play: &Play) -> PadInput {
     if !hud.needs_flip(&mobys.world, &mobys.level) { return PadInput::neutral(); }
     let flip = if play.pad.held & button::CIRCLE == 0 { button::CIRCLE } else { button::SQUARE };
     PadInput::neutral().press(flip)
+}
+
+fn mothership_combat(play: &Play) -> PadInput {
+    let neutral = PadInput::neutral();
+    let Some(mobys) = &play.mobys else { return neutral; };
+    let hero = &play.hero;
+    let world = &mobys.world;
+    let orbit = &world.level23;
+    let Some(boss) = orbit.boss.and_then(|id| world.mobys.get(id)) else { return neutral; };
+    if boss.pv_f(0x20) <= 0.0 { return neutral; }
+
+    if orbit.guarded && orbit.drones_out > 4 {
+        let drone = orbit.drones.iter().filter_map(|&id| world.mobys.get(id))
+            .filter(|m| m.mode & 1 == 0 && (5..=11).contains(&m.state))
+            .min_by(|a, b| dist(hero.pos, a.pos).total_cmp(&dist(hero.pos, b.pos)));
+        if let Some(drone) = drone {
+            let toward = hero.flat(sub(drone.pos, hero.pos));
+            if len(toward) <= 9.0 && dot(unit(toward), hero.rows[0]) > 0.78 {
+                if play.pad.held & button::SQUARE == 0 { return neutral.press(button::SQUARE); }
+                return neutral;
+            }
+            return steer_on_surface(play, hero.pos, drone.pos, 1.0, false);
+        }
+    }
+
+    if hero.giant.counts[2] < 10 {
+        // Gun charge is pickup row 1. The game awards it from within 12 units.
+        let charge = orbit.pickups.slots[1].iter().flatten().filter_map(|&id| world.mobys.get(id))
+            .min_by(|a, b| dist(hero.pos, a.pos).total_cmp(&dist(hero.pos, b.pos)));
+        if let Some(charge) = charge {
+            return steer_on_surface(play, hero.pos, charge.pos, 1.0, true);
+        }
+    }
+    let offset = sub(orbit.aim, hero.pos);
+    let tangent = hero.flat(offset);
+    let range = len(tangent);
+    let aligned = dot(unit(tangent), hero.rows[0]) > 0.88;
+    let core_phase = boss.pv_i(0x60c) == -1;
+    if core_phase && boss.pv_i(0x610) == 0 && orbit.ring {
+        // Stay airborne over the shock ring and keep the hull in view.
+        let mut input = if range > 24.0 {
+            steer_on_surface(play, hero.pos, orbit.aim, 1.0, false)
+        } else if !aligned {
+            steer_on_surface(play, hero.pos, orbit.aim, 0.48, false)
+        } else if boss.drawn == 0 {
+            let flank = add(hero.pos, cross(hero.rows[2], offset));
+            steer_on_surface(play, hero.pos, flank, 0.8, false)
+        } else {
+            neutral
+        };
+        if hero.grounded() && play.pad.held & button::CROSS == 0 {
+            input = input.press(button::CROSS);
+        }
+        if aligned && range <= 43.0 && boss.drawn != 0 && !orbit.guarded {
+            input = input.press(button::CIRCLE);
+        }
+        return input;
+    }
+
+    // The core can be on the other side of the moon. Tangent distance
+    // alone also looks short when the terrain is between Clank and the core.
+    let approach = range > 43.0 || (core_phase && (len(offset) > 60.0 || boss.drawn == 0));
+    if aligned && !approach && boss.drawn != 0 && !orbit.guarded {
+        return neutral.press(button::CIRCLE);
+    }
+    if approach || !aligned {
+        let pace = if approach { 1.0 } else { 0.5 };
+        return steer_on_surface(play, hero.pos, orbit.aim, pace, false);
+    }
+    neutral
 }
 
 fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
