@@ -103,6 +103,7 @@ route file. The case records the expanded route.
 | `wait LABEL TICKS crystals COUNT` | Observe at least that many unspent crystals in Ratchet's inventory. |
 | `wait LABEL TICKS flag-bit INDEX BIT` | Observe one bit of a shared progress byte. Bit numbers run from 0 to 7. |
 | `wait LABEL TICKS actor HEX_CLASS PVAR_INDEX STATE` | Observe one authored actor when no mission flag covers the gate. Use the placement's parameter index. |
+| `wait LABEL TICKS actors-near COUNT HEX_CLASS RADIUS` | Confirm the given number of live actors are within range of the player. Use it before leaving a bridge that companions still need to cross. |
 | `wait LABEL TICKS actor-ahead HEX_CLASS PVAR_INDEX RANGE` | Let a moving target come within reach of the current aim before applying the next input. |
 | `wait LABEL TICKS dynamo-lock HEX_CLASS PVAR_INDEX` | Wait for the held Dynamo to lock onto the specified actor before pressing Circle. |
 | `wait LABEL TICKS tractor-lock HEX_CLASS PVAR_INDEX` | Verify the Tractor Beam is holding the specified actor after pressing Circle or moving with Circle held. |

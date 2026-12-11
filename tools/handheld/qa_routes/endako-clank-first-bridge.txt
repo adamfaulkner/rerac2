@@ -111,6 +111,7 @@ walk 227.7 345.88 133.20;
 walk 230.3 345.2 133.20;
 walk 230.50 346.50 133.18;
 walk 232.50 348.50 133.20;
+wait first-bridge-microbots-across 900 actors-near 2 0964 4;
 walk 233.50 351.50 133.20;
 pad 0-38:press TRIANGLE,10:press RIGHT,18:press DOWN,90:stick 0 0;
 pad 165:stick 0 0;
