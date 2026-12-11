@@ -737,6 +737,12 @@ BRANCHES = {
         'RC_QA_TICKS': '8200', 'RC_QA_CAPTURE_EVERY': '25', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-hoverbike-east-shortcut.txt'),
     }, {11}),
+    'joba-hoverbike-boosted-lap': (11, {
+        'RC_HERO_AT': '495,311.7,100.52,-1.4',
+        'RC_QA_TICKS': '8200', 'RC_QA_CAPTURE_EVERY': '48', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '0bbc,0a99', 'RC_MOBY_TRACE_EVERY': '8', 'RC_MOBY_PV': '0,278,338',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-hoverbike-boosted-lap.txt'),
+    }, {11}),
     'joba-hoverbike-course': (11, {
         'RC_HERO_AT': '495,311.7,100.52,-1.4',
         'RC_QA_TICKS': '16500', 'RC_QA_CAPTURE_EVERY': '40', 'RC_QA_JOURNEY': '1',
@@ -1712,6 +1718,19 @@ MILESTONES = {
              match=dict(event='route_gate', level=11, label='joba-divider-shortcut-exit')),
         dict(label='Ratchet completes the lap after crossing the lower tunnel',
              match=dict(event='route_gate', level=11, label='joba-fast-lap-one-ended')),
+    ],
+    'joba-hoverbike-boosted-lap': [
+        dict(label='Throttle after the countdown triggers the starting boost',
+             match=dict(event='actor', level=11, moby_class='0x0bbc', index=299, state=2),
+             minimum=dict(pvar_278=1)),
+        dict(label='Ratchet collects the boost pickup on the opening straight',
+             match=dict(event='actor', level=11, moby_class='0x0a99', index=203),
+             minimum=dict(pvar_0=1)),
+        dict(label='Ratchet uses the stored boost after the starting boost fades',
+             match=dict(event='actor', level=11, moby_class='0x0bbc', index=299, state=2),
+             minimum=dict(pvar_338=1)),
+        dict(label='The boosted run advances to lap two',
+             match=dict(event='route_gate', level=11, label='joba-boosted-lap-two-start')),
     ],
     'joba-hoverbike-course': [
         dict(label='The native hoverbike counter advances to lap three',

@@ -1,0 +1,14 @@
+include joba-hoverbike-mount.txt
+
+# Reapply throttle just after the countdown to get the launch boost.
+pad 0-5:press CROSS,155-176:press CROSS,177:stick 0 0;
+race-line joba-boosted-clear-grid 230 bike-at 0 618.5 156.8 535.7 1.5;
+race-line joba-boosted-first-straight 195 bike-at 0 614.5 177.0 535.7 1.1;
+race-line joba-first-charge 120 bike-at 0 616.4 196.12 535.7 .85;
+race-line joba-divider-boosted-approach 260 bike-at 0 619.0 240.3 535.7 1.7;
+race-line joba-main-divider-entry 160 bike-at 0 621.0 265.8 535.7 1.35;
+race-line joba-main-divider-crossing 160 bike-at 0 621.5 284.2 535.7 2.0;
+race joba-charge-line-tunnel-entry 1800 bike-at 0 838.81 456.60 525.44 .28;
+include joba-hoverbike-tunnel.txt
+wait joba-boosted-first-tunnel-exit 20 bike-at 0 903.48 456.95 526.54 3.0;
+race joba-boosted-lap-two-start 2450 bike-at 1 630 137 535.66 14;
