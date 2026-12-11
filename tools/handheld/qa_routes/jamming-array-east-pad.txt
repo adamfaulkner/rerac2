@@ -1,0 +1,14 @@
+# Take the east launch pad and steer toward the deck after takeoff.
+pad 24:stick 0 0;
+walk-sphere 524.087 200.420 481.846;
+walk-sphere 522.745 200.000 480.228;
+walk-sphere 525.17 200.0 483.53;
+pad 32:stick 0 0;
+pad 0-21:stick 0 -.46,5-21:press CROSS,22:stick 0 0,55-110:stick 0 -.68,111:stick 0 0,290:stick 0 0;
+wait array-east-front-deck 120 location 553.15 200.40 472.15 2.7;
+
+# Walk up the first stairs to prove control after landing.
+walk-sphere 554.53 200.0 475.0;
+walk-sphere 556.04 200.0 478.61;
+walk-sphere 557.01 200.0 481.48;
+wait array-east-first-stairs 160 location 557.01 200.0 481.48 1.4
