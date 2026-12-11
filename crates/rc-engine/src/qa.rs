@@ -157,13 +157,14 @@ struct FrameState {
 impl FrameState {
     fn read(play: &Play) -> Self {
         let ship = play.qa_ship();
+        let hero_hp = if play.hero.mode == 2 { play.hero.giant.hp } else { play.hero.hp };
         Self {
             level_tick: play.ticks,
             state: play.hero.state,
             pos: position(ship.map_or(play.hero.pos, |s| s.pos)),
             up: position(rc_game::gravity::up(&play.hero, play.hero.pos)),
             magnetic: play.hero.surf.boots != 0,
-            hp: ship.map_or(play.hero.hp, |s| s.hull),
+            hp: ship.map_or(hero_hp, |s| s.hull),
         }
     }
 }
@@ -528,6 +529,10 @@ fn publish(
             format!("{{\"event\":\"{}\",\"level\":{},\"tick\":{}}}", t.kind, t.level, t.tick)
         }).collect::<Vec<_>>().join(",");
         let file = format!("level-{level:02}-tick-{tick:06}.png");
+        if play.hero.mode == 2 {
+            let [_, _, gun_ammo, special_ammo] = play.hero.giant.counts;
+            println!("RC_QA {{\"event\":\"giant_loadout\",\"level\":{level},\"tick\":{tick},\"hp\":{hp},\"gun_ammo\":{gun_ammo},\"special_ammo\":{special_ammo}}}", hp = frame.hp);
+        }
         println!("RC_QA {{\"event\":\"view\",\"tick\":{tick},\"level\":{level},\"level_tick\":{},\"pos\":{:?},\"eye\":{eye:?},\"forward\":{forward:?},\"up\":{:?},\"eye_height\":{eye_height},\"magnetic\":{magnetic},\"screen_transition\":{screen_transition},\"hp\":{},\"state\":{},\"mode\":{},\"ship\":{ship},\"variant\":{},\"help_slot\":{},\"array_overview\":{},\"triggers\":[{triggers}],\"image\":\"{file}\"}}",
             frame.level_tick, frame.pos, frame.up, frame.hp, frame.state, game.scenes.mode, game.variant,
             play.qa_help_slot(), play.array_overview.is_some());
