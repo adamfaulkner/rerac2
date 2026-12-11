@@ -292,7 +292,8 @@ scene. `jamming-array-full-mission` boards the shuttle from Maktar, operates
 all six cranks and destroys all six transponders. It requires the native
 mission completion, Barlow unlock, and field movement after the return.
 The Joba arena replays earn the Gravity Boots in the first
-challenge and observe the launch and magnetic landing in the second. The
+challenge and observe the launch and magnetic landing in the second. Wait
+for the challenge menu to open, then confirm it with a `menu` step. The
 `joba-infiltrator` case fights on the upper wall, earns the Infiltrator and
 returns to field controls outside the arena. The fight controller aims and
 moves along the current surface on magnetic walls and spherical terrain.
