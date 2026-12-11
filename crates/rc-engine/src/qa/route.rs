@@ -50,6 +50,7 @@ enum WaitInput {
     Aim,
     Flight,
     Race,
+    RaceLine,
     Travel,
     Electrolyzer,
     Hacker,
@@ -258,7 +259,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "aim" | "engage" | "race" | "travel" | "electrolyze" | "hack" | "fight" | "shoot" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "race" | "race-line" | "travel" | "electrolyze" | "hack" | "fight" | "shoot" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -266,6 +267,8 @@ impl Route {
                 let (input, condition) = match (*action, condition) {
                     ("engage", _) => (WaitInput::Flight, condition),
                     ("race", _) => (WaitInput::Race, condition),
+                    ("race-line", ["bike-at", ..]) => (WaitInput::RaceLine, condition),
+                    ("race-line", _) => anyhow::bail!("Direct race steering needs a bike location"),
                     ("aim", ["actor-ahead", ..]) => (WaitInput::Aim, condition),
                     ("aim", _) => anyhow::bail!("Aim needs a targetable actor and range"),
                     ("travel", ["playable", ..]) => (WaitInput::Travel, condition),
@@ -437,7 +440,11 @@ impl Route {
                             return match input {
                                 WaitInput::Aim if traversing => aim_at_actor(play, pos, forward, condition),
                                 WaitInput::Flight if traversing => flight_combat(play),
-                                WaitInput::Race if traversing => race_input(play, forward, collision),
+                                WaitInput::Race if traversing => race_input(play, forward, collision, None),
+                                WaitInput::RaceLine if traversing => {
+                                    let Condition::BikeAt { centre, .. } = condition else { return neutral; };
+                                    race_input(play, forward, collision, Some(*centre))
+                                }
                                 WaitInput::Travel => travel_input(play, condition),
                                 WaitInput::Electrolyzer if puzzle => electrolyzer_input(play),
                                 WaitInput::Hacker if puzzle => play.game.hacker.board.as_ref()
@@ -816,12 +823,15 @@ fn aimed_shot(play: &Play, collision: Option<&Collision>, class: i16, placement:
     }
 }
 
-fn race_input(play: &Play, camera: V3, collision: Option<&Collision>) -> PadInput {
+fn race_input(play: &Play, camera: V3, collision: Option<&Collision>, waypoint: Option<V3>) -> PadInput {
     let neutral = PadInput::neutral();
     let Some(mobys) = &play.mobys else { return neutral; };
     let world = &mobys.world;
     let Some(bike) = play.hero.vehicle.moby.and_then(|id| world.mobys.get(id)) else { return neutral; };
     if bike.o_class != race::BIKE || bike.state != 2 || bike.timer != 5 { return neutral; }
+    if let Some(target) = waypoint {
+        return race_steering(bike, camera, target, sub(target, bike.pos));
+    }
 
     let set = race::RouteSet::of(bike);
     let paths = &world.race.paths;
@@ -867,6 +877,10 @@ fn race_input(play: &Play, camera: V3, collision: Option<&Collision>) -> PadInpu
         })
     }).unwrap_or(near);
     let target = if bike.pv_i(0x33c) < 3 { pickup.map_or(lane, |(point, _)| point) } else { lane };
+    race_steering(bike, camera, target, bend)
+}
+
+fn race_steering(bike: &rc_game::moby::Moby, camera: V3, target: V3, bend: V3) -> PadInput {
     let to = sub(target, bike.pos);
     let heading = to[1].atan2(to[0]);
     let turn = sub_rot(heading, bike.rot[2]).abs();
@@ -963,6 +977,11 @@ mod tests {
         }));
         assert!(Route::parse("race tunnel 2300 bike-at 3 839 456 525 1.5").is_err());
         assert!(Route::parse("wait tunnel 100 bike-at 0 839 456 525 NaN").is_err());
+        let shortcut = Route::parse("race-line divider 200 bike-at 0 635 274 535.7 2").unwrap();
+        assert!(matches!(shortcut.steps[0], Step::Wait { input: WaitInput::RaceLine,
+            condition: Condition::BikeAt { laps: 0, centre: [635.0, 274.0, 535.7], radius: 2.0 }, ..
+        }));
+        assert!(Route::parse("race-line finish 200 actor 0bbc 301 3").is_err());
         assert!(Route::parse("wait first-lock 120 dynamo-lock 0cb5 635").is_ok());
         let tractor = Route::parse("wait battery-gripped 30 tractor-lock 0fc6 624").unwrap();
         assert!(matches!(tractor.steps[0], Step::Wait { condition: Condition::Actor {
