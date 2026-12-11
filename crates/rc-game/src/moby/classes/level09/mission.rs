@@ -197,6 +197,8 @@ pub fn update_0d9d(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                     if let Some(p) = link(w, p) {
                         let (pos, rot) = (w.mobys[p].pos, w.mobys[p].rot);
                         place_hero(ctx, pos, rot, 0);
+                        // The orbit return's teleport passes 1 for the native camera reset.
+                        ctx.game.cameras.reset();
                     }
                     if let Some(f) = ctx.game.flags.get_mut(PUT) { *f = 0; }
                 }
