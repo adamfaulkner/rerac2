@@ -141,7 +141,7 @@ def pose_vector(value):
         isinstance(x, (int, float)) and math.isfinite(x) for x in value)
 
 
-def stationary_runs(samples):
+def stationary_runs(samples, max_tick_gap=MAX_TICK_GAP):
     run = []
     for sample in samples:
         usable = (sample.get('mode') == 0 and sample.get('ship') is False
@@ -153,7 +153,7 @@ def stationary_runs(samples):
         if run:
             first, previous = run[0], run[-1]
             same_view = (usable and sample['level'] == first['level'] and sample['variant'] == first['variant']
-                         and 0 < sample['tick'] - previous['tick'] <= MAX_TICK_GAP
+                         and 0 < sample['tick'] - previous['tick'] <= max_tick_gap
                          and sample['level_tick'] - previous['level_tick'] == sample['tick'] - previous['tick']
                          and sample['image'] != previous['image']
                          and math.dist(sample['eye'], first['eye']) <= MAX_EYE_DRIFT
@@ -167,10 +167,10 @@ def stationary_runs(samples):
         yield run
 
 
-def inspect_samples(samples, frames_dir):
+def inspect_samples(samples, frames_dir, max_tick_gap=MAX_TICK_GAP):
     """Return review leads only for dense survey views with a stationary camera."""
     windows = []
-    for run in stationary_runs(samples):
+    for run in stationary_runs(samples, max_tick_gap):
         # Reuse the reference tail at the start of the next window so it also gets scored.
         for start in range(0, len(run) - MIN_FRAMES + 1, WINDOW_FRAMES - REFERENCE_FRAMES):
             window = run[start:start + WINDOW_FRAMES]

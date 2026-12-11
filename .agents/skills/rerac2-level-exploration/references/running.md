@@ -31,7 +31,12 @@ frame. Use `--ticks-per-frame 1` to isolate the timing of a visual finding.
 Use `--offscreen` with `--ticks-per-frame 12` for reconnaissance and routes
 that pass at that cadence. Keep timing-sensitive routes at the default four
 ticks per frame. The Tabora lava jump is sensitive to this change.
-The handheld runs on the real game clock.
+The handheld runs on the real game clock. For a milestone sampled from a
+rendered view, bound it to the interval after the relevant button press and
+before the next action. The Maktar help and overview replay checks both the
+visible state and the restored camera within those intervals. The temporal
+review allows up to eight ticks between device captures while still requiring
+a stationary camera. Local surveys retain the four-tick spacing limit.
 
 Use `--offscreen` to give parallel workers private render targets. Their
 640×480 captures include the handheld presentation shader. The runner gives

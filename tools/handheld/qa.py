@@ -1430,24 +1430,25 @@ MILESTONES = {
         ('right', [419.15, 170.15, 503.08]),
     )},
     'jamming-array-help-and-overview': [
+        # Device renders can sample a tick on either side of the local capture.
         dict(label='the transponder instructions appear',
-             match=dict(event='view', level=26, tick=84, help_slot=0x1c)),
+             match=dict(event='view', level=26, help_slot=0x1c), minimum=dict(tick=72), maximum=dict(tick=96)),
         dict(label='the transponder instructions stay dismissed after Triangle',
-             match=dict(event='view', level=26, tick=192, help_slot=-1)),
+             match=dict(event='view', level=26, help_slot=-1), minimum=dict(tick=175), maximum=dict(tick=199)),
         dict(label='Select opens the overhead camera',
-             match=dict(event='view', level=26, tick=204, array_overview=True),
-             minimum=dict(eye_height=80.0)),
+             match=dict(event='view', level=26, array_overview=True),
+             minimum=dict(tick=201, eye_height=80.0), maximum=dict(tick=240)),
         dict(label='Select closes the overview and returns the gameplay camera',
-             match=dict(event='view', level=26, tick=288, array_overview=False),
-             maximum=dict(eye_height=8.0)),
+             match=dict(event='view', level=26, array_overview=False),
+             minimum=dict(tick=281), maximum=dict(tick=315, eye_height=8.0)),
         dict(label='R3 also opens the overhead camera',
-             match=dict(event='view', level=26, tick=456, array_overview=True)),
+             match=dict(event='view', level=26, array_overview=True), minimum=dict(tick=451), maximum=dict(tick=474)),
         dict(label='Triangle closes the overview',
-             match=dict(event='view', level=26, tick=540, array_overview=False)),
+             match=dict(event='view', level=26, array_overview=False), minimum=dict(tick=531), maximum=dict(tick=564)),
         dict(label='the map help appears and stays dismissed after Triangle',
-             match=dict(event='view', level=26, tick=1404, help_slot=0xc)),
+             match=dict(event='view', level=26, help_slot=0xc), minimum=dict(tick=1390), maximum=dict(tick=1420)),
         dict(label='no help panel has reopened after dismissing the map help',
-             match=dict(event='view', level=26, tick=1536, help_slot=-1)),
+             match=dict(event='view', level=26, help_slot=-1), minimum=dict(tick=1515), maximum=dict(tick=1552)),
     ],
     'jamming-array-fourth-transponder': [
         dict(label='Ratchet fully turns the fourth crank',
@@ -2953,7 +2954,7 @@ def finish_case(name, folder, status, log):
 
 def report(args):
     from PIL import Image, ImageDraw, ImageOps, ImageStat
-    from qa_render import aranos_ladder_view, array_sky_edge_strength, inspect_samples, ladder_rungs
+    from qa_render import MAX_TICK_GAP, aranos_ladder_view, array_sky_edge_strength, inspect_samples, ladder_rungs
 
     rows, overview = [], []
     for path in sorted(args.output.glob('*/result.json')):
@@ -2961,7 +2962,9 @@ def report(args):
         result = json.loads(path.read_text())
         check_ladder = case.name == 'aranos-opening-ladder'
         check_sky = case.name == 'jamming-array-sky-pan'
-        temporal = inspect_samples(result['samples'], case / 'frames')
+        # A delayed device render can straddle the next four-tick capture interval.
+        max_tick_gap = 8 if (case / 'device.json').is_file() else MAX_TICK_GAP
+        temporal = inspect_samples(result['samples'], case / 'frames', max_tick_gap)
         temporal_images = {lead['image']: lead['patch_tiles'] for lead in temporal['leads']}
         profiles = {}
         tiles = []
