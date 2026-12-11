@@ -1,0 +1,14 @@
+# Reach the western arm from the inner launch pad using normal air steering.
+pad 36:stick 0 0;
+walk-sphere 479.80 177.65 501.85;
+pad 14:stick 0 0;
+run-sphere 478.60 177.65 499.55;
+jump-sphere 449.40 167.80 501.55 5.0 high;
+walk-sphere 449.55 167.88 503.55;
+walk-sphere 448.33 169.68 502.50;
+walk-sphere 447.04 171.88 501.30;
+walk-sphere 445.77 174.98 500.05;
+wait array-west-platform-entry 150 location 445.77 174.98 500.05 1.1;
+pad 16:stick 0 0
+
+include jamming-array-west-pad-crossings.txt

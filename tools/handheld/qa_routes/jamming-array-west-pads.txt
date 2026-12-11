@@ -1,9 +1,4 @@
 # Approach each pad with the camera projected onto the local gravity tangent.
 walk-sphere 447.52 171.78 500.53;
-run-sphere 444.76 176.66 500.03;
-jump-sphere 440.30 194.35 500.02 4.3 high;
-wait array-second-outer-platform 120 location 440.24 193.84 499.97 1.2;
-run-sphere 439.98 193.85 500.55;
-jump-sphere 440.22 206.10 499.98 3.1 high;
-walk-sphere 440.22 206.10 499.98;
-wait array-next-outer-platform 120 location 440.22 206.10 499.98 0.95
+
+include jamming-array-west-pad-crossings.txt
