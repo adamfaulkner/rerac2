@@ -46,16 +46,6 @@ include oozla-snapper-staircase.txt
 
 # Slide down to the seller, accept the offer, and verify the purchase.
 jump 344.0 342.95 114.60 1.55;
-walk 342.95 344.52 114.625;
-jump 340.63 344.6 115.9 1.6 single;
-pad 0-46:stick 0 -1,155:stick 0 0;
-wait reaches-tractor-beam-offer 900 location 307.0 349.6 109.0 10;
-wait introduced-to-tractor-beam-seller 3000 scene 39;
-wait oozla-tractor-beam-prompt 2800 playable 1;
-walk 294.1 350.8 109.0;
-wait tractor-offer-ready 260 actor 0ace 502 4;
-walk 293.20 350.90 109.00;
-pad 0-5:press TRIANGLE,35:stick 0 0;
-wait tractor-beam-sale 3000 scene 40;
-wait tractor-beam-earned 3400 item 46;
-wait tractor-beam-ready 400 playable 1;
+walk 342.95 344.52 114.625
+
+include oozla-tractor-beam-sale.txt
