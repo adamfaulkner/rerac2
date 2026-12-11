@@ -290,6 +290,13 @@ BRANCHES = {
         'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'maktar-board-jamming-array.txt'),
     }, {2, 26}),
+    'jamming-array-full-mission': (2, {
+        'RC_HERO_AT': '639.9984,416.3013,114.75,-1.5707963',
+        'RC_GIVE_ITEMS': '10,30,42,46', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '52000', 'RC_QA_CAPTURE_EVERY': '100',
+        'RC_QA_JOURNEY': '1', 'RC_SCENES': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-full-mission.txt'),
+    }, {2, 26}),
     'maktar-arena-entry': (2, {
         'RC_HERO_AT': '486.32333,698.3526,122.77,-1.02',
         'RC_PLAY_SCRIPT': '25-111:stick 0 -1,117-122:press TRIANGLE',
@@ -2383,6 +2390,27 @@ MILESTONES = {
              minimum=dict(tick=144), maximum=dict(eye_distance=3.8)),
     ],
 }
+
+MILESTONES['jamming-array-full-mission'] = [
+    dict(label='The first three transponders go down',
+         match=dict(event='route_gate', level=26, label='third-transponder-destroyed')),
+    dict(label='The western launch crosses the moving platforms',
+         match=dict(event='route_gate', level=26, label='array-last-west-pad')),
+    dict(label='The western transponder retires',
+         match=dict(event='route_gate', level=26, label='west-transponder-retired')),
+    dict(label='The north tower launch lands',
+         match=dict(event='route_gate', level=26, label='array-north-tower-landed')),
+    dict(label='The northern transponder retires',
+         match=dict(event='route_gate', level=26, label='north-transponder-retired')),
+    dict(label='Steering after takeoff reaches the east tower',
+         match=dict(event='route_gate', level=26, label='array-east-first-stairs')),
+    dict(label='All six transponders complete the native mission',
+         match=dict(event='objective', level=2, row=1, played_level=26, done=True, initial=False)),
+    dict(label='The shuttle returns to the resort and unlocks Barlow',
+         match=dict(event='route_gate', level=2, label='jamming-array-barlow-unlocked')),
+    dict(label='Ratchet walks away from the resort arrival after the victory',
+         match=dict(event='route_gate', level=2, label='jamming-array-resort-walk')),
+]
 
 MILESTONES['barlow-wheel-after-short-stop'] = MILESTONES['barlow-machinery-swing-transfer']
 
