@@ -300,6 +300,10 @@ earns the Infiltrator and returns to field controls outside the arena. The
 fight controller aims and moves along the current surface on magnetic walls
 and spherical terrain.
 The `barlow-hoverbike-race` case collects turbo pickups, verifies first place, and returns to the Desert Rider for the Feltzin unlock. A standings screen also appears after a loss, so use the win flag and the mission completion event to verify the race.
+The `barlow-final-hook-thermanator` case starts on the far ferry's bank,
+holds the glide through the last Swingshot landing and jumps over the sill
+into the frozen room. It verifies the seller scenes, the native objectives,
+the 1,000-bolt debit and the item award in one replay.
 
 The `snivelak-turret-engagement` case follows the native introduction, uses
 both bounce pads to mount a rooftop turret, and turns the turret toward the

@@ -523,13 +523,13 @@ BRANCHES = {
     'barlow-thermanator-purchase': (4, {
         'RC_HERO_AT': '338.5,367.5,63.0,1.5708', 'RC_QA_STARTING_BOLTS': '12000',
         'RC_QA_TICKS': '12500', 'RC_QA_CAPTURE_EVERY': '48', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
-        'RC_QA_ROUTE': (
-            read_route(HERE / 'qa_routes' / 'barlow-frozen-figure.txt') + ';'
-            'wait barlow-seller-ready 300 actor 0d3e 443 4;'
-            'pad 0-7:press TRIANGLE,49:stick 0 0;'
-            'wait barlow-thermanator-sale-scene 300 scene 60;'
-            'wait barlow-thermanator-received 4500 item 39;wait barlow-sale-control-returned 500 playable 4'
-        ),
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-thermanator-purchase.txt'),
+    }, {4}),
+    'barlow-final-hook-thermanator': (4, {
+        'RC_HERO_AT': '338.35855,420.37762,62.140625,-1.57', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_STARTING_BOLTS': '12000',
+        'RC_QA_TICKS': '12500', 'RC_QA_CAPTURE_EVERY': '30', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-final-hook-thermanator.txt'),
     }, {4}),
     'barlow-hoverbike-entry': (4, {
         'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
@@ -2482,6 +2482,14 @@ MILESTONES['jamming-array-full-mission'] = [
 ]
 
 MILESTONES['barlow-wheel-after-short-stop'] = MILESTONES['barlow-machinery-swing-transfer']
+
+MILESTONES['barlow-final-hook-thermanator'] = [
+    dict(label='Ratchet holds the glide through the last Swingshot landing',
+         match=dict(event='route_gate', level=4, label='barlow-final-gap-landed')),
+] + MILESTONES['barlow-ruined-machinery'] + MILESTONES['barlow-thermanator-purchase'] + [
+    dict(label='field controls return after the purchase',
+         match=dict(event='route_gate', level=4, label='barlow-sale-control-returned')),
+]
 
 MILESTONES['jamming-array-west-to-fourth'] = [
     *MILESTONES['jamming-array-west-pads'],

@@ -1,0 +1,12 @@
+# Release the final Swingshot with momentum and hold Cross across the gap.
+wait barlow-final-hook-ready 120 actor 00d0 -1 1;
+pad 0-114:press CIRCLE,24-112:stick 0 -1,115:press CIRCLE;
+pad 0-132:stick 0 -1,8-139:press CROSS,140:stick 0 0,153:stick 0 0;
+pad 0-44:stick 0 -1,0-42:press CROSS,45:stick 0 0;
+walk 338.5 386.0 62.1;
+wait barlow-final-gap-landed 200 location 338.50 386.0 62.1 2.0;
+
+# The doorway has a one-unit ledge below the seller's room.
+walk 338.5 379.0 62.0;
+jump 338.5 375.55 63.0 1.25 high;
+include barlow-thermanator-purchase.txt
