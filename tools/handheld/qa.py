@@ -1504,7 +1504,7 @@ MILESTONES = {
              match=dict(event='route_gate', level=1, label='introduced-to-tractor-beam-seller')),
         dict(label='the Tractor Beam purchase completes the native objective',
              match=dict(event='objective', level=1, row=1, played_level=1, done=True, initial=False)),
-        dict(label='the seller charges 1000 bolts', match=dict(event='progress', level=1, bolts=200)),
+        dict(label='the seller charges 1000 bolts', match=dict(event='progress', level=1, bolt_delta=-1000)),
         dict(label='Ratchet receives the Tractor Beam and regains control',
              match=dict(event='route_gate', level=1, label='tractor-beam-ready')),
     ],
@@ -1728,7 +1728,7 @@ MILESTONES = {
         dict(label='buying the Thermanator completes the objective',
              match=dict(event='objective', level=4, row=5, done=True, initial=False)),
         dict(label='the seller charges the 1000-bolt price',
-             match=dict(event='progress', level=4, bolts=11000)),
+             match=dict(event='progress', level=4, bolt_delta=-1000)),
         dict(label='the seller plays the native sale cutscene',
              match=dict(event='route_gate', level=4, label='barlow-thermanator-sale-scene')),
         dict(label='the Thermanator is present in the inventory',
@@ -1846,7 +1846,7 @@ MILESTONES = {
         dict(label='Ratchet repairs the generator', match=dict(event='objective', level=9, row=3, done=True, initial=False)),
         dict(label='the seller plays the post-repair scene',
              match=dict(event='route_gate', level=9, label='dobbo-seller-power-restored-cutscene')),
-        dict(label='the seller debits 10000 bolts', match=dict(event='progress', level=9, bolts=2700)),
+        dict(label='the seller debits 10000 bolts', match=dict(event='progress', level=9, bolt_delta=-10000)),
         dict(label='the purchase unlocks Hrugis Cloud',
              match=dict(event='objective', level=9, row=4, done=True, initial=False)),
     ],
@@ -1881,7 +1881,7 @@ MILESTONES = {
              match=dict(event='objective', level=6, row=0, done=True, initial=False)),
         dict(label='the transmission purchase unlocks Siberius',
              match=dict(event='objective', level=6, row=1, done=True, initial=False)),
-        dict(label='the seller takes the full 6000-bolt balance', match=dict(event='progress', level=6, bolts=0)),
+        dict(label='the seller charges 6000 bolts', match=dict(event='progress', level=6, bolt_delta=-6000)),
     ],
     'notak-thermanator-freeze': [
         dict(label='the Thermanator loads and reaches its ready state',
@@ -1992,7 +1992,7 @@ MILESTONES = {
         dict(label='the purchased Levitator completes the objective',
              match=dict(event='objective', level=11, row=1, done=True, initial=False)),
         dict(label='the seller charges the full 20,000 bolts',
-             match=dict(event='progress', level=11, bolts=0)),
+             match=dict(event='progress', level=11, bolt_delta=-20000)),
         dict(label='the native purchase scene plays',
              match=dict(event='route_gate', level=11, label='joba-levitator-sale')),
         dict(label='Ratchet regains field control after the sale',
@@ -2192,7 +2192,7 @@ MILESTONES = {
         dict(label='Finding the seller completes the base exploration objective',
              match=dict(event='objective', level=14, row=3, played_level=14, done=True, initial=False)),
         dict(label='The seller charges 20,000 bolts',
-             match=dict(event='progress', level=14, bolts=1500)),
+             match=dict(event='progress', level=14, bolt_delta=-20000)),
         dict(label='The Qwark figure purchase completes the native objective',
              match=dict(event='objective', level=14, row=4, played_level=14, done=True, initial=False)),
         dict(label='Ratchet receives the Qwark figure and regains control',
@@ -2237,7 +2237,7 @@ MILESTONES = {
         dict(label='the Damosel unlock completes the docked ships objective',
              match=dict(event='objective', level=17, row=2, done=True, initial=False)),
         dict(label='the seller charges the full 40,000 bolts',
-             match=dict(event='progress', level=17, bolts=0)),
+             match=dict(event='progress', level=17, bolt_delta=-40000)),
         dict(label='the native coordinates sale scene plays',
              match=dict(event='route_gate', level=17, label='smolg-coordinates-sale-started')),
         dict(label='field controls return on Smolg',
@@ -2287,7 +2287,7 @@ MILESTONES = {
         dict(label='The Hypnomatic purchase completes the native objective',
              match=dict(event='objective', level=18, row=1, played_level=18, done=True, initial=False)),
         dict(label='The Hypnotist charges 10,000 bolts',
-             match=dict(event='progress', level=18, bolts=30000)),
+             match=dict(event='progress', level=18, bolt_delta=-10000)),
         dict(label='Ratchet receives the Hypnomatic and regains control',
              match=dict(event='route_gate', level=18, label='damosel-hypnomatic-controls-return')),
     ],
@@ -2600,12 +2600,19 @@ def plan_cases(args):
 def read_events(lines):
     level = None
     recovered_at = None
+    last_bolts = None
     for line in lines:
         if line.startswith(EVENT):
             event = json.loads(line[len(EVENT):])
             if event['event'] == 'entry':
                 level = event['level']
                 recovered_at = None
+                last_bolts = None
+            elif event['event'] == 'progress':
+                bolts = event['bolts']
+                if last_bolts is not None:
+                    event['bolt_delta'] = bolts - last_bolts
+                last_bolts = bolts
             elif event['event'] == 'recover':
                 recovered_at = event['tick']
             elif event['event'] == 'view' and 'eye' in event:
