@@ -1,18 +1,40 @@
-include joba-hoverbike-first-lap.txt
+include joba-hoverbike-second-lap.txt
 
+# Keep the single neutral ticks from the verified replay at each handoff.
+# Find the boost and take the central lane when the divider moves left.
 pad 0:stick 0 0;
-race joba-second-lap-tunnel-entry 3000 bike-at 1 838.81 456.60 525.44 1.6;
-pad 0:stick 0 0;
-pad 0-2:press CROSS,0-2:stick -.1 -1;
-include joba-hoverbike-tunnel.txt
-wait joba-second-tunnel-exit 12 bike-at 1 903.48 456.95 526.54 2.5;
-race joba-third-lap-started 2200 bike-at 2 630 137 535.66 14;
+race-line joba-third-opening-grid 220 bike-at 2 618.5 156.8 535.7 1.85;
+race-line joba-third-outside-straight 195 bike-at 2 614.5 177.0 535.7 1.6;
+race-line joba-third-early-charge 140 bike-at 2 616.4 196.12 535.7 .95;
+race-line joba-third-opening-wide 170 bike-at 2 614.9 207.8 535.7 1.7;
+race-line joba-third-opening-exit 200 bike-at 2 615.4 228.3 535.7 2.35;
+race-line joba-third-before-divider 180 bike-at 2 619.0 240.3 535.7 2.55;
 
+# Stay on the lower road through the final tunnel crossing.
 pad 0:stick 0 0;
-race joba-third-lap-tunnel-entry 2800 bike-at 2 838.81 456.60 525.44 1.6;
+race-line joba-third-main-divider-entry 160 bike-at 2 621.0 265.8 535.7 1.35;
+race-line joba-third-main-divider-crossing 160 bike-at 2 621.5 284.2 535.7 2.0;
+race joba-third-tunnel-entry 1800 bike-at 2 838.81 456.60 525.44 1.65;
+race-line joba-third-tunnel-mouth 340 bike-at 2 850.0 460.9 524.8 2.2;
+race-line joba-third-tunnel-clear-inside-wall 320 bike-at 2 869.0 469.30 524.7 2.45;
+race-line joba-third-tunnel-shallow-arc 310 bike-at 2 889.2 466.3 525.6 2.4;
+race-line joba-third-tunnel-outside-arc 250 bike-at 2 907.0 456.4 526.9 2.95;
+race-line joba-third-tunnel-east-exit 260 bike-at 2 913.4 442.5 526.7 3.15;
+
+# Pass the mine, cross the finish line and let the standings settle.
 pad 0:stick 0 0;
-pad 0-2:press CROSS,0-2:stick -.1 -1;
-include joba-hoverbike-tunnel.txt
-wait joba-third-tunnel-exit 12 bike-at 2 903.48 456.95 526.54 2.5;
-race joba-race-end 2300 actor 0bbc 301 3;
-pad 300:stick 0 0;
+race joba-third-before-east-bank 950 bike-at 2 957.0 328.0 521.5 4.6;
+race-line joba-third-east-bank-wider-setup 230 bike-at 2 960.75 294.0 521.5 1.35;
+race-line joba-third-pass-outer-mine 220 bike-at 2 961.2 281.0 521.5 1.3;
+race-line joba-third-shallow-bend 180 bike-at 2 952.0 273.0 521.5 2.7;
+race-line joba-third-boost-approach 170 bike-at 2 942.8 261.6 523.0 2.3;
+race-line joba-third-bank-boost 170 bike-at 2 939.55 255.25 524.4 1.3;
+race joba-race-end 2000 actor 0bbc 301 3;
+pad 104:stick 0 0;
+
+# Verify the first-place flag, the Charge Boots award and restored control.
+pad 0:stick 0 0;
+wait joba-native-first-place 60 flag 87;
+pad 0-5:press TRIANGLE,40:stick 0 0;
+wait joba-native-race-reward 1500 item 54;
+wait joba-native-return-to-control 1400 playable 11;

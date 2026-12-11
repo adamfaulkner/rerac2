@@ -1,0 +1,29 @@
+include joba-hoverbike-boosted-lap.txt
+
+# The divider opens a different lane on lap two at this timing.
+race-line joba-second-opening-grid 220 bike-at 1 618.5 156.8 535.7 1.85;
+race-line joba-second-outside-straight 195 bike-at 1 614.5 177.0 535.7 1.6;
+race-line joba-second-early-charge 140 bike-at 1 616.4 196.12 535.7 .95;
+race-line joba-second-opening-wide 170 bike-at 1 614.9 207.8 535.7 1.7;
+race-line joba-second-opening-exit 200 bike-at 1 615.4 228.3 535.7 2.35;
+race-line joba-second-before-divider 180 bike-at 1 619.0 240.3 535.7 2.55;
+race-line joba-second-shortcut-turn 160 bike-at 1 628.6 260.7 535.75 1.2;
+race-line joba-second-east-divider-cleared 180 bike-at 1 636.4 274.0 535.75 2.3;
+race joba-second-east-shortcut-exit 1200 bike-at 1 674 330 539 12;
+
+# Follow the lower road through the tunnel and reach the exit before turning south.
+race joba-second-tunnel-entry 1800 bike-at 1 838.81 456.60 525.44 1.65;
+race-line joba-second-tunnel-mouth 340 bike-at 1 850.0 460.9 524.8 2.2;
+race-line joba-second-tunnel-clear-inside-wall 320 bike-at 1 869.0 469.30 524.7 2.45;
+race-line joba-second-tunnel-shallow-arc 310 bike-at 1 889.2 466.3 525.6 2.4;
+race-line joba-second-tunnel-outside-arc 250 bike-at 1 907.0 456.4 526.9 2.95;
+race-line joba-second-tunnel-east-exit 260 bike-at 1 913.4 442.5 526.7 3.15;
+
+# Keep farther east through the second-lap mine before aiming at the boost pickup.
+race joba-second-before-east-bank 950 bike-at 1 957.0 328.0 521.5 4.6;
+race-line joba-second-east-bank-wider-setup 230 bike-at 1 960.75 294.0 521.5 1.35;
+race-line joba-second-pass-outer-mine 220 bike-at 1 961.2 281.0 521.5 1.3;
+race-line joba-second-shallow-bend 180 bike-at 1 952.0 273.0 521.5 2.7;
+race-line joba-second-boost-approach 170 bike-at 1 942.8 261.6 523.0 2.3;
+race-line joba-second-bank-boost 170 bike-at 1 939.55 255.25 524.4 1.3;
+race joba-third-lap-started 2000 bike-at 2 630 137 535.66 14;
