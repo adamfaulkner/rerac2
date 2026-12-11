@@ -66,7 +66,12 @@ pub fn fire(w: &mut MobyWorld, ctx: &mut Ctx, owner: usize, at: V3, target: Opti
     }
     if hero { m.set_pv_i(0x2c, 1); }
     if let Some(t) = target.filter(|_| m.pv_i(0x28) == 0) {
-        let (tpos, trows, tdrawn) = { let t = &w.mobys[t]; (t.pos, t.rows, t.drawn) };
+        let target = &w.mobys[t];
+        let (tpos, trows) = (target.pos, target.rows);
+        // Sample the simulation's camera so homing behaves the same between rendered frames.
+        let offscreen = hero && ctx.view.map_or(target.drawn == 0, |view| {
+            view.culled(target.draw_dist as f32, target.bsphere.map(|v| v / 1024.0))
+        });
         let radius = w.level22.radius;
         let toward = add(tpos, scale(trows[2], 5.0));
         let on = surface(ctx, radius, tpos, 0.0);
@@ -77,7 +82,7 @@ pub fn fire(w: &mut MobyWorld, ctx: &mut Ctx, owner: usize, at: V3, target: Opti
         let (oh, th) = (ctx.hero.gravity.height(opos), ctx.hero.gravity.height(tpos));
         let d = dist(on, start);
         let reject = d < 5.0 && 10.0 < (oh - th).abs();
-        if (hero && tdrawn == 0) || dot(way, m.rows[0]) < f32::from_bits(0x3f38_51ec) || 50.0 < d || reject { m.set_pv_i(0x18, 0); }
+        if offscreen || dot(way, m.rows[0]) < f32::from_bits(0x3f38_51ec) || 50.0 < d || reject { m.set_pv_i(0x18, 0); }
         if hero && m.pv_i(0x18) == 0 && ctx.hero.state == 0x5b {
             m.set_pv_v(0x30, scale(orows[2], -1.0));
             m.set_pv_i(0x28, 0);

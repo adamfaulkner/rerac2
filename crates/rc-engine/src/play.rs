@@ -1128,11 +1128,16 @@ fn tick(
         let sound = audio.as_deref_mut().map(|o| crate::mobys::HostSound { system: o.system(), listener: listener(&p.camera), tick: p.ticks, loops: &mut mobys.loop_slots });
         // The items read the view shown (the first-person weapon, the look stance's throw).
         let (item_cam_pos, item_cam_rows) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
+        let view = (p.hero.mode == 2 && p.game.level == 22).then(|| {
+            let [forward, left, up] = item_cam_rows;
+            let (tx, ty) = crate::game_camera::projection_tans(None);
+            rc_game::particles::BSphereView::from_camera(item_cam_pos, forward, left, up, tx, ty)
+        });
         let mut host = crate::mobys::Host { lv: &lv.mobys, occl: occl.as_deref(), anim: anim.as_deref_mut(), created: &mut mobys.created, hero: Some(pose), hero_chains: &mobys.hero_chains, chains: Some(&mobys.chains), camera: item_cam_pos, camera_rows: item_cam_rows, sound };
         // The write-back's `0x313dc0`: his moby's sphere and grid cells follow him (the hits find him there).
         if let Some(i) = mobys.hero_moby { mobys.world.rebuild(i, &host); }
         let scene = crate::mobys::scene_of(&mobys.snap, &mobys.coll, &mobys.cache);
-        let mut ctx = rc_game::moby::Ctx { host: &mut host, hero: &mut p.hero, game: &mut p.game, coll: Some(coll), scene: scene.as_ref(), hero_moby: mobys.hero_moby, hero_view, level: &mobys.level, parts: parts.as_deref_mut().map(|s| &mut s.sys), view: None };
+        let mut ctx = rc_game::moby::Ctx { host: &mut host, hero: &mut p.hero, game: &mut p.game, coll: Some(coll), scene: scene.as_ref(), hero_moby: mobys.hero_moby, hero_view, level: &mobys.level, parts: parts.as_deref_mut().map(|s| &mut s.sys), view };
         // A body's tick (`0x2a65d8`) has no item pass: its own hits only (rc_game::hero::body).
         if ctx.hero.mode == 0 { rc_game::hero::items::item_pass(&mut mobys.world, &mut ctx) } else { rc_game::hero::body::body_pass(&mut mobys.world, &mut ctx) }
         // The swim's effects (crate::hero::water's requests of this tick), into the particle pool.
