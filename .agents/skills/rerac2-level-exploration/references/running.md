@@ -294,8 +294,10 @@ The `snivelak-turret-engagement` case follows the native introduction, uses
 both bounce pads to mount a rooftop turret, and turns the turret toward the
 hovering mech. Require a spawned missile and a drop in the mech's health after
 Ratchet fires at it. The turret aims through the center of its script camera.
-The Barlow hoverbike replay solves the repair board and drives all three
-laps to the native result screen. `joba-hoverbike-course` uses separate
+The Barlow hoverbike replay solves the repair board, times the launch
+boost and steers through both narrow turns on each lap. It checks first
+place, the Feltzin unlock and the return to field controls.
+`joba-hoverbike-course` uses separate
 divider lines for each lap, takes the lower tunnel and clears the outer mine.
 It checks the first-place flag, completed objective and Charge Boots award.
 The Endako replay earns the Swingshot in the scene, crosses both anchors,

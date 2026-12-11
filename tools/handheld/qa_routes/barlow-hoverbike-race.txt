@@ -14,7 +14,39 @@ face 1.57;
 pad 20:stick 0 0;
 pad 0-5:press TRIANGLE,55:stick 0 0;
 wait hoverbike-mounted 220 actor 0bbc 423 2;
-pad 0-5:press CROSS,180:stick 0 0;
+# Release Cross during the countdown, then press it again for the launch boost.
+pad 0-5:press CROSS,155-176:press CROSS,177:stick 0 0;
+
+# Follow the two bends on lap 1 with room for the bike to turn.
+race barlow-lap-1-high-bend-entry 3800 bike-at 0 731.9 742.0 343.2 3.8;
+race-line barlow-lap-1-high-bend-in 200 bike-at 0 728.5 718.2 343.2 4.6;
+race-line barlow-lap-1-high-bend-apex 200 bike-at 0 722.0 710.5 343.05 3.6;
+race-line barlow-lap-1-high-bend-out 200 bike-at 0 710.0 704.0 342.95 5.0;
+race barlow-lap-1-low-bend-entry 2250 bike-at 0 693.5 862.1 327.2 3.5;
+race-line barlow-lap-1-low-bend-in 220 bike-at 0 704.1 870.9 327.05 1.7;
+race-line barlow-lap-1-low-bend-apex 235 bike-at 0 709.7 874.6 327.2 1.8;
+race-line barlow-lap-1-low-bend-out 220 bike-at 0 720.9 877.9 326.4 2.5;
+
+# Follow the two bends on lap 2 with room for the bike to turn.
+race barlow-lap-2-high-bend-entry 3800 bike-at 1 731.9 742.0 343.2 3.8;
+race-line barlow-lap-2-high-bend-in 200 bike-at 1 728.5 718.2 343.2 4.6;
+race-line barlow-lap-2-high-bend-apex 200 bike-at 1 722.0 710.5 343.05 3.6;
+race-line barlow-lap-2-high-bend-out 200 bike-at 1 710.0 704.0 342.95 5.0;
+race barlow-lap-2-low-bend-entry 2250 bike-at 1 693.5 862.1 327.2 3.5;
+race-line barlow-lap-2-low-bend-in 220 bike-at 1 704.1 870.9 327.05 1.7;
+race-line barlow-lap-2-low-bend-apex 235 bike-at 1 709.7 874.6 327.2 1.8;
+race-line barlow-lap-2-low-bend-out 220 bike-at 1 720.9 877.9 326.4 2.5;
+
+# Follow the two bends on lap 3 with room for the bike to turn.
+race barlow-lap-3-high-bend-entry 3800 bike-at 2 731.9 742.0 343.2 3.8;
+race-line barlow-lap-3-high-bend-in 200 bike-at 2 728.5 718.2 343.2 4.6;
+race-line barlow-lap-3-high-bend-apex 200 bike-at 2 722.0 710.5 343.05 3.6;
+race-line barlow-lap-3-high-bend-out 200 bike-at 2 710.0 704.0 342.95 5.0;
+race barlow-lap-3-low-bend-entry 2250 bike-at 2 693.5 862.1 327.2 3.5;
+race-line barlow-lap-3-low-bend-in 220 bike-at 2 704.1 870.9 327.05 1.7;
+race-line barlow-lap-3-low-bend-apex 235 bike-at 2 709.7 874.6 327.2 1.8;
+race-line barlow-lap-3-low-bend-out 220 bike-at 2 720.9 877.9 326.4 2.5;
+
 race barlow-first-race-finished 17000 actor 0bbc 423 3;
 wait barlow-first-race-won 60 flag 77;
 pad 90:stick 0 0;
