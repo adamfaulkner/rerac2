@@ -89,6 +89,7 @@ route file. The case records the expanded route.
 | `engage LABEL TICKS playable LEVEL` | Fly and fight using normal ship controls until gameplay starts at the destination. |
 | `race LABEL TICKS actor CLASS PVAR_INDEX STATE` | Drive a mounted hoverbike with normal steering, throttle and boost until the named race state is reached. |
 | `fight LABEL TICKS CLASSES item ID` | Approach and attack active enemies with the held weapon or wrench throw until the reward is granted. Join the hexadecimal enemy classes with `+`. |
+| `fight-close LABEL TICKS CLASSES item ID` | Close within wrench swing range and tap Square until the reward is granted. Use it when enemies can keep a ranged attack from connecting. |
 | `shoot LABEL TICKS HEX_CLASS PVAR_INDEX HEIGHT RANGE WITNESS` | Hold position and use L1, the right stick, and Circle to fire the equipped weapon at the specified actor. Set HEIGHT relative to the actor's origin, and use a positive maximum firing distance. Include a normal `wait` witness such as an actor state or planet unlock. |
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |
 | `hack LABEL TICKS actor 0b29 PVAR_INDEX 8` | Walk onto the Hacker panel and press Triangle before this step. The runner uses the left stick to solve the board. Follow with a check for the linked gate or mission flag. |
@@ -294,9 +295,10 @@ mission completion, Barlow unlock, and field movement after the return.
 The Joba arena replays earn the Gravity Boots in the first
 challenge and observe the launch and magnetic landing in the second. Wait
 for the challenge menu to open, then confirm it with a `menu` step. The
-`joba-infiltrator` case fights on the upper wall, earns the Infiltrator and
-returns to field controls outside the arena. The fight controller aims and
-moves along the current surface on magnetic walls and spherical terrain.
+`joba-infiltrator` case uses close-range wrench swings on the upper wall,
+earns the Infiltrator and returns to field controls outside the arena. The
+fight controller aims and moves along the current surface on magnetic walls
+and spherical terrain.
 The `barlow-hoverbike-race` case collects turbo pickups, verifies first place, and returns to the Desert Rider for the Feltzin unlock. A standings screen also appears after a loss, so use the win flag and the mission completion event to verify the race.
 
 The `snivelak-turret-engagement` case follows the native introduction, uses

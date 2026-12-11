@@ -55,7 +55,7 @@ enum WaitInput {
     Electrolyzer,
     Hacker,
     GiantFight,
-    Fight(Vec<i16>),
+    Fight { classes: Vec<i16>, close_only: bool },
     Shoot { class: i16, placement: i32, height: f32, range: f32 },
     Swim,
     SwimExit,
@@ -331,7 +331,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "aim" | "engage" | "race" | "race-line" | "travel" | "electrolyze" | "hack" | "giant-fight" | "fight" | "shoot" | "swim" | "swim-exit" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "race" | "race-line" | "travel" | "electrolyze" | "hack" | "giant-fight" | "fight" | "fight-close" | "shoot" | "swim" | "swim-exit" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -360,9 +360,9 @@ impl Route {
                     ("turret", _) => (WaitInput::Turret, condition),
                     ("turn-crank", _) => (WaitInput::TurnCrank, condition),
                     ("giant-fight", _) => (WaitInput::GiantFight, condition),
-                    ("fight", [classes, witness @ ..]) => {
+                    (kind @ ("fight" | "fight-close"), [classes, witness @ ..]) => {
                         let classes = classes.split('+').map(|class| i16::from_str_radix(class, 16)).collect::<Result<_, _>>()?;
-                        (WaitInput::Fight(classes), witness)
+                        (WaitInput::Fight { classes, close_only: kind == "fight-close" }, witness)
                     }
                     ("shoot", [class, placement, height, range, witness @ ..]) => {
                         let class = i16::from_str_radix(class.trim_start_matches("0x"), 16)?;
@@ -531,7 +531,7 @@ impl Route {
                                     .and_then(rc_game::hacker::Board::solution_stick)
                                     .map_or(neutral, |[x, y]| neutral.stick(x, y)),
                                 WaitInput::GiantFight if traversing => mothership_combat(play),
-                                WaitInput::Fight(classes) if traversing => ground_combat(play, forward, classes),
+                                WaitInput::Fight { classes, close_only } if traversing => ground_combat(play, forward, classes, *close_only),
                                 WaitInput::Shoot { class, placement, height, range } if traversing =>
                                     aimed_shot(play, collision, *class, *placement, *height, *range),
                                 WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
@@ -907,7 +907,7 @@ fn mothership_combat(play: &Play) -> PadInput {
     neutral
 }
 
-fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
+fn ground_combat(play: &Play, camera: V3, classes: &[i16], close_only: bool) -> PadInput {
     let Some(mobys) = &play.mobys else { return PadInput::neutral(); };
     let hero = &play.hero;
     if hero.mode == 2 { return giant_combat(play, classes); }
@@ -924,14 +924,16 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     let Some((target, range, direction)) = target else { return PadInput::neutral(); };
     let aimed = dot(direction, hero.rows[0]) >= 0.91;
     // Possessed Receiver Bots fire with Square and do not use Ratchet's ammo.
-    let fire = if hero.mode == 4 && hero.hypno.class == rc_game::hero::hypno::GUNNER {
+    let fire = if close_only {
+        None
+    } else if hero.mode == 4 && hero.hypno.class == rc_game::hero::hypno::GUNNER {
         Some(button::SQUARE)
     } else if hero.items.held_row().is_some_and(|row| row.ammo) && hero.items.ammo_left {
         Some(button::CIRCLE)
     } else {
         None
     };
-    let reach = if fire.is_some() { 15.0 } else { 7.5 };
+    let reach = if close_only { 3.0 } else if fire.is_some() { 15.0 } else { 7.5 };
     if range > reach || !aimed {
         let pace = if range > reach { 1.0 } else { 0.45 };
         return if on_surface {
@@ -942,6 +944,12 @@ fn ground_combat(play: &Play, camera: V3, classes: &[i16]) -> PadInput {
     }
     if let Some(fire) = fire {
         PadInput::neutral().press(fire)
+    } else if close_only {
+        if play.pad.held & button::SQUARE == 0 {
+            PadInput::neutral().press(button::SQUARE)
+        } else {
+            PadInput::neutral()
+        }
     } else {
         let mut input = PadInput::neutral().press(button::R1);
         if hero.items.thrown == 0 && play.pad.held & button::SQUARE == 0 {
