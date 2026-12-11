@@ -1189,6 +1189,11 @@ BRANCHES = {
         'RC_QA_TICKS': '3200', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-north-pads.txt'),
     }, {26}),
+    'jamming-array-east-pad': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '525.29297,200.44505,483.3813,-2.39',
+        'RC_QA_TICKS': '2400', 'RC_QA_CAPTURE_EVERY': '20', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-east-pad.txt'),
+    }, {26}),
     **{f'jamming-array-pad-{side}': (26, {
         'RC_SCENES': '0', 'RC_HERO_AT': '445.61795,174.55524,500.1682,1.8',
         'RC_QA_TICKS': '420', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1',
@@ -1403,6 +1408,12 @@ MILESTONES = {
              match=dict(event='route_gate', level=26, label='array-north-tower-landed')),
         dict(label='Ratchet can walk forward on the north tower deck',
              match=dict(event='route_gate', level=26, label='array-north-deck-walked')),
+    ],
+    'jamming-array-east-pad': [
+        dict(label='Ratchet lands on the east tower’s outer deck',
+             match=dict(event='route_gate', level=26, label='array-east-front-deck')),
+        dict(label='Ratchet can walk up the first stairs after landing',
+             match=dict(event='route_gate', level=26, label='array-east-first-stairs')),
     ],
     'jamming-array-spinner-knockback': [
         dict(label='the north crank guard enters its attack',
