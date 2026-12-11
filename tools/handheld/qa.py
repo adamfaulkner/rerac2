@@ -439,6 +439,11 @@ BRANCHES = {
         'RC_QA_ROUTE': 'pad 0-108:press CIRCLE,109:stick 0 0;'
                        'wait barlow-second-ferry-summoned 180 actor 09bd 355 6',
     }, {4}),
+    'barlow-water-tunnel': (4, {
+        'RC_HERO_AT': '217.6882,429.09045,59.0,-2.676', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_TICKS': '1500', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-water-tunnel.txt'),
+    }, {4}),
     'barlow-ruined-machinery': (4, {
         'RC_HERO_AT': '338.5,367.5,63.0,1.5708', 'RC_QA_TICKS': '7200',
         'RC_QA_CAPTURE_EVERY': '32', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1478,6 +1483,12 @@ MILESTONES = {
     'barlow-swingshot-ferry-summon': [
         dict(label='firing immediately after equipping the Swingshot summons the second ferry',
              match=dict(event='route_gate', level=4, label='barlow-second-ferry-summoned')),
+    ],
+    'barlow-water-tunnel': [
+        dict(label='Ratchet clears the ledge from deep water',
+             match=dict(event='route_gate', level=4, label='barlow-tunnel-dry-landing')),
+        dict(label='Ratchet walks through the exit after surfacing',
+             match=dict(event='route_gate', level=4, label='barlow-beyond-water-tunnel')),
     ],
     'barlow-ruined-machinery': [
         dict(label='the ruined machinery objective completes',

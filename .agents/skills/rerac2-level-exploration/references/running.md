@@ -305,6 +305,9 @@ the wheel at the boarding and dismount positions before jumping.
 `barlow-swingshot-ferry-summon` fires as soon as the Swingshot is equipped
 and checks that the second ferry departs. Trace both the Swingshot hand
 and the hook when the animation hangs before a target moves.
+`barlow-water-tunnel` dives from the far ferry dock, swims through the tube
+and jumps onto the dry exit. Check that Ratchet can walk past the lip after
+surfacing. The swimming animation alone cannot confirm a clear exit.
 `joba-hoverbike-course` uses separate
 divider lines for each lap, takes the lower tunnel and clears the outer mine.
 It checks the first-place flag, completed objective and Charge Boots award.
