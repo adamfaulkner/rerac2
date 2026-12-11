@@ -527,6 +527,8 @@ BRANCHES = {
     }, {9}),
     'dobbo-thug-leader': (9, {
         'RC_HERO_AT': '480.15,487.9,422.5,1.57', 'RC_GIVE_ITEMS': '2,13,21,36,38,30,23',
+        # The transmission introduction precedes the Mathematician meeting.
+        'RC_QA_STARTING_PROGRESS': 'scene=95',
         # The chase inputs were verified at 12 simulation ticks per render.
         'RC_DUMP_TICKS': '12',
         'RC_QA_TICKS': '105000', 'RC_QA_CAPTURE_EVERY': '480', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -766,9 +768,22 @@ BRANCHES = {
         ),
     }, {12}),
     'todano-rocket-silo': (12, {
-        'RC_HERO_AT': '227.74,225.90,158.95,3.14', 'RC_GIVE_ITEMS': '3,51',
+        # Carry the Sheepinator earned in the interior. Keep the Hacker equipped.
+        'RC_HERO_AT': '227.74,225.90,158.95,3.14', 'RC_GIVE_ITEMS': '16,3,51',
         'RC_QA_TICKS': '41000', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'todano-rocket-silo.txt'),
+    }, {12}),
+    'todano-interior-sheepinator': (12, {
+        'RC_HERO_AT': '313.6,280.0,153.59375,0',
+        'RC_QA_STARTING_PROGRESS': 'flag=35',
+        'RC_QA_TICKS': '11000', 'RC_QA_CAPTURE_EVERY': '55', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait todano-interior-playable 2500 playable 12;'
+            'walk 316.04 280.0 153.59375;'
+            'wait todano-sheepinator-awarded 800 item 16;'
+            'wait todano-sheepinator-scene 7000 scene 116;'
+            'wait todano-interior-control-returns 1200 playable 12'
+        ),
     }, {12}),
     'todano-interior-first-fence': (12, {
         'RC_HERO_AT': '249.0,295.02,161.5,-1.57', 'RC_GIVE_ITEMS': '3,13,32,37,51,27,46',
@@ -1511,6 +1526,8 @@ MILESTONES = {
              match=dict(event='objective', level=9, row=3, done=True, initial=False)),
     ],
     'dobbo-thug-leader': [
+        dict(label='Meeting the Mathematician completes the testing facility objective',
+             match=dict(event='objective', level=9, row=0, played_level=22, done=True, initial=False)),
         dict(label='Ratchet takes the authored trip to Dobbo orbit',
              match=dict(event='route_gate', level=22, label='dobbo-orbit-arrival')),
         dict(label='Giant Clank defeats the Thug Leader',
@@ -1714,10 +1731,18 @@ MILESTONES = {
              match=dict(event='route_gate', level=12, label='todano-silo-field-open')),
         dict(label='the second Hacker panel opens the exit passage',
              match=dict(event='route_gate', level=12, label='todano-silo-inner-panel-solved')),
+        dict(label='The Sheepinator and the Boldan unlock complete the weapons facility',
+             match=dict(event='objective', level=12, row=0, played_level=12, done=True, initial=False)),
         dict(label='Search the rocket silo completes',
              match=dict(event='objective', level=12, row=2, played_level=12, done=True, initial=False)),
         dict(label='Ratchet regains control after Boldan unlocks',
              match=dict(event='route_gate', level=12, label='todano-silo-control-returns')),
+    ],
+    'todano-interior-sheepinator': [
+        dict(label='The Sheepinator pickup completes the interior objective',
+             match=dict(event='objective', level=12, row=3, played_level=12, done=True, initial=False)),
+        dict(label='Ratchet regains control after receiving the Sheepinator',
+             match=dict(event='route_gate', level=12, label='todano-interior-control-returns')),
     ],
     'todano-interior-first-fence': [
         dict(label='the entrance opens the authored interior objective',
