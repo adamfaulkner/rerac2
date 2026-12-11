@@ -1,0 +1,63 @@
+# Launch normally and fly through the first turns of the lower cave.
+wait grelbin-cave-playable 400 playable 19;
+walk 145.50 353.50 106.891;
+walk 144.87 352.593 107.10;
+wait grelbin-glider-mounted 300 actor 0905 164 2;
+pad 0-4:press CROSS,8:stick 0 0;
+wait grelbin-glider-steerable 650 actor 0905 164 6;
+pad 0-18:stick -0.38 0,48:stick 0 0;
+pad 36:stick 0 0;
+pad 0-20:stick -0.72 0,63:stick 0 0;
+pad 0-29:stick 0.62 -0.85,95:stick 0 0;
+wait grelbin-first-cave-bend 5 actor 0905 164 6;
+pad 0-25:stick -0.85 0,54:stick 0 0;
+wait grelbin-flight-past-stalactite 5 actor 0905 164 6;
+pad 0-25:stick -0.50 0,78:stick 0 0;
+wait grelbin-flight-second-ring 5 actor 0905 164 6;
+pad 0-28:stick 0.55 -0.5,83:stick 0 0;
+wait cleared-columns 5 actor 0905 164 6;
+pad 0-52:stick -0.68 0,53-104:stick -0.38 0,176:stick 0 0;
+wait grelbin-glider-curve-cleared 40 location 66 146 77 22;
+wait grelbin-flight-continues 5 actor 0905 164 6;
+pad 0-32:stick 0.53 0,98-122:stick -0.40 0,207:stick 0 0;
+wait grelbin-passed-dropper 3 actor 0905 164 6;
+pad 0-36:stick 0 -0.37,68:stick 0 0;
+wait grelbin-flight-east 5 actor 0905 164 6;
+pad 0-14:stick 0.46 -0.52,52:stick 0 0;
+wait grelbin-glider-south-passage 7 actor 0905 164 6;
+pad 0-22:stick 0.72 -0.16,41:stick 0 0;
+wait grelbin-flight-around-ice-arch 6 actor 0905 164 6;
+pad 0-4:stick 0.20 0.74,5-65:stick -1 0.33,66-85:stick -0.42 -0.15,105:stick 0 0;
+wait grelbin-flight-round-east-wall 6 actor 0905 164 6;
+pad 0-25:stick -0.28 -0.35,47:stick 0 0;
+wait grelbin-glider-dropper-east-cleared 7 actor 0905 164 6;
+pad 0-18:stick -0.91 -0.24,26:stick 0 0;
+wait grelbin-past-central-column 6 actor 0905 164 6;
+pad 0-32:stick 0.97 0.06,33-42:stick -0.1 -0.1,43-132:stick 0 -0.99,148:stick 0 0;
+wait grelbin-through-red-mouth 5 actor 0905 164 6;
+
+# Keep the glider below the rock shelf and approach the authored landing cuboid.
+pad 0-19:stick -.92 .94,20-50:stick -.45 .60,51-94:stick 1 0,95-130:stick -1 -.38,
+    131-139:stick 0.00000 -0.25000,140-148:stick -0.25000 -0.25000,149-157:stick 0.00000 0.00000,158-166:stick 0.00000 0.76316,
+    167-175:stick 0.00000 -0.25000,176-184:stick 0.00000 0.50000,185-202:stick 0.00000 0.00000,203-211:stick 0.00000 -0.50000,
+    212-220:stick 0.00000 -0.25000,221-229:stick -1.00000 0.00000,230-238:stick -0.50000 -0.25000,239-265:stick 0.00000 -0.25000,
+    266-274:stick 0.00000 -1.00000,275-292:stick 0.00000 -0.25000,293-301:stick 0.00000 0.00000,302-310:stick 0.00000 -1.00000,
+    311-319:stick -1.00000 0.00000,320-328:stick 0.00000 -0.25000,329-337:stick 0.00000 0.25000,338-346:stick -1.00000 0.25000,
+    347-355:stick 0.00000 0.00000,356-364:stick -1.00000 0.00000,365-373:stick 0.00000 0.00000,374-382:stick -1.00000 0.25000,
+    383-391:stick 0.00000 0.25000,392-409:stick 0.00000 0.00000,410-418:stick -0.25000 0.25000,419-427:stick 0.00000 0.25000,
+    428-436:stick 0.00000 -0.25000,437-445:stick 0.00000 0.25000,446-454:stick -1.00000 0.00000,455-463:stick 0.00000 0.00000,
+    464-472:stick -1.00000 0.25000,473-481:stick 0.00000 -0.25000,482-508:stick 0.00000 0.00000,509-517:stick 0.00000 -0.76316,
+    518-526:stick 0.00000 -0.25000,527-535:stick 0.00000 0.00000,536-537:stick -1.00000 -1.00000,538:stick 0 0;
+
+# Wait for the automatic landing and dismount, then reach the cave checkpoint.
+wait grelbin-native-glider-landing-started 150 actor 0905 164 10;
+wait grelbin-dismounts-after-landing 520 actor 0905 164 1;
+walk 282.50 176.50 11.922;
+walk 281.50 179.00 11.922;
+walk 279.50 180.50 11.891;
+walk 278.00 182.50 11.891;
+walk 276.00 184.00 11.891;
+walk 274.50 186.00 11.891;
+walk 272.50 187.50 11.891;
+walk 272.50 188.00 11.891;
+wait grelbin-cave-checkpoint-safe 120 location 272.32 187.99 11.89 1.45;

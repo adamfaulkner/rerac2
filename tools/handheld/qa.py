@@ -1195,6 +1195,11 @@ BRANCHES = {
                                  'RC_QA_TICKS': '240', 'RC_QA_CAPTURE_EVERY': '12',
                                  'RC_QA_WAYPOINTS': '263.5,197.6,13',
                                  'RC_PLAY_SCRIPT': '0-195:stick 0 -1,38-43:press CROSS,55-60:press CROSS'}, {19}),
+    'grelbin-glider-to-cave-checkpoint': (19, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '146.13,353.92,107.0,-2.443',
+        'RC_GIVE_ITEMS': '2,21,51', 'RC_QA_TICKS': '5000', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-glider-to-cave-checkpoint.txt'),
+    }, {19}),
     'grelbin-lower-teleporter': (19, {
         'RC_SCENES': '0', 'RC_HERO_AT': '203.98,266.55,306.5,-2.3561945',
         'RC_QA_TICKS': '330', 'RC_QA_CAPTURE_EVERY': '12',
@@ -2451,6 +2456,14 @@ MILESTONES = {
         dict(label='cave double jump', match=dict(event='view', level=19, mode=0, variant=1, state=14)),
         dict(label='cave landing', match=dict(event='view', level=19, mode=0, variant=1, state=2)),
         dict(label='lit cave stairs', match=dict(event='waypoint', level=19, index=0)),
+    ],
+    'grelbin-glider-to-cave-checkpoint': [
+        dict(label='the glider enters the cave through the red mouth',
+             match=dict(event='route_gate', level=19, label='grelbin-through-red-mouth')),
+        dict(label='the glider begins its authored landing',
+             match=dict(event='route_gate', level=19, label='grelbin-native-glider-landing-started')),
+        dict(label='Ratchet dismounts and walks to the lower cave checkpoint',
+             match=dict(event='route_gate', level=19, label='grelbin-cave-checkpoint-safe')),
     ],
     'grelbin-lower-teleporter': [
         dict(label='south teleporter reaches the lower cave', match=dict(event='progress', level=19, variant=1)),
