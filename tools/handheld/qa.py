@@ -1130,6 +1130,11 @@ BRANCHES = {
         'RC_QA_TICKS': '2500', 'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-pads.txt'),
     }, {26}),
+    'jamming-array-west-entry': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '479.5492,177.5144,499.96985,-2.3',
+        'RC_QA_TICKS': '2500', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-entry.txt'),
+    }, {26}),
     **{f'jamming-array-pad-{side}': (26, {
         'RC_SCENES': '0', 'RC_HERO_AT': '445.61795,174.55524,500.1682,1.8',
         'RC_QA_TICKS': '420', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1',
@@ -2231,6 +2236,11 @@ MILESTONES['jamming-array-west-to-fourth'] = [
     dict(label='Ratchet lands on the last western pad',
          match=dict(event='route_gate', level=26, label='array-last-west-pad')),
     *MILESTONES['jamming-array-fourth-transponder'],
+]
+MILESTONES['jamming-array-west-entry'] = [
+    dict(label='Ratchet crosses from the inner pad onto the western arm',
+         match=dict(event='route_gate', level=26, label='array-west-platform-entry')),
+    *MILESTONES['jamming-array-west-pads'],
 ]
 
 # Match the device's render workload in the local GLES lane. The handheld
