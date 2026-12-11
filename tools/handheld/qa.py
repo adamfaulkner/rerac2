@@ -1785,6 +1785,8 @@ MILESTONES = {
              match=dict(event='objective', level=9, row=0, played_level=22, done=True, initial=False)),
         dict(label='Ratchet takes the authored trip to Dobbo orbit',
              match=dict(event='route_gate', level=22, label='dobbo-orbit-arrival')),
+        dict(label='The orbital fight gives Giant Clank health and ammunition',
+             match=dict(event='giant_loadout', level=22), minimum=dict(hp=1, gun_ammo=1, special_ammo=1)),
         dict(label='Giant Clank defeats the Thug Leader',
              match=dict(event='route_gate', level=22, label='dobbo-thug-leader-defeated')),
         dict(label='the authored Dobbo objective completes on return',
@@ -2246,6 +2248,8 @@ MILESTONES = {
              match=dict(event='route_gate', level=18, label='damosel-launch-scene')),
         dict(label='Giant Clank is controllable on the moon',
              match=dict(event='route_gate', level=23, label='damosel-moon-arrival')),
+        dict(label='The mothership fight gives Giant Clank health and ammunition',
+             match=dict(event='giant_loadout', level=23), minimum=dict(hp=1, gun_ammo=1, special_ammo=1)),
     ],
     'damosel-freight-rail-grind': [
         dict(label='Ratchet keeps grinding along the Damosel freight rail',
