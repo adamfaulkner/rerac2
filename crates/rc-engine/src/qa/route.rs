@@ -56,6 +56,8 @@ enum WaitInput {
     Hacker,
     Fight(Vec<i16>),
     Shoot { class: i16, placement: i32, height: f32, range: f32 },
+    Swim,
+    SwimExit,
     GrabLedge,
     Shimmy,
     Crane,
@@ -76,6 +78,7 @@ enum Condition {
     ActorsNear { class: i16, count: usize, radius: f32 },
     Location { centre: V3, radius: f32 },
     Hanging { centre: V3, radius: f32 },
+    SwimAt { centre: V3, radius: f32 },
     RailAt { rail: usize, centre: V3, radius: f32 },
     BikeAt { laps: i32, centre: V3, radius: f32 },
     TravelMenu,
@@ -167,12 +170,16 @@ impl Condition {
                     "Route crane needs finite coordinates and a positive radius");
                 Self::Actor { class: CRANE_CLASS, placement: placement.parse()?, witness: ActorWitness::CraneAt { centre, radius } }
             }
-            [kind @ ("location" | "hanging"), x, y, z, radius] => {
+            [kind @ ("location" | "hanging" | "swim-at"), x, y, z, radius] => {
                 let centre: V3 = [x.parse()?, y.parse()?, z.parse()?];
                 let radius: f32 = radius.parse()?;
                 anyhow::ensure!(centre.iter().all(|n| n.is_finite()) && radius.is_finite() && radius > 0.0,
                     "Route location needs finite coordinates and a positive radius");
-                if kind == "hanging" { Self::Hanging { centre, radius } } else { Self::Location { centre, radius } }
+                match kind {
+                    "hanging" => Self::Hanging { centre, radius },
+                    "swim-at" => Self::SwimAt { centre, radius },
+                    _ => Self::Location { centre, radius },
+                }
             }
             ["rail-at", rail, x, y, z, radius] => {
                 let centre: V3 = [x.parse()?, y.parse()?, z.parse()?];
@@ -243,6 +250,8 @@ impl Condition {
             Self::Location { centre, radius } => traversing && play.hero.hp > 0 && !play.hero.damage.dead
                 && play.hero.grounded() && dist(centre, play.hero.pos) <= radius,
             Self::Hanging { centre, radius } => traversing && matches!(play.hero.state, 0x18..=0x1a)
+                && dist(centre, play.hero.pos) <= radius,
+            Self::SwimAt { centre, radius } => traversing && matches!(play.hero.state, 0x32..=0x36)
                 && dist(centre, play.hero.pos) <= radius,
             Self::RailAt { rail, centre, radius } => traversing && play.hero.hp > 0 && !play.hero.damage.dead
                 && matches!(play.hero.state, 0x27 | 0x2a) && play.hero.grind.path == rail
@@ -318,7 +327,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "aim" | "engage" | "race" | "race-line" | "travel" | "electrolyze" | "hack" | "fight" | "shoot" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "race" | "race-line" | "travel" | "electrolyze" | "hack" | "fight" | "shoot" | "swim" | "swim-exit" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -334,6 +343,10 @@ impl Route {
                     ("travel", _) => anyhow::bail!("Travel needs a playable destination"),
                     ("electrolyze", _) => (WaitInput::Electrolyzer, condition),
                     ("hack", _) => (WaitInput::Hacker, condition),
+                    ("swim", ["swim-at", ..]) => (WaitInput::Swim, condition),
+                    ("swim", _) => anyhow::bail!("Swimming needs a swim-at location"),
+                    ("swim-exit", ["location", ..]) => (WaitInput::SwimExit, condition),
+                    ("swim-exit", _) => anyhow::bail!("A swim exit needs a dry landing location"),
                     ("grab-ledge", ["hanging", ..]) => (WaitInput::GrabLedge, condition),
                     ("grab-ledge", _) => anyhow::bail!("A ledge grab needs a hanging location"),
                     ("shimmy", ["hanging", ..]) => (WaitInput::Shimmy, condition),
@@ -515,6 +528,10 @@ impl Route {
                                 WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
                                 WaitInput::Turret if traversing => turret_combat(play),
                                 WaitInput::TurnCrank if traversing || play.hero.state == 0x37 => crank_input(play, condition),
+                                WaitInput::Swim | WaitInput::SwimExit if traversing => {
+                                    let (Condition::SwimAt { centre, .. } | Condition::Location { centre, .. }) = condition else { return neutral; };
+                                    swim_input(play, pos, *centre, forward, matches!(input, WaitInput::SwimExit))
+                                }
                                 WaitInput::GrabLedge if traversing && !matches!(hero.state, 0x17..=0x1a) => {
                                     let Condition::Hanging { centre, .. } = condition else { return neutral; };
                                     let attempt_tick = (tick - start) % 100;
@@ -655,6 +672,20 @@ fn steer(from: V3, goal: V3, forward: V3, pace: f32) -> PadInput {
     let yaw = forward[1].atan2(forward[0]);
     let (left, ahead) = (heading - yaw).sin_cos();
     PadInput::neutral().stick(-left * pace, -ahead * pace)
+}
+
+fn swim_input(play: &Play, pos: V3, goal: V3, forward: V3, exiting: bool) -> PadInput {
+    let hero = &play.hero;
+    let remaining = super::horizontal(pos, goal);
+    let input = steer(pos, goal, forward, (remaining * 0.5).min(1.0));
+    let altitude = goal[2] - (pos[2] + hero.vel[2] * 10.0);
+    match hero.state {
+        0x32..=0x34 if altitude > 0.45 => input.press(button::CROSS),
+        0x35 | 0x36 if exiting && play.pad.held & button::CROSS == 0 => input.press(button::CROSS),
+        0x32..=0x34 if altitude < -0.45 => input.press(button::SQUARE),
+        0x35 | 0x36 if altitude < -0.75 && play.pad.held & button::SQUARE == 0 => input.press(button::SQUARE),
+        _ => input,
+    }
 }
 
 fn aim_at_actor(play: &Play, pos: V3, forward: V3, condition: &Condition) -> PadInput {
