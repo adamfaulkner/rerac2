@@ -727,6 +727,11 @@ BRANCHES = {
         'RC_QA_TICKS': '8600', 'RC_QA_CAPTURE_EVERY': '25', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-hoverbike-first-lap.txt'),
     }, {11}),
+    'joba-hoverbike-course': (11, {
+        'RC_HERO_AT': '495,311.7,100.52,-1.4',
+        'RC_QA_TICKS': '16500', 'RC_QA_CAPTURE_EVERY': '40', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-hoverbike-course.txt'),
+    }, {11}),
     'todano-ship-ramp': (12, {
         'RC_SCENES': '0', 'RC_HERO_AT': '338.68,118.21,136.05,-0.52',
         'RC_QA_TICKS': '140', 'RC_QA_CAPTURE_EVERY': '12',
@@ -1634,6 +1639,12 @@ MILESTONES = {
              match=dict(event='route_gate', level=11, label='joba-tunnel-exit')),
         dict(label='The native hoverbike counter advances to lap two',
              match=dict(event='route_gate', level=11, label='joba-second-lap-started')),
+    ],
+    'joba-hoverbike-course': [
+        dict(label='The native hoverbike counter advances to lap three',
+             match=dict(event='route_gate', level=11, label='joba-third-lap-started')),
+        dict(label='The native race reaches its finish state',
+             match=dict(event='route_gate', level=11, label='joba-race-end')),
     ],
     'todano-ship-ramp': [
         dict(label='ship-ramp ledge climb', match=dict(event='ledge_climb', level=12)),

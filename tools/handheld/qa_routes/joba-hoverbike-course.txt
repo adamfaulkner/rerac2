@@ -1,0 +1,18 @@
+include joba-hoverbike-first-lap.txt
+
+pad 0:stick 0 0;
+race joba-second-lap-tunnel-entry 3000 bike-at 1 838.81 456.60 525.44 1.6;
+pad 0:stick 0 0;
+pad 0-2:press CROSS,0-2:stick -.1 -1;
+include joba-hoverbike-tunnel.txt
+wait joba-second-tunnel-exit 12 bike-at 1 903.48 456.95 526.54 2.5;
+race joba-third-lap-started 2200 bike-at 2 630 137 535.66 14;
+
+pad 0:stick 0 0;
+race joba-third-lap-tunnel-entry 2800 bike-at 2 838.81 456.60 525.44 1.6;
+pad 0:stick 0 0;
+pad 0-2:press CROSS,0-2:stick -.1 -1;
+include joba-hoverbike-tunnel.txt
+wait joba-third-tunnel-exit 12 bike-at 2 903.48 456.95 526.54 2.5;
+race joba-race-end 2300 actor 0bbc 301 3;
+pad 300:stick 0 0;
