@@ -1,0 +1,7 @@
+include barlow-frozen-figure.txt
+
+wait barlow-seller-ready 300 actor 0d3e 443 4;
+pad 0-7:press TRIANGLE,49:stick 0 0;
+wait barlow-thermanator-sale-scene 300 scene 60;
+wait barlow-thermanator-received 4500 item 39;
+wait barlow-sale-control-returned 500 playable 4
