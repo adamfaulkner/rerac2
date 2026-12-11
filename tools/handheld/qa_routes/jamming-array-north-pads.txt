@@ -1,0 +1,16 @@
+# Launch from the inner pad, land on the middle pad, and reach the north tower.
+pad 25:stick 0 0;
+walk-sphere 518.94 223.37 498.20;
+pad 16:stick 0 0;
+run-sphere 517.60 224.42 498.63;
+jump-sphere 515.45 250.3 498.66 4.4 high;
+wait array-north-middle-pad 100 location 513.23 248.18 499.97 3.2;
+walk-sphere 515.75 247.22 500.23;
+pad 15:stick 0 0;
+run-sphere 513.16 248.12 499.95;
+jump-sphere 497.16 269.80 497.90 4.4 high;
+wait array-north-tower-landed 140 location 497.16 269.80 497.90 1.4;
+
+# Walk onto the tower deck after the landing.
+walk-sphere 496.1 269.84 499.23;
+wait array-north-deck-walked 160 location 496.1 269.84 499.23 1.0

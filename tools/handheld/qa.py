@@ -970,6 +970,13 @@ BRANCHES = {
         'RC_MOBY_TRACE': '0f79,10ee,0f4e', 'RC_MOBY_TRACE_EVERY': '14', 'RC_MOBY_PV': '20,24,64,90,198,200,204,208,244,248,264',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'snivelak-turret-engagement.txt'),
     }, {16}),
+    'snivelak-rescue-angela': (16, {
+        'RC_HERO_AT': '632.35,523.75,100.08,3.14', 'RC_GIVE_ITEMS': '3,13,19,37', 'RC_ITEM_ROWS': '37:76',
+        'RC_QA_TICKS': '125000', 'RC_QA_CAPTURE_EVERY': '180', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0f79,10ee,0f4e,0f78', 'RC_MOBY_TRACE_EVERY': '40',
+        'RC_MOBY_PV': '20,24,64,90,198,200,204,208,244,248,264',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'snivelak-rescue-angela.txt'),
+    }, {16}),
     'smolg-damosel-coordinates': (17, {
         'RC_HERO_AT': '611.83,409.70,149,-2.15', 'RC_QA_STARTING_BOLTS': '40000',
         'RC_QA_TICKS': '32000', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1087,6 +1094,13 @@ BRANCHES = {
         'RC_QA_TICKS': '32000', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-first-moonstone-trade.txt'),
     }, {19}),
+    'grelbin-upper-moonstone-trade': (19, {
+        'RC_HERO_AT': '215.8677,280.7181,306.0625,1.6274',
+        'RC_GIVE_ITEMS': '2,51,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '82000', 'RC_QA_CAPTURE_EVERY': '180', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '1271,1313,10d0,11c7', 'RC_MOBY_TRACE_EVERY': '120',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-upper-moonstone-trade.txt'),
+    }, {19}),
     'grelbin-find-angela': (19, {
         'RC_HERO_AT': '386.8,289.15,307.42,3.03',
         'RC_QA_TICKS': '26000', 'RC_QA_CAPTURE_EVERY': '130', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1168,6 +1182,12 @@ BRANCHES = {
         'RC_SCENES': '0', 'RC_HERO_AT': '479.5492,177.5144,499.96985,-2.3',
         'RC_QA_TICKS': '2500', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-entry.txt'),
+    }, {26}),
+    'jamming-array-north-pads': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '516.1633,225.3474,500.0084,-.7',
+        'RC_GIVE_ITEMS': '10,30', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '3200', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-north-pads.txt'),
     }, {26}),
     **{f'jamming-array-pad-{side}': (26, {
         'RC_SCENES': '0', 'RC_HERO_AT': '445.61795,174.55524,500.1682,1.8',
@@ -1375,6 +1395,14 @@ MILESTONES = {
              match=dict(event='route_gate', level=26, label='north-crank-complete')),
         dict(label='the north transponder is destroyed',
              match=dict(event='route_gate', level=26, label='north-transponder-destroyed')),
+    ],
+    'jamming-array-north-pads': [
+        dict(label='Ratchet lands on the middle platform from the inner launch pad',
+             match=dict(event='route_gate', level=26, label='array-north-middle-pad')),
+        dict(label='Ratchet lands on the north tower from the middle platform',
+             match=dict(event='route_gate', level=26, label='array-north-tower-landed')),
+        dict(label='Ratchet can walk forward on the north tower deck',
+             match=dict(event='route_gate', level=26, label='array-north-deck-walked')),
     ],
     'jamming-array-spinner-knockback': [
         dict(label='the north crank guard enters its attack',
@@ -2154,6 +2182,18 @@ MILESTONES = {
         dict(label='field controls return on Smolg',
              match=dict(event='route_gate', level=17, label='smolg-resume-after-purchase')),
     ],
+    'snivelak-rescue-angela': [
+        dict(label='Ratchet reaches the first rooftop turret',
+             match=dict(event='route_gate', level=16, label='snivelak-roof-turret')),
+        dict(label='Ratchet reaches the final turret after the earlier turrets break',
+             match=dict(event='route_gate', level=16, label='snivelak-middle-turret-ready')),
+        dict(label='the rescue completes the native mission',
+             match=dict(event='objective', level=16, row=0, played_level=16, done=True, initial=False)),
+        dict(label='the rescue unlocks Smolg',
+             match=dict(event='route_gate', level=16, label='snivelak-rescue-smolg-unlocked')),
+        dict(label='Ratchet regains control on the rooftop',
+             match=dict(event='route_gate', level=16, label='snivelak-control-after-angela')),
+    ],
     'smolg-distribution-part': [
         dict(label='the Hypnomatic part completes the Distribution Facility objective',
              match=dict(event='objective', level=17, row=0, done=True, initial=False)),
@@ -2318,6 +2358,16 @@ MILESTONES['jamming-array-west-entry'] = [
     dict(label='Ratchet crosses from the inner pad onto the western arm',
          match=dict(event='route_gate', level=26, label='array-west-platform-entry')),
     *MILESTONES['jamming-array-west-pads'],
+]
+MILESTONES['grelbin-upper-moonstone-trade'] = [
+    *MILESTONES['grelbin-ice-field-bridge-control'],
+    *MILESTONES['grelbin-first-moonstone-trade'],
+    dict(label='Ratchet earns all sixteen Moonstones for the second trade',
+         match=dict(event='route_gate', level=19, label='grelbin-sixteen-stones-earned')),
+    dict(label='the Mystic awards the Hypnomatic part and completes the objective',
+         match=dict(event='objective', level=19, row=3, played_level=19, done=True, initial=False)),
+    dict(label='the trade debits all sixteen Moonstones',
+         match=dict(event='route_gate', level=19, label='grelbin-sixteen-stone-debit-complete')),
 ]
 
 # Match the device's render workload in the local GLES lane. The handheld
