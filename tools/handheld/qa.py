@@ -460,6 +460,11 @@ BRANCHES = {
         'RC_QA_TICKS': '1500', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-water-tunnel.txt'),
     }, {4}),
+    'barlow-first-two-machinery-hooks': (4, {
+        'RC_HERO_AT': '305.68124,331.34332,56.0,1.64', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_TICKS': '2700', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-first-two-machinery-hooks.txt'),
+    }, {4}),
     'barlow-machinery-swing-transfer': (4, {
         'RC_HERO_AT': '202.8467,466.2689,58.984375,1.284', 'RC_GIVE_ITEMS': '2,13',
         'RC_QA_TICKS': '1800', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
@@ -902,6 +907,12 @@ BRANCHES = {
         'RC_SCENES': '0',
         'RC_QA_TICKS': '250', 'RC_QA_CAPTURE_FROM': '180', 'RC_QA_CAPTURE_EVERY': '4',
         'RC_PLAY_SCRIPT': '0-120:stick 0 -1,250:stick 0 0',
+    }, {14}),
+    'aranos-prison-power': (14, {
+        'RC_QA_TICKS': '36000', 'RC_QA_CAPTURE_EVERY': '100', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_MOBY_TRACE': '0964,0f4d,0ef9,0ae8,0d60,1100,10ff', 'RC_MOBY_TRACE_EVERY': '24',
+        'RC_MOBY_PV': '0,18,64,68,3a4',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'aranos-prison-power.txt'),
     }, {14}),
     'aranos-hangar-reunion': (14, {
         'RC_HERO_AT': '355.15,288.5,142.35,1.57', 'RC_GIVE_ITEMS': '3,19',
@@ -1590,6 +1601,12 @@ MILESTONES = {
         dict(label='Ratchet walks through the exit after surfacing',
              match=dict(event='route_gate', level=4, label='barlow-beyond-water-tunnel')),
     ],
+    'barlow-first-two-machinery-hooks': [
+        dict(label='Ratchet lands across the first gap',
+             match=dict(event='route_gate', level=4, label='barlow-first-machinery-hook-crossed')),
+        dict(label='Ratchet lands across the second gap',
+             match=dict(event='route_gate', level=4, label='barlow-second-machinery-hook-crossed')),
+    ],
     'barlow-machinery-swing-transfer': [
         dict(label='the second wheel carries Ratchet to the Swingshot approach',
              match=dict(event='route_gate', level=4, label='barlow-second-wheel-at-swing-stop')),
@@ -2061,6 +2078,14 @@ MILESTONES = {
         dict(label='first recovered view is close to the restored Clank body',
              match=dict(event='view', level=14, mode=0, state=0x3f, hp=4),
              maximum=dict(eye_distance=4.0, ticks_since_recovery=8)),
+    ],
+    'aranos-prison-power': [
+        dict(label='Clank leads the four Microbots through the port',
+             match=dict(event='route_gate', level=14, label='aranos-four-bot-port-open')),
+        dict(label='the cell power switch completes Free Ratchet from Prison Cell',
+             match=dict(event='objective', level=14, row=0, played_level=14, done=True, initial=False)),
+        dict(label='the power switch disables the central guard',
+             match=dict(event='route_gate', level=14, label='aranos-central-guard-disabled')),
     ],
     'aranos-hangar-reunion': [
         dict(label='The hangar reunion completes the native objective',
