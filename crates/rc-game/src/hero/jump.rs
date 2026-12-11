@@ -442,7 +442,9 @@ impl Hero {
                 }
                 self.speed = self.eff_len_xy;
             }
-            0x81 => {
+            // The authored fling owns horizontal motion only outside the gravity frames
+            // (Jamming Array v2.00, 0x2b7abc). Planet pads use the regular tangent air control.
+            0x81 if !self.gravity.on => {
                 self.turn_to(0.04, 0.2, self.jump.air_turn, 0);
                 self.speed = 0.0;
             }

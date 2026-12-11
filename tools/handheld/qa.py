@@ -1130,6 +1130,21 @@ BRANCHES = {
         'RC_QA_TICKS': '2500', 'RC_QA_CAPTURE_EVERY': '36', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'jamming-array-west-pads.txt'),
     }, {26}),
+    **{f'jamming-array-pad-{side}': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '445.61795,174.55524,500.1682,1.8',
+        'RC_QA_TICKS': '420', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'walk-sphere 447.52 171.78 500.53; run-sphere 444.76 176.66 500.03;'
+            f'pad 0-34:press CROSS,0-14:stick 0 -1,24-54:stick {x} 0,250:stick 0 0'
+        ),
+    }, {26}) for side, x in (('left', -1), ('neutral', 0), ('right', 1))},
+    'jamming-array-help-and-overview': (26, {
+        'RC_SCENES': '0', 'RC_QA_TICKS': '1560', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1',
+        'RC_PLAY_SCRIPT': (
+            '120:press TRIANGLE,200:press SELECT,215-240:stick .65 0,250-265:rstick 0 -.65,280:press SELECT,'
+            '450:press R3,530:press TRIANGLE,1430:press TRIANGLE,1500:stick 0 0'
+        ),
+    }, {26}),
     'jamming-array-east-return': (26, {
         'RC_SCENES': '0', 'RC_HERO_AT': '559.9678,201.6229,502.83926,-1.57',
         'RC_GRAVITY_AT': '500,200,500',
@@ -1262,6 +1277,38 @@ MILESTONES = {
              match=dict(event='route_gate', level=26, label='array-second-outer-platform')),
         dict(label='Ratchet lands on the next western pad',
              match=dict(event='route_gate', level=26, label='array-next-outer-platform')),
+    ],
+    **{f'jamming-array-pad-{side}': [
+        dict(label='the same launch begins before the stick correction',
+             match=dict(event='view', level=26, tick=156, state=0x81),
+             position=dict(at=[440.8, 176.2, 499.8], radius=1.2)),
+        dict(label=f'the {side} stick input gives the expected airborne path',
+             match=dict(event='view', level=26, tick=216, state=0x81),
+             position=dict(at=point, radius=1.2)),
+    ] for side, point in (
+        ('left', [419.92, 168.31, 495.49]),
+        ('neutral', [419.37, 169.69, 499.16]),
+        ('right', [419.15, 170.15, 503.08]),
+    )},
+    'jamming-array-help-and-overview': [
+        dict(label='the transponder instructions appear',
+             match=dict(event='view', level=26, tick=84, help_slot=0x1c)),
+        dict(label='the transponder instructions stay dismissed after Triangle',
+             match=dict(event='view', level=26, tick=192, help_slot=-1)),
+        dict(label='Select opens the overhead camera',
+             match=dict(event='view', level=26, tick=204, array_overview=True),
+             minimum=dict(eye_height=80.0)),
+        dict(label='Select closes the overview and returns the gameplay camera',
+             match=dict(event='view', level=26, tick=288, array_overview=False),
+             maximum=dict(eye_height=8.0)),
+        dict(label='R3 also opens the overhead camera',
+             match=dict(event='view', level=26, tick=456, array_overview=True)),
+        dict(label='Triangle closes the overview',
+             match=dict(event='view', level=26, tick=540, array_overview=False)),
+        dict(label='the map help appears and stays dismissed after Triangle',
+             match=dict(event='view', level=26, tick=1404, help_slot=0xc)),
+        dict(label='no help panel has reopened after dismissing the map help',
+             match=dict(event='view', level=26, tick=1536, help_slot=-1)),
     ],
     'jamming-array-fourth-transponder': [
         dict(label='Ratchet fully turns the fourth crank',
@@ -2322,6 +2369,7 @@ def assess_milestones(expected, events):
         distinct = milestone.get('distinct')
         minimum = milestone.get('minimum', {})
         maximum = milestone.get('maximum', {})
+        position = milestone.get('position')
         first = None
         for event in pending:
             if not all(event.get(key) == value for key, value in milestone['match'].items()):
@@ -2329,6 +2377,8 @@ def assess_milestones(expected, events):
             if any(event.get(key, -math.inf) < value for key, value in minimum.items()):
                 continue
             if any(event.get(key, math.inf) > value for key, value in maximum.items()):
+                continue
+            if position and ('pos' not in event or math.dist(event['pos'], position['at']) > position['radius']):
                 continue
             if distinct:
                 if first is None:

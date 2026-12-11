@@ -56,12 +56,15 @@ def report_objectives(output, required_levels, suites=()):
             playable_levels[name] = {event['level'] for event in result['progress']}
         if continuous and not result['failures']:
             completed_routes[name] = set()
+        first_retry = min((event['tick'] for event in result.get('route_retries', [])), default=None)
         for event in events:
             if event['event'] != 'objective' or event['initial'] or not event['done']:
                 continue
             key = event['level'], event['row']
+            had_retry = first_retry is not None and first_retry <= event['tick']
             receipts.setdefault(key, []).append(dict(case=name, tick=event['tick'],
-                                                    played_level=event['played_level'], continuous=continuous))
+                                                    played_level=event['played_level'], continuous=continuous,
+                                                    live_correction=had_retry))
             if name in completed_routes:
                 completed_routes[name].add(key)
     if not catalogue:
@@ -73,8 +76,10 @@ def report_objectives(output, required_levels, suites=()):
         evidence = receipts.get(key, [])
         if cut_from_release(objective):
             status = 'cut from release'
-        elif any(receipt['continuous'] for receipt in evidence):
+        elif any(receipt['continuous'] and not receipt['live_correction'] for receipt in evidence):
             status = 'continuous'
+        elif any(receipt['continuous'] for receipt in evidence):
+            status = 'continuous with live corrections'
         elif evidence:
             status = 'isolated'
         else:
@@ -90,7 +95,8 @@ def report_objectives(output, required_levels, suites=()):
     output.mkdir(parents=True, exist_ok=True)
     (output / 'objective-coverage.json').write_text(json.dumps(
         dict(objectives=rows, journeys=journeys, blocked=blocked, complete_campaigns=complete), indent=2) + '\n')
-    for status in ('continuous', 'isolated', 'unreached', 'needs completion witness', 'cut from release'):
+    for status in ('continuous', 'continuous with live corrections', 'isolated', 'unreached',
+                   'needs completion witness', 'cut from release'):
         print(f'{sum(row["status"] == status for row in rows)} campaign objectives {status}')
     for step in blocked:
         print(f'{step["case"]} stopped at step {step["index"] + 1} ({step["action"]}) near {step["pos"]}')

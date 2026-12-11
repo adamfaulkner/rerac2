@@ -78,6 +78,12 @@ pub struct LevelSky {
     pub textures: Vec<SkyTexture>,
 }
 
+/// The Array's dome shows hard polygon seams on the handheld. Keep the
+/// stars, nebula and planets over a single clear colour.
+pub(crate) fn flat_background(level: u32) -> Option<[u8; 3]> {
+    (cfg!(feature = "rg40xxh") && level == 26).then_some([7, 13, 35])
+}
+
 /// Parses the level's sky block (None when the core index has none; every retail level has one).
 pub fn load(core: &LevelCore, core_data: &[u8], level: u32) -> Result<Option<LevelSky>> {
     let Some(block) = sky::sky_block(core, core_data).context("locating sky block")? else { return Ok(None) };
@@ -280,6 +286,7 @@ fn spawn_shells(
     let layer = RenderLayers::layer(if background { 0 } else { SKY_LAYER });
     let (mut order, mut n_tris) = (0u32, 0usize);
     for (si, shell) in ls.sky.shells.iter().enumerate() {
+        if flat_background(ls.level).is_some() && !shell.textured() { continue; }
         // Runs of consecutive faces with the same texture, in cluster and face order: one draw each.
         let mut runs: Vec<(u8, Vec<sky::SkyGsVertex>)> = Vec::new();
         for c in &shell.clusters {

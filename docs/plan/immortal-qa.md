@@ -18,6 +18,8 @@ record earlier validation. [Development reference](../workflows/game-data.md#dev
 | --- | --- | --- |
 | Level entry | Boot each of the 27 extracted entries, including revisits and ship stages. | The expected world loads, gameplay starts, frames are captured and the process exits cleanly. |
 | Route and branches | Walk the main path and revisit optional areas from known checkpoints. Use short controller replays for conversations, gadget gates, racing, bosses and other authored interactions. | Ordered waypoints, checkpoint or objective transitions, the game tick at the last covered landmark, and any leg still unvisited. |
+| Required mechanics | Repeat a jump, traversal tool or interaction from the same approach with neutral and opposing controller inputs. Apply the inputs during the action. | A measurable response before the landing or objective flag, then a clean end-to-end replay through the next obstacle. |
+| Level-specific UI | Exercise help dismissal, alternate views and their exit buttons during ordinary gameplay. | The expected panel or view appears, closes, stays closed and returns control. |
 | Encounters | Drive the same short combat and interaction sequences over successive builds. | Actor state or motion across several frames, encounter completion, pickup consumption and expected HUD updates. |
 | Visual survey | Capture approaches, turns, transitions and suspect areas, with denser captures at repeatable positions. | Paired frames at matched camera poses for flicker, pop-in, missing geometry and water ordering. Review authored motion with actor state and adjacent frames. |
 | Handheld | Run the same cases with the native game clock on MuOS. | ARM executable identity, case outcomes, game logs, 640×480 frames and return to the menu. |
@@ -548,7 +550,9 @@ it as a game bug.
 
 The campaign report reads the mission table for the loaded disc revision. It
 records completions observed during play and identifies unfinished rows and
-rows awaiting a usable completion condition. A sequence of passing entry,
+rows awaiting a usable completion condition. It labels objectives reached after
+a live correction in the same run, even if Ratchet goes on to finish the
+mission. A sequence of passing entry,
 checkpoint and isolated route cases leaves campaign coverage open. The audit
 passes when one uninterrupted journey from Aranos witnesses all catalogue
 objectives. See the [running recipe](../../.agents/skills/rerac2-level-exploration/references/running.md#campaign-journey)
