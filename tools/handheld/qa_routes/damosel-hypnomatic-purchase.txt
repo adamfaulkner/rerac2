@@ -1,0 +1,9 @@
+include damosel-hypnotist-approach.txt
+
+wait damosel-all-parts-sale-ready 300 actor 1292 861 5;
+walk 602.0 496.05 133.54;
+face 0.0;
+pad 0-6:press TRIANGLE,20:stick 0 0;
+wait damosel-hypnomatic-purchase-scene 1100 scene 145;
+wait damosel-hypnomatic-awarded 6500 item 55;
+wait damosel-hypnomatic-controls-return 1000 playable 18;

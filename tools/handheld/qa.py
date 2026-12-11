@@ -162,6 +162,9 @@ def read_route(path, parents=()):
     return ';\n'.join(part for part in parts if part)
 
 
+# The prison objectives and arrival scene precede Ratchet's return to control.
+ARANOS_PRISON_PROGRESS = 'mission=3,mission=7,mission=8,mission=9,mission=10,scene=122,flag=41'
+
 # Each level starts from its authored entry. Additional branches use normal pad
 # input from reproducible checkpoints, including encounters far from the entry.
 BRANCHES = {
@@ -820,6 +823,45 @@ BRANCHES = {
         'RC_QA_TICKS': '250', 'RC_QA_CAPTURE_FROM': '180', 'RC_QA_CAPTURE_EVERY': '4',
         'RC_PLAY_SCRIPT': '0-120:stick 0 -1,250:stick 0 0',
     }, {14}),
+    'aranos-hangar-reunion': (14, {
+        'RC_HERO_AT': '355.15,288.5,142.35,1.57', 'RC_GIVE_ITEMS': '3,19',
+        'RC_QA_STARTING_PROGRESS': ARANOS_PRISON_PROGRESS,
+        'RC_QA_TICKS': '9500', 'RC_QA_CAPTURE_EVERY': '50', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait aranos-hangar-passage-playable 1000 playable 14;'
+            'walk 355.15 292.45 142.35;wait aranos-reunion-scene 1200 scene 123;'
+            'wait aranos-reunion-control 6500 playable 14'
+        ),
+    }, {14}),
+    'aranos-upper-forcefield-pad': (14, {
+        'RC_HERO_AT': '358.35,345.40,153.18,-0.67', 'RC_GIVE_ITEMS': '3,19',
+        'RC_QA_STARTING_PROGRESS': ARANOS_PRISON_PROGRESS + ',scene=123',
+        'RC_QA_TICKS': '9500', 'RC_QA_CAPTURE_EVERY': '50', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait aranos-forcefield-platform-playable 1400 playable 14;'
+            'walk 361.92 342.42 152.82;walk 364.0 341.0 152.59;'
+            'wait aranos-upper-forcefield-pad-pressed 500 actor 113b 678 2;'
+            'wait aranos-forcefield-disabled 600 flag 43;pad 60:stick 0 0'
+        ),
+    }, {14}),
+    'aranos-qwark-purchase': (14, {
+        'RC_HERO_AT': '239.7,216.5,150,-1.98', 'RC_GIVE_ITEMS': '3,19',
+        'RC_QA_STARTING_PROGRESS': ARANOS_PRISON_PROGRESS + ',scene=123,flag=43',
+        'RC_QA_STARTING_BOLTS': '21500',
+        'RC_QA_TICKS': '13500', 'RC_QA_CAPTURE_EVERY': '50', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait aranos-figure-seller-approach 900 playable 14;'
+            'walk 239.30 214.65 150;walk 238.67 213.40 150;'
+            'wait aranos-figure-offer-scene 1400 scene 126;'
+            'wait aranos-figure-offer-active 4600 actor 10f3 558 4;'
+            'wait aranos-figure-offer-controls 1500 playable 14;'
+            'walk 238.67 213.40 150;face -1.99;'
+            'pad 0-7:press TRIANGLE,8:stick 0 0;'
+            'wait aranos-figure-purchase-scene 900 scene 127;'
+            'wait aranos-figure-received 4400 item 49;'
+            'wait aranos-figure-controls-return 1800 playable 14'
+        ),
+    }, {14}),
     'aranos-clank-lava-crossing': (14, {
         'RC_QA_TICKS': '4000', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'aranos-clank-lava-crossing.txt'),
@@ -870,13 +912,14 @@ BRANCHES = {
     'damosel-save-overrun-planet': (18, {
         'RC_HERO_AT': '603.1,482.1,133.51,1.57',
         'RC_QA_TICKS': '11000', 'RC_QA_CAPTURE_EVERY': '75', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
-        'RC_QA_ROUTE': (
-            'wait damosel-city-playable 1300 playable 18;'
-            'walk 602.8 485.4 133.52;walk 602.3 489.45 133.515;walk 598.1 489.75 133.515;'
-            'walk 597.5 492.9 133.50;walk 597.8 495.0 133.54;'
-            'wait damosel-meet-hypnotist 800 scene 144;'
-            'wait damosel-hypnotist-scene-ends 6200 playable 18'
-        ),
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'damosel-hypnotist-approach.txt'),
+    }, {18}),
+    # Smolg's pickup, the freight reward, and the Mystic's second trade.
+    'damosel-hypnomatic-purchase': (18, {
+        'RC_HERO_AT': '603.1,482.1,133.51,1.57', 'RC_QA_STARTING_BOLTS': '40000',
+        'RC_QA_STARTING_PROGRESS': 'flag=132,flag=134,flag=137',
+        'RC_QA_TICKS': '22000', 'RC_QA_CAPTURE_EVERY': '70', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'damosel-hypnomatic-purchase.txt'),
     }, {18}),
     'damosel-ultra-mech-pad': (18, {
         'RC_HERO_AT': '508.2,192.55,109.22,-1.52', 'RC_GIVE_ITEMS': '2',
@@ -1754,6 +1797,28 @@ MILESTONES = {
              match=dict(event='view', level=14, mode=0, state=0x3f, hp=4),
              maximum=dict(eye_distance=4.0, ticks_since_recovery=8)),
     ],
+    'aranos-hangar-reunion': [
+        dict(label='The hangar reunion completes the native objective',
+             match=dict(event='objective', level=14, row=1, played_level=14, done=True, initial=False)),
+        dict(label='Ratchet regains control after the reunion',
+             match=dict(event='route_gate', level=14, label='aranos-reunion-control')),
+    ],
+    'aranos-upper-forcefield-pad': [
+        dict(label='The upper pad completes the forcefield objective',
+             match=dict(event='objective', level=14, row=2, played_level=14, done=True, initial=False)),
+        dict(label='The forcefield is disabled',
+             match=dict(event='route_gate', level=14, label='aranos-forcefield-disabled')),
+    ],
+    'aranos-qwark-purchase': [
+        dict(label='Finding the seller completes the base exploration objective',
+             match=dict(event='objective', level=14, row=3, played_level=14, done=True, initial=False)),
+        dict(label='The seller charges 20,000 bolts',
+             match=dict(event='progress', level=14, bolts=1500)),
+        dict(label='The Qwark figure purchase completes the native objective',
+             match=dict(event='objective', level=14, row=4, played_level=14, done=True, initial=False)),
+        dict(label='Ratchet receives the Qwark figure and regains control',
+             match=dict(event='route_gate', level=14, label='aranos-figure-controls-return')),
+    ],
     'aranos-clank-lava-crossing': [
         dict(label='Clank climbs from the ledge above the lava',
              match=dict(event='ledge_climb', level=14)),
@@ -1826,6 +1891,14 @@ MILESTONES = {
              match=dict(event='objective', level=18, row=0, done=True, initial=False)),
         dict(label='Ratchet regains control in the plaza after meeting the Hypnotist',
              match=dict(event='route_gate', level=18, label='damosel-hypnotist-scene-ends')),
+    ],
+    'damosel-hypnomatic-purchase': [
+        dict(label='The Hypnomatic purchase completes the native objective',
+             match=dict(event='objective', level=18, row=1, played_level=18, done=True, initial=False)),
+        dict(label='The Hypnotist charges 10,000 bolts',
+             match=dict(event='progress', level=18, bolts=30000)),
+        dict(label='Ratchet receives the Hypnomatic and regains control',
+             match=dict(event='route_gate', level=18, label='damosel-hypnomatic-controls-return')),
     ],
     'damosel-ultra-mech-pad': [
         dict(label='the native transformation plays on Damosel',
