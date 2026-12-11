@@ -525,9 +525,10 @@ impl Route {
             match *step {
                 Step::Wait { ref label, budget, ref condition, ref input } => {
                     let start = *self.wait_started.get_or_insert(tick);
-                    if !condition.met(play, traversing, tick - start) {
-                        if tick - start >= budget {
-                            println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"{label}\",\"pos\":{pos:?}}}", self.reached);
+                    let elapsed = tick - start;
+                    if !condition.met(play, traversing, elapsed) {
+                        if elapsed >= budget {
+                            println!("RC_QA {{\"event\":\"route_blocked\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"{label}\",\"pos\":{pos:?},\"elapsed_ticks\":{elapsed},\"budget_ticks\":{budget}}}", self.reached);
                             self.abort();
                             self.mark = Some("route_blocked");
                         } else {
@@ -558,7 +559,7 @@ impl Route {
                                 }
                                 WaitInput::GrabLedge if traversing && !matches!(hero.state, 0x17..=0x1a) => {
                                     let Condition::Hanging { centre, .. } = condition else { return neutral; };
-                                    let attempt_tick = (tick - start) % 100;
+                                    let attempt_tick = elapsed % 100;
                                     let input = steer(pos, *centre, forward, 1.0);
                                     if JumpTiming::Double.holds_cross(attempt_tick) {
                                         input.press(button::CROSS)
@@ -574,7 +575,8 @@ impl Route {
                         return neutral;
                     }
                     self.wait_started = None;
-                    println!("RC_QA {{\"event\":\"route_gate\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"{label}\",\"pos\":{pos:?}}}", self.reached);
+                    let fixed_delay = matches!(condition, Condition::Elapsed(_));
+                    println!("RC_QA {{\"event\":\"route_gate\",\"level\":{level},\"tick\":{tick},\"index\":{},\"label\":\"{label}\",\"pos\":{pos:?},\"elapsed_ticks\":{elapsed},\"budget_ticks\":{budget},\"fixed_delay\":{fixed_delay}}}", self.reached);
                     self.mark = Some("route_condition");
                 }
                 Step::Pad(ref script) | Step::Menu(ref script) => {
