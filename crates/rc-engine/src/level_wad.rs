@@ -316,6 +316,7 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
     // background (0x96, 0xbe, 0xd2), fog colour (0x66, 0x66, 0x81), near 61440, far 358400).
     let fog = crate::game_camera::LevelFog::parse(&gameplay).context("parsing level settings")?;
     let background = crate::game_camera::level_background(&gameplay).context("parsing level settings")?;
+    let background = crate::sky_render::flat_background(index).unwrap_or(background);
     let collision = rc_formats::collision::parse_collision(&core, &core_data)
         .map_err(|e| eprintln!("level {index}: collision not parsed ({e})"))
         .ok();

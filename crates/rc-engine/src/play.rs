@@ -292,6 +292,7 @@ pub(crate) struct Play {
     pause: Option<rc_game::menus::Menus>,
     pause_opened: bool,
     local_map: Option<crate::play_map::LocalMap>,
+    pub(crate) array_overview: Option<crate::play_map::ArrayOverview>,
     /// The death's fade to black, its frame (the game stopped; [`DEATH_FADE`] frames, then [`death_reset`]).
     death_fade: Option<u32>,
     /// The quick select (rc_game::quick_select), and the game stopped in its mode (Quick Select Pause on).
@@ -716,7 +717,7 @@ fn tick(
         qa.enter_level(p.game.level, &p.hero, p.mobys.as_ref().map(|m| &m.world));
         let active = p.game.scenes.mode == rc_game::scene::PLAY
             && p.game.travel.phase == rc_game::travel::Phase::Idle && p.game.next_level.is_none() && p.pause.is_none()
-            && p.local_map.as_ref().is_none_or(|m| !m.visible) && p.game.held_fade.is_none();
+            && p.local_map.as_ref().is_none_or(|m| !m.visible) && p.array_overview.is_none() && p.game.held_fade.is_none();
         let scripted = pad_script.is_some();
         let (_, rows) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
         qa.step(p, rows[0], level.0.collision.as_ref(), active, scripted)
@@ -751,6 +752,14 @@ fn tick(
         if !map.visible {
             p.game.level_sounds.push(0x13);
             if p.trace { println!("play: local map close tick {}", p.ticks); }
+        }
+        p.ticks += 1;
+        return;
+    }
+    if let Some(overview) = p.array_overview.as_mut() {
+        if !overview.update(&p.pad) {
+            p.array_overview = None;
+            p.game.level_sounds.push(0x13);
         }
         p.ticks += 1;
         return;
@@ -906,6 +915,12 @@ fn tick(
     if p.pad.pressed & crate::play_map::OPEN != 0 && p.game.frame > 7 && p.hero.hp > 0
         && !matches!(p.hero.state, 0x6f | 0x31)
     {
+        if p.game.level == 26 && p.hero.gravity.on {
+            p.array_overview = Some(crate::play_map::ArrayOverview::open(&p.hero));
+            p.game.level_sounds.push(0x12);
+            p.ticks += 1;
+            return;
+        }
         if let Some(map) = p.local_map.as_mut() {
             map.open(&mut p.game, &p.hero, p.ticks, p.trace);
             p.game.level_sounds.push(0x12);
@@ -1504,6 +1519,11 @@ impl Play {
         self.death_fade.is_some() || game.held_fade.is_some()
             || game.fade_black > 0.0 || game.fade_white > 0.0 || game.scenes.fade > 0.0
             || game.arena_wipe.is_some_and(|height| height > 0)
+    }
+
+    #[cfg(feature = "qa")]
+    pub(crate) fn qa_help_slot(&self) -> i32 {
+        if self.game.help_state == 0 { -1 } else { self.help.slot }
     }
 
     fn finish_placed(&mut self, occl: Option<&mut MobyOcclusion>, anim: Option<&mut MobyAnim>) {
@@ -2784,7 +2804,9 @@ fn draw_hud(
     if let Some(pic) = p.movie_picture.take() {
         hud.layer.write_movie(&mut commands, &mut images, crate::front_end::MOVIE, pic);
     }
-    if let (Some(map), Some(slot)) = (p.local_map.as_mut().filter(|m| m.visible), hud.map_slot) {
+    if p.array_overview.is_some() {
+        crate::play_map::ArrayOverview::draw(hud.data.assets(), &mut quads);
+    } else if let (Some(map), Some(slot)) = (p.local_map.as_mut().filter(|m| m.visible), hud.map_slot) {
         map.upload(&hud.layer, &mut images, slot, hud.map_palette.as_ref());
         let ui = crate::play_map::MapHud { assets: hud.data.assets(), picture: slot, arrow: hud.icons.get(&(0xe99a, 5)).copied() };
         map.draw(&p.game, &p.hero, &ui, &mut quads);
@@ -3375,6 +3397,7 @@ fn occlusion_mode(play: Option<Res<Play>>, level: Res<crate::Level>, frame: Opti
     let (Some(p), Some(mut f)) = (play, frame) else { return };
     if std::env::var_os("RC_OCCL").is_some() { return; }
     let mode = match p.game.occlusion {
+        _ if p.array_overview.is_some() => OcclusionMode::Off,
         0 => OcclusionMode::Off,
         2 => level.0.occlusion.loader_mode,
         _ => OcclusionMode::Freeze,
@@ -3458,7 +3481,7 @@ fn start(lv: &crate::level_load::LoadedLevel) -> Option<Play> {
     Some(Play {
         anim: RatchetAnim { curves: &rc_game::hero::CURVES, ..RatchetAnim::new(&m.anim[class]) },
         hero, class, instance, scale, pad: PadState::default(), camera, ship: None, chain: false, mobys: None, placed_pending: false, worn_pending: false, game: Default::default(), hud: rc_game::hud::Hud::new(rc_game::game::GameState::default().max_health), ticks: 0, loaded: false,
-        fx_quads: Vec::new(), fx_quads_first: Vec::new(), frame_quads: Vec::new(), exhaust: Default::default(), scene_wad: None, shared_scenes: None, scene_slots: Vec::new(), movie: None, movie_picture: None, leaving: None, scene_listener: None, movie_started: false, hero_loops: [-1; 9], pause: None, pause_opened: false, local_map: None, death_fade: None, qs: Default::default(), qs_paused: false, vendor: Default::default(), upgrade: None, upgrade_fills: Vec::new(), space_scene: None, flight: None, flight_cam: None, flight_quads: Vec::new(), body: None,
+        fx_quads: Vec::new(), fx_quads_first: Vec::new(), frame_quads: Vec::new(), exhaust: Default::default(), scene_wad: None, shared_scenes: None, scene_slots: Vec::new(), movie: None, movie_picture: None, leaving: None, scene_listener: None, movie_started: false, hero_loops: [-1; 9], pause: None, pause_opened: false, local_map: None, array_overview: None, death_fade: None, qs: Default::default(), qs_paused: false, vendor: Default::default(), upgrade: None, upgrade_fills: Vec::new(), space_scene: None, flight: None, flight_cam: None, flight_quads: Vec::new(), body: None,
         help: Default::default(), boxes: Default::default(), glyphs: None, texts: rc_formats::strings::parse_strings(&lv.gameplay, rc_formats::strings::lang::ENGLISH).map_err(|e| eprintln!("play: no help texts ({e:#})")).unwrap_or_default(),
         trace: std::env::var("RC_PLAY_TRACE").is_ok_and(|v| v.trim() == "1"),
     })

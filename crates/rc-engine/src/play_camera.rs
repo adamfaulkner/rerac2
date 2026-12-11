@@ -32,6 +32,7 @@ pub fn view_transform(v: &CameraView) -> Transform {
 /// Writes the game camera into the main camera while it is the source.
 pub fn apply(
     view: Option<Res<PlayView>>,
+    play: Option<Res<crate::play::Play>>,
     source: Option<Res<CameraSource>>,
     display: Res<crate::display::DisplaySettings>,
     mut cams: Query<(&mut Transform, &mut Projection), With<FlyCam>>,
@@ -39,11 +40,14 @@ pub fn apply(
     let aspect = display.aspect;
     let (Some(view), Some(source)) = (view, source) else { return };
     if *source != CameraSource::Play { return; }
-    let t = view_transform(&view.view);
+    let overview = play.as_ref().and_then(|p| p.array_overview.as_ref());
+    let camera = overview.map_or(view.view, |m| m.view());
+    let t = view_transform(&camera);
+    let tan = if overview.is_some() { GAME_TAN_HALF_FOV } else { view.tan_half_fov };
     for (mut tf, mut proj) in &mut cams {
         if *tf != t { *tf = t; }
         // The FOV hook: the game's tangent (Hor+ in 16:9, crate::display); only touched when it changes.
-        crate::display::set_view_tans(&mut proj, view.tan_half_fov, aspect);
+        crate::display::set_view_tans(&mut proj, tan, aspect);
         crate::game_camera::set_view_far(&mut proj, view.far);
     }
 }

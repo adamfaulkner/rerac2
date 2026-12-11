@@ -2,7 +2,7 @@
 
 use std::{path::Path, sync::OnceLock};
 
-use bevy::prelude::{Assets, Image};
+use bevy::prelude::{Assets, Image, Quat, Vec3};
 use rc_formats::disc::{level_map::{self, MapFile, Placement, SIDE}, toc::Toc};
 use rc_game::{
     game::GameState,
@@ -27,6 +27,65 @@ const SPECIAL_REVEALS: [[usize; 4]; 6] = [
     [256, 272, 128, 96], [256, 144, 128, 128], [300, 16, 128, 128],
 ];
 const SPECIAL_REVEAL_FLAGS: usize = 0x9c;
+
+/// The Array wraps around a sphere and has no matching flat map in the HUD WAD.
+/// View its live geometry from outside the sphere while gameplay is paused.
+pub(crate) struct ArrayOverview {
+    center: Vec3,
+    outward: Vec3,
+    up: Vec3,
+    distance: f32,
+}
+
+impl ArrayOverview {
+    pub(crate) fn open(hero: &Hero) -> Self {
+        let center = Vec3::from_array(hero.gravity.centre);
+        let outward = (Vec3::from_array(hero.pos) - center).try_normalize().unwrap_or(Vec3::Z);
+        let up = Vec3::from_array(hero.rows[0]);
+        Self {
+            center,
+            outward,
+            up: (up - outward * up.dot(outward)).try_normalize().unwrap_or_else(|| outward.any_orthonormal_vector()),
+            distance: 150.0,
+        }
+    }
+
+    pub(crate) fn update(&mut self, pad: &PadState) -> bool {
+        if pad.pressed & CLOSE != 0 { return false; }
+        let turn = Quat::from_axis_angle(self.up, 0.025 * pad.lx.to_f32())
+            * Quat::from_axis_angle(self.outward.cross(self.up), 0.025 * pad.ly.to_f32());
+        self.outward = (turn * self.outward).normalize();
+        let up = turn * self.up;
+        self.up = (up - self.outward * up.dot(self.outward)).normalize();
+        self.distance = (self.distance * (1.0 + 0.018 * pad.ry.to_f32())).clamp(96.0, 240.0);
+        true
+    }
+
+    pub(crate) fn view(&self) -> rc_game::camera::CameraView {
+        use rc_game::ps2v::Pf;
+        let unpack = |v: Vec3| [Pf::f(v.x), Pf::f(v.y), Pf::f(v.z), Pf::ZERO];
+        let forward = -self.outward;
+        rc_game::camera::CameraView {
+            pos: unpack(self.center + self.outward * self.distance),
+            rows: [unpack(forward), unpack(self.up.cross(forward)), unpack(self.up)],
+            euler: [Pf::ZERO; 4],
+            class: 0,
+            flyby_phase: 0,
+        }
+    }
+
+    pub(crate) fn draw(assets: &rc_game::front_end::Assets, quads: &mut Vec<Quad>) {
+        map_label(assets, quads, b"Jamming Array", TITLE);
+        map_label(assets, quads, b"L Stick: Rotate   R Stick: Zoom   Select: Close", 387.0);
+    }
+}
+
+fn map_label(assets: &rc_game::front_end::Assets, quads: &mut Vec<Quad>, bytes: &[u8], y: f32) {
+    let glyphs = &assets.glyphs;
+    let width = gui::text_width(glyphs, bytes, 1.0);
+    let x = (gui::SCREEN_W - width as f32) * 0.5;
+    gui::text(quads, glyphs, 1, bytes, x, y, 1.0, [210, 230, 255, 0x80]);
+}
 
 pub(crate) struct LocalMap {
     exploration: Exploration,
@@ -203,14 +262,9 @@ impl LocalMap {
                 });
             }
         }
-        let text = |quads: &mut Vec<Quad>, bytes: &[u8], y: f32| {
-            let glyphs = &hud.assets.glyphs;
-            let width = gui::text_width(glyphs, bytes, 1.0);
-            gui::text(quads, glyphs, 1, bytes, (gui::SCREEN_W - width as f32) * 0.5, y, 1.0, [210, 230, 255, 0x80]);
-        };
         let title = hud.assets.strings.get(rc_game::travel::PLANETS[game.level as usize].0 as u32);
-        text(quads, title, TITLE);
-        text(quads, b"Left Stick: Pan     Right Stick: Zoom     Select / R3: Close", 387.0);
+        map_label(hud.assets, quads, title, TITLE);
+        map_label(hud.assets, quads, b"Left Stick: Pan     Right Stick: Zoom     Select / R3: Close", 387.0);
     }
 }
 
