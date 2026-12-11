@@ -49,6 +49,15 @@ def ladder_rungs(image):
     return rungs
 
 
+def array_sky_edge_strength(image):
+    # The recorded Array pan looks through this patch of sky, clear of the HUD.
+    # Average over stars before measuring the strong edges between adjacent tiles.
+    patch = image.crop((215, 84, 624, 192)).resize((18, 5), Image.Resampling.BOX)
+    pixels = patch.load()
+    edges = sorted(math.dist(pixels[x, y], pixels[x + 1, y]) for y in range(5) for x in range(17))
+    return edges[len(edges) * 85 // 100]
+
+
 def colour_error(difference, bounds):
     return sum(ImageStat.Stat(difference.crop(bounds)).mean) / 3
 
