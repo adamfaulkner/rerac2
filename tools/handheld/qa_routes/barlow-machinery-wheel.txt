@@ -1,0 +1,11 @@
+walk 287.86 439.67 56.0;
+wait barlow-wheel-starts-turning 480 actor 0968 334 1;
+wait barlow-wheel-at-board-position 550 actor 0968 334 2;
+jump 282.75 440.65 56.65 2.9 high;
+wait barlow-first-wheel-opposite-side 820 location 261.1 447.0 59.45 2.0;
+wait barlow-wheel-at-west-dock 120 actor 0968 334 2;
+# Run up on the moving deck to clear the dock's lower ledge.
+walk 260.1 446.3 59.55;
+jump 254.9 445.4 58.93 2.1 high;
+walk 253.0 445.7 58.93;
+wait barlow-first-wheel-stable-west-dock 120 location 253.0 445.7 58.93 1.0

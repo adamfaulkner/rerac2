@@ -427,6 +427,18 @@ BRANCHES = {
         'RC_QA_TICKS': '23500', 'RC_QA_CAPTURE_EVERY': '90',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-native-tribesmen.txt'),
     }, {4}),
+    'barlow-machinery-wheel': (4, {
+        'RC_HERO_AT': '288.5932,438.9256,56.0,1.967', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_TICKS': '1700', 'RC_QA_CAPTURE_EVERY': '48', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-machinery-wheel.txt'),
+    }, {4}),
+    'barlow-swingshot-ferry-summon': (4, {
+        'RC_HERO_AT': '237.1,438.25,58.9375,-2.73', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_TICKS': '1000', 'RC_QA_CAPTURE_EVERY': '32', 'RC_QA_JOURNEY': '1',
+        'RC_MOBY_TRACE': '00d0,00d1,09bd', 'RC_MOBY_TRACE_EVERY': '8',
+        'RC_QA_ROUTE': 'pad 0-108:press CIRCLE,109:stick 0 0;'
+                       'wait barlow-second-ferry-summoned 180 actor 09bd 355 6',
+    }, {4}),
     'barlow-ruined-machinery': (4, {
         'RC_HERO_AT': '338.5,367.5,63.0,1.5708', 'RC_QA_TICKS': '7200',
         'RC_QA_CAPTURE_EVERY': '32', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1456,6 +1468,16 @@ MILESTONES = {
              match=dict(event='objective', level=4, row=6, done=True, initial=False)),
         dict(label='the game returns control after the Gadgetron cutscene',
              match=dict(event='route_gate', level=4, label='barlow-gadgetron-control-return')),
+    ],
+    'barlow-machinery-wheel': [
+        dict(label='the first wheel carries Ratchet to its west side',
+             match=dict(event='route_gate', level=4, label='barlow-first-wheel-opposite-side')),
+        dict(label='Ratchet dismounts and walks on the upper dock',
+             match=dict(event='route_gate', level=4, label='barlow-first-wheel-stable-west-dock')),
+    ],
+    'barlow-swingshot-ferry-summon': [
+        dict(label='firing immediately after equipping the Swingshot summons the second ferry',
+             match=dict(event='route_gate', level=4, label='barlow-second-ferry-summoned')),
     ],
     'barlow-ruined-machinery': [
         dict(label='the ruined machinery objective completes',

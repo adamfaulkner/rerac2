@@ -362,7 +362,10 @@ impl MobyHost for Host<'_> {
         };
         let s = m.scale / 1024.0;
         let r = m.rows;
-        Some(std::array::from_fn(|k| m.pos[k] + (r[0][k] * p[0] + r[1][k] * p[1] + r[2][k] * p[2]) * s))
+        let position = std::array::from_fn(|k| m.pos[k] + (r[0][k] * p[0] + r[1][k] * p[1] + r[2][k] * p[2]) * s);
+        // A newly equipped moby can be queried before its first usable pose.
+        // Callers that can work from the moby's origin already handle a missing joint.
+        position.iter().all(|coordinate| coordinate.is_finite()).then_some(position)
     }
 
     /// `0x312728`: joint `j`'s pose (the chain 0..=j, with the moby's modifiers: `0x3175f8`) turned into the world by

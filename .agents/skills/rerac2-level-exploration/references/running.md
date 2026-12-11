@@ -299,6 +299,12 @@ boost and steers through both narrow turns on each lap. It checks first
 place, the Feltzin unlock and the return to field controls.
 `barlow-native-tribesmen` clears the ambush and crosses the bridge to the
 Gadgetron cutscene, which completes the mission.
+`barlow-machinery-wheel` checks that a turning platform carries Ratchet
+across and that he can walk on the upper dock after dismounting. Wait for
+the wheel at the boarding and dismount positions before jumping.
+`barlow-swingshot-ferry-summon` fires as soon as the Swingshot is equipped
+and checks that the second ferry departs. Trace both the Swingshot hand
+and the hook when the animation hangs before a target moves.
 `joba-hoverbike-course` uses separate
 divider lines for each lap, takes the lower tunnel and clears the outer mine.
 It checks the first-place flag, completed objective and Charge Boots award.
