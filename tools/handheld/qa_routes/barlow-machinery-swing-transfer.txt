@@ -1,6 +1,7 @@
-wait barlow-second-wheel-boarding-stop 520 actor 0968 335 2;
 walk 203.75 467.18 58.98;
+wait barlow-second-wheel-boarding-stop 750 wheel-dock 335 208.9 471.7 57.8 1.0 85;
 jump 208.9 471.7 59.15 2.7 high;
+wait barlow-second-wheel-ground-contact 90 on-wheel 335;
 wait barlow-second-wheel-opposite-side 1050 location 218.35 492.2 62.05 3.6;
 wait barlow-second-wheel-at-swing-stop 140 actor 0968 335 2;
 face 1.13;
