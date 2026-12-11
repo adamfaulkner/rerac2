@@ -1557,6 +1557,8 @@ MILESTONES = {
         dict(label='Ratchet lands across the lava', match=dict(event='route_gate', level=8, label='tabora-across-first-hook')),
     ],
     'tabora-native-tunnel-exit': [
+        dict(label='Ratchet lands past the first cavern hook',
+             match=dict(event='route_gate', level=8, label='tabora-across-first-hook')),
         dict(label='Ratchet swings from the second cavern hook', match=dict(event='view', level=8, state=43)),
         dict(label='Ratchet glides toward the cavern exit', match=dict(event='view', level=8, state=8)),
         dict(label='the transporter awards the native Dobbo coordinates',
