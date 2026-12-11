@@ -1,5 +1,8 @@
 include dobbo-orbit-approach.txt
 
+# Back away from the Thug Leader before giving the pursuit controller the stick.
+pad 0-48:stick 0 .85,49:stick 0 0;
+
 # Require the boss's defeat, the return to Dobbo, and the victory scene's reward.
 fight dobbo-thug-leader-defeated 90000 0e0b actor 0e0b 304 38;
 wait dobbo-orbit-victory-flag 1400 flag 46;
