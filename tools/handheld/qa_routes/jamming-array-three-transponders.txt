@@ -42,8 +42,6 @@ fight third-crank-spinner-down 1250 0c8e actor 0c8e 114 253;
 
 # Raise the third transponder, then walk back into range to shoot it.
 walk-sphere 500.08 209.76 471.88;
-pad 15:stick 0 0,16-22:press SQUARE,23:stick 0 0;
-wait third-crank-held 180 actor 0118 11 2;
 turn-crank third-crank-complete 980 actor 0118 11 4;
 walk-sphere 500.25 207.1 471.12 hold CIRCLE;
 pad 0-120:press CIRCLE,125:stick 0 0;

@@ -477,7 +477,7 @@ impl Route {
                                     aimed_shot(play, collision, *class, *placement, *height, *range),
                                 WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
                                 WaitInput::Turret if traversing => turret_combat(play),
-                                WaitInput::TurnCrank if play.hero.state == 0x37 => crank_input(play, condition),
+                                WaitInput::TurnCrank if traversing || play.hero.state == 0x37 => crank_input(play, condition),
                                 WaitInput::GrabLedge if traversing && !matches!(hero.state, 0x17..=0x1a) => {
                                     let Condition::Hanging { centre, .. } = condition else { return neutral; };
                                     let attempt_tick = (tick - start) % 100;
@@ -698,9 +698,25 @@ fn crank_input(play: &Play, condition: &Condition) -> PadInput {
     let neutral = PadInput::neutral();
     let Condition::Actor { class, placement, .. } = *condition else { return neutral; };
     let Some(crank) = play.mobys.as_ref().and_then(|mobys| mobys.world.mobys.iter()
-        .find(|m| m.o_class == class && m.pvar_index as i32 == placement && m.state == 2))
+        .find(|m| m.o_class == class && m.pvar_index as i32 == placement && matches!(m.state, 1 | 2)))
     else { return neutral; };
-    let around = cross(crank.rows[2], sub(play.hero.pos, crank.pos));
+    let hero = &play.hero;
+    if crank.state == 1 {
+        let offset = sub(crank.pos, hero.pos);
+        let range = len(offset);
+        // The route handles crossings. Only line up with the crank on its own platform.
+        if range > 4.0 || !hero.grounded() { return neutral; }
+        let facing = dot(unit(hero.flat(offset)), hero.rows[0]);
+        if range > 1.4 || facing < 0.15 {
+            return steer_on_surface(play, hero.pos, crank.pos, 0.42, false);
+        }
+        if play.pad.held & button::SQUARE == 0 && hero.items.thrown == 0 {
+            return neutral.press(button::SQUARE);
+        }
+        return neutral;
+    }
+    if hero.state != 0x37 { return neutral; }
+    let around = cross(crank.rows[2], sub(hero.pos, crank.pos));
     let rows = play.game.cameras.hero_view().map_or(play.camera.rows, |view| view.1);
     let x = -dot(around, rows[1]);
     let y = -dot(around, rows[0]);
