@@ -297,6 +297,8 @@ Ratchet fires at it. The turret aims through the center of its script camera.
 The Barlow hoverbike replay solves the repair board, times the launch
 boost and steers through both narrow turns on each lap. It checks first
 place, the Feltzin unlock and the return to field controls.
+`barlow-native-tribesmen` clears the ambush and crosses the bridge to the
+Gadgetron cutscene, which completes the mission.
 `joba-hoverbike-course` uses separate
 divider lines for each lap, takes the lower tunnel and clears the outer mine.
 It checks the first-place flag, completed objective and Charge Boots award.

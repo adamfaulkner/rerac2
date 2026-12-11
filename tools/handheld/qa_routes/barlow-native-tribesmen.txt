@@ -1,0 +1,46 @@
+# Start on the west approach with the arena ahead.
+walk 299.0 196.45 55;
+wait barlow-ambush-flyby-finished 1900 actor 09f0 367 5;
+wait barlow-ambush-control-return 380 playable 4;
+
+# Defeat the wave after the flyby places Ratchet inside the arena.
+walk 301.6 195.2 55.0;
+fight barlow-ambush-rider-622 2400 0ff8+08ba+0fb6 actor 0ff8 622 253;
+fight barlow-ambush-rider-623 2400 0ff8+08ba+0fb6 actor 0ff8 623 253;
+fight barlow-ambush-rider-624 2400 0ff8+08ba+0fb6 actor 0ff8 624 253;
+fight barlow-ambush-rider-625 2400 0ff8+08ba+0fb6 actor 0ff8 625 253;
+fight barlow-ambush-rider-626 2400 0ff8+08ba+0fb6 actor 0ff8 626 253;
+fight barlow-ambush-rider-643 2400 0ff8+08ba+0fb6 actor 0ff8 643 253;
+fight barlow-ambush-rider-644 2400 0ff8+08ba+0fb6 actor 0ff8 644 253;
+fight barlow-ambush-rider-645 2400 0ff8+08ba+0fb6 actor 0ff8 645 253;
+fight barlow-ambush-rider-646 2400 0ff8+08ba+0fb6 actor 0ff8 646 253;
+fight barlow-ambush-rider-647 2400 0ff8+08ba+0fb6 actor 0ff8 647 253;
+fight barlow-ambush-rider-648 2400 0ff8+08ba+0fb6 actor 0ff8 648 253;
+fight barlow-ambush-rider-649 2400 0ff8+08ba+0fb6 actor 0ff8 649 253;
+fight barlow-ambush-rider-650 2400 0ff8+08ba+0fb6 actor 0ff8 650 253;
+fight barlow-ambush-rider-651 2400 0ff8+08ba+0fb6 actor 0ff8 651 253;
+
+# Wait for the victory flyby and the bridge to Gadgetron.
+wait barlow-ambush-victory-flyby 2100 actor 09f0 368 5;
+wait barlow-ambush-victory-control 380 playable 4;
+wait barlow-gadgetron-bridge-extended 2400 actor 09eb 366 5;
+walk 317.55 196.80 55.0;
+face 0.785;
+pad 25:stick 0 0;
+walk 320.5 199.85 55.03;
+walk 323.85 203.2 55.03;
+walk 327.25 206.6 55.03;
+walk 331.4 210.75 55.03;
+walk 335.35 214.7 55.03;
+walk 338.5 217.85 55.03;
+walk 340.9 220.5 55.3;
+wait barlow-gadgetron-bridge-crossed 250 location 341.4 221.0 56.0 2.6;
+
+# Meet Gadgetron and wait for field controls to return.
+walk 342.65 222.2 56.0;
+walk 345.2 225.0 56.0;
+walk 349.3 228.4 56.0;
+walk 354.2 230.7 56.0;
+walk 359.4 232.35 56.0;
+wait barlow-native-tribesmen-scene 500 scene 61;
+wait barlow-gadgetron-control-return 5300 playable 4

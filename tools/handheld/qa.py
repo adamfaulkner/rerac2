@@ -421,6 +421,12 @@ BRANCHES = {
         'RC_QA_TICKS': '10000', 'RC_QA_CAPTURE_EVERY': '65', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-fire-ring-door.txt'),
     }, {4}),
+    'barlow-native-tribesmen': (4, {
+        'RC_HERO_AT': '299.4073,201.1225,55.0,-0.6', 'RC_GIVE_ITEMS': '2,5,30',
+        'RC_SCENES': '1', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_TICKS': '23500', 'RC_QA_CAPTURE_EVERY': '90',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-native-tribesmen.txt'),
+    }, {4}),
     'barlow-ruined-machinery': (4, {
         'RC_HERO_AT': '338.5,367.5,63.0,1.5708', 'RC_QA_TICKS': '7200',
         'RC_QA_CAPTURE_EVERY': '32', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1440,6 +1446,16 @@ MILESTONES = {
         dict(label='the guards’ gate lowers', match=dict(event='route_gate', level=4, label='fire-ring-gate-lowered')),
         dict(label='Ratchet passes through the fire-ring door',
              match=dict(event='route_gate', level=4, label='traversed-fire-ring-door')),
+    ],
+    'barlow-native-tribesmen': [
+        dict(label='the victory flyby finishes after the arena ambush',
+             match=dict(event='route_gate', level=4, label='barlow-ambush-victory-flyby')),
+        dict(label='Ratchet crosses the bridge to Gadgetron',
+             match=dict(event='route_gate', level=4, label='barlow-gadgetron-bridge-crossed')),
+        dict(label='the game completes Battle the native tribesmen',
+             match=dict(event='objective', level=4, row=6, done=True, initial=False)),
+        dict(label='the game returns control after the Gadgetron cutscene',
+             match=dict(event='route_gate', level=4, label='barlow-gadgetron-control-return')),
     ],
     'barlow-ruined-machinery': [
         dict(label='the ruined machinery objective completes',
