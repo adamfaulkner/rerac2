@@ -27,7 +27,8 @@ pad 0-135:stick 0.15 -1,14-26:press CROSS,40-135:press CROSS,136:stick 0 0;
 pad 0-80:stick 0.49 -0.96,0-80:press CROSS,81:stick 0 0;
 pad 35:stick 0 0;
 
-walk 187.7 349.55 133.0;
+# Jump off the lift so Clank clears the seam at the walkway.
+jump 187.7 350.15 133.0 2.25 high;
 walk 187.40 351.0 133.0;
 walk 187.05 353.0 132.906;
 walk 188.0 354.1 132.906;
