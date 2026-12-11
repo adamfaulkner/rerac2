@@ -537,6 +537,18 @@ BRANCHES = {
         'RC_QA_TICKS': '12500', 'RC_QA_CAPTURE_EVERY': '40', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-return-pools.txt'),
     }, {4}),
+    'barlow-factory-through-feltzin': (4, {
+        'RC_HERO_AT': '338.35855,420.37762,62.140625,-1.57', 'RC_GIVE_ITEMS': '2,13',
+        # The separately tested hoverbike race unlocks Feltzin before takeoff.
+        'RC_QA_STARTING_BOLTS': '12000', 'RC_QA_STARTING_PROGRESS': 'planet=5',
+        'RC_QA_TICKS': '46000', 'RC_QA_CAPTURE_EVERY': '80', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': ';'.join((
+            read_route(HERE / 'qa_routes' / 'barlow-return-pools.txt'),
+            read_route(HERE / 'qa_routes' / 'barlow-factory-to-feltzin.txt'),
+            FELTZIN_ASSAULT_ROUTE,
+            read_route(HERE / 'qa_routes' / 'feltzin-travel-to-notak.txt'),
+        )),
+    }, {4, 5, 6}),
     'barlow-hoverbike-entry': (4, {
         'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
         'RC_QA_TICKS': '1880', 'RC_QA_CAPTURE_EVERY': '12',
@@ -2469,7 +2481,7 @@ MILESTONES['damosel-mothership-through-mapper'] = [
          match=dict(event='route_gate', level=18, label='damosel-mapper-field')),
 ]
 
-MILESTONES['feltzin-through-notak-wharf'] = [
+FELTZIN_TRAVEL_MILESTONES = [
     *MILESTONES['feltzin-cruiser-assault'],
     dict(label='Feltzin awards the cruiser assault reward',
          match=dict(event='route_gate', level=5, label='feltzin-assault-reward')),
@@ -2477,6 +2489,9 @@ MILESTONES['feltzin-through-notak-wharf'] = [
          match=dict(event='route_gate', level=5, label='feltzin-destination-map')),
     dict(label='Flight to Notak returns control to Ratchet',
          match=dict(event='route_gate', level=6, label='feltzin-to-notak')),
+]
+
+MILESTONES['feltzin-through-notak-wharf'] = FELTZIN_TRAVEL_MILESTONES + [
     dict(label='Ratchet equips the Thermanator from the gadget menu',
          match=dict(event='route_gate', level=6, label='notak-thermanator-equipped-natively')),
     dict(label='The wharf mission completes after the factory route',
@@ -2525,6 +2540,15 @@ MILESTONES['barlow-return-pools'] = MILESTONES['barlow-final-hook-thermanator'] 
         ('Ratchet climbs from the ice to the upper floor', 'barlow-return-upper-floor'),
     ]
 ]
+
+MILESTONES['barlow-factory-through-feltzin'] = MILESTONES['barlow-return-pools'] + [
+    dict(label='Ratchet boards the factory lift',
+         match=dict(event='route_gate', level=4, label='barlow-factory-exit-lift-aboard')),
+    dict(label='The ship opens the galaxy map',
+         match=dict(event='route_gate', level=4, label='barlow-ship-map-open')),
+    dict(label='The ship flies to Feltzin',
+         match=dict(event='route_gate', level=5, label='barlow-to-feltzin')),
+] + FELTZIN_TRAVEL_MILESTONES
 
 MILESTONES['jamming-array-west-to-fourth'] = [
     *MILESTONES['jamming-array-west-pads'],

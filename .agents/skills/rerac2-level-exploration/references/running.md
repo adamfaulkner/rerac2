@@ -311,7 +311,10 @@ the 1,000-bolt debit and the item award in one replay.
 `barlow-return-pools` continues through the thawed pool and submerged
 corridor. Press Circle on the small platform to bring the Thermanator back
 after swimming. Require the second pool to freeze, then cross the ice and
-reach the upper ledge.
+reach the upper ledge. `barlow-factory-through-feltzin` continues down the
+factory lift, boards the ship, wins the cruiser assault, then opens the
+galaxy map from the results screen and lands on Notak. This focused replay
+starts with the Feltzin unlock earned in the separate hoverbike race.
 The `damosel-freight-through-part` case rides the freight rails from the
 entrance, including the upper gaps and the train roof. It jumps from the
 helix to the first train, crosses the remaining moving trains and lands on
