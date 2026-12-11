@@ -92,6 +92,8 @@ route file. The case records the expanded route.
 | `shoot LABEL TICKS HEX_CLASS PVAR_INDEX HEIGHT RANGE WITNESS` | Hold position and use L1, the right stick, and Circle to fire the equipped weapon at the specified actor. Set HEIGHT relative to the actor's origin, and use a positive maximum firing distance. Include a normal `wait` witness such as an actor state or planet unlock. |
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |
 | `hack LABEL TICKS actor 0b29 PVAR_INDEX 8` | Walk onto the Hacker panel and press Triangle before this step. The runner uses the left stick to solve the board. Follow with a check for the linked gate or mission flag. |
+| `swim LABEL TICKS swim-at X Y Z RADIUS` | Use stick input and the dive or rise button to reach a point while swimming. |
+| `swim-exit LABEL TICKS location X Y Z RADIUS` | Steer toward the exit and surface or jump. Require grounded movement at the destination. |
 | `grab-ledge LABEL TICKS hanging X Y Z RADIUS` | Aim the jump toward the ledge using the current camera and wait for Ratchet to grab it. |
 | `shimmy LABEL TICKS hanging X Y Z RADIUS` | Steer Ratchet along a grabbed ledge without pulling up. |
 | `crane LABEL TICKS crane-at PVAR_INDEX X Y RADIUS` | Guide an active Endako crane with its normal camera-relative stick controls and wait for it to settle. Use a pad step to grab or release the load. |
@@ -311,9 +313,9 @@ and checks the second ferry’s departure and arrival at the near dock. It
 confirms the ferry supports Ratchet during the return ride and verifies his
 landing on the far bank. Trace both the Swingshot hand and the hook when
 the animation hangs before a target moves.
-`barlow-water-tunnel` dives from the far ferry dock, swims through the tube
-and jumps onto the dry exit. Check that Ratchet can walk past the lip after
-surfacing. The swimming animation alone cannot confirm a clear exit.
+`barlow-water-tunnel` follows the submerged turns using positions and depths
+measured in play. It verifies swimming through the tube, a grounded landing
+across the lip, and walking farther onto the dry path.
 `barlow-machinery-swing-transfer` waits for a platform at the boarding dock
 with enough time left to jump. Use `wheel-dock` to check the position of a
 platform and the remaining stop time, and `on-wheel` to check that one of

@@ -1,15 +1,15 @@
-# Enter the pool from the ferry dock and dive through the submerged tube.
+# Enter the water from the bank and follow the submerged tube at its actual depth.
 pad 0-81:stick 0 -1,90:stick 0 0;
-pad 0-36:press SQUARE,0-36:stick 0 -1,42:stick 0 0;
-pad 0-36:stick 0.92 0.4,13-40:press CROSS,45:stick 0 0;
-pad 0-45:stick 0.67 -0.74,0-27:press CROSS,55:stick 0 0;
-pad 0-81:stick -0.08 -0.997,87:stick 0 0;
-pad 0-38:stick -0.08 -0.997,43:stick 0 0;
-# Surface in the far room and jump across the lip of the dry exit.
-pad 0-53:press CROSS,0-36:stick 0 -0.6,58:stick 0 0;
-pad 0-28:press CROSS,0-28:stick 0.76 -0.3,45:stick 0 0;
-pad 0-45:stick 1 0,52:stick 0 0;
-pad 0-75:stick -1 0,13-53:press CROSS,79:stick 0 0;
-wait barlow-tunnel-dry-landing 160 location 201.0 456.1 58.98 3.3;
+swim barlow-pool-entrance 550 swim-at 205.42 422.87 57.8 1.4;
+swim barlow-tube-mouth 650 swim-at 204.80 426.08 54.45 1.2;
+swim barlow-through-first-bend 650 swim-at 209.85 432.13 54.43 1.2;
+swim barlow-through-second-bend 430 swim-at 208.4 434.4 54.0 1.2;
+swim barlow-middle-of-tube 650 swim-at 202.95 439.23 54.0 1.1;
+swim barlow-underwater-exit 650 swim-at 197.0 448.8 54.0 1.4;
+
+# Surface at the far end, jump onto dry ground and walk past the lip.
+swim barlow-surface-at-exit 650 swim-at 195.3 455.3 57.8 1.3;
+swim barlow-waterline-at-exit 410 swim-at 200.85 453.65 57.9 0.8;
+swim-exit barlow-tunnel-dry-landing 850 location 201.0 455.2 58.98 1.7;
 walk 200.7 458.65 58.98;
 wait barlow-beyond-water-tunnel 120 location 200.7 458.65 58.98 1.0

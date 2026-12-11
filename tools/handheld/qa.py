@@ -1668,6 +1668,10 @@ MILESTONES = {
              match=dict(event='route_gate', level=4, label='barlow-second-ferry-far-bank')),
     ],
     'barlow-water-tunnel': [
+        dict(label='Ratchet swims through the submerged bends',
+             match=dict(event='route_gate', level=4, label='barlow-through-second-bend')),
+        dict(label='Ratchet swims past the submerged exit',
+             match=dict(event='route_gate', level=4, label='barlow-underwater-exit')),
         dict(label='Ratchet clears the ledge from deep water',
              match=dict(event='route_gate', level=4, label='barlow-tunnel-dry-landing')),
         dict(label='Ratchet walks through the exit after surfacing',
