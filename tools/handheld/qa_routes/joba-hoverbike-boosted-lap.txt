@@ -11,4 +11,12 @@ race-line joba-main-divider-crossing 160 bike-at 0 621.5 284.2 535.7 2.0;
 race joba-charge-line-tunnel-entry 1800 bike-at 0 838.81 456.60 525.44 .28;
 include joba-hoverbike-tunnel.txt
 wait joba-boosted-first-tunnel-exit 20 bike-at 0 903.48 456.95 526.54 3.0;
-race joba-boosted-lap-two-start 2450 bike-at 1 630 137 535.66 14;
+
+# Stay on the outside of the water bend before turning back to the boost pickup.
+race joba-before-east-bank 950 bike-at 0 957.0 328.0 521.5 4.6;
+race-line joba-east-bank-hold 220 bike-at 0 958.0 305.0 521.5 2.0;
+race-line joba-east-bank-hazard-cleared 210 bike-at 0 956.5 282.0 521.6 2.35;
+race-line joba-east-bank-turn 170 bike-at 0 948.4 271.0 521.9 2.65;
+race-line joba-approach-next-turbo 180 bike-at 0 943.1 261.4 523.0 2.0;
+race-line joba-east-bank-turbo 150 bike-at 0 939.55 255.25 524.4 1.1;
+race joba-boosted-lap-two-start 1850 bike-at 1 630 137 535.66 14;
