@@ -293,8 +293,9 @@ both bounce pads to mount a rooftop turret, and turns the turret toward the
 hovering mech. Require a spawned missile and a drop in the mech's health after
 Ratchet fires at it. The turret aims through the center of its script camera.
 The Barlow hoverbike replay solves the repair board and drives all three
-laps to the native result screen. The Joba case checks track loading, its
-countdown and movement during the first lap.
+laps to the native result screen. `joba-hoverbike-course` uses separate
+divider lines for each lap, takes the lower tunnel and clears the outer mine.
+It checks the first-place flag, completed objective and Charge Boots award.
 The Endako replay earns the Swingshot in the scene, crosses both anchors,
 lowers the rooftop drawbridge, and takes the transporter to the lower city.
 The `endako-clank-rescue` case starts on the upper walkway, crosses both

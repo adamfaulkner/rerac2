@@ -746,6 +746,7 @@ BRANCHES = {
     'joba-hoverbike-course': (11, {
         'RC_HERO_AT': '495,311.7,100.52,-1.4',
         'RC_QA_TICKS': '16500', 'RC_QA_CAPTURE_EVERY': '40', 'RC_QA_JOURNEY': '1',
+        'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'joba-hoverbike-course.txt'),
     }, {11}),
     'todano-ship-ramp': (12, {
@@ -1738,10 +1739,25 @@ MILESTONES = {
              match=dict(event='route_gate', level=11, label='joba-boosted-lap-two-start')),
     ],
     'joba-hoverbike-course': [
+        dict(label='Ratchet takes the east shortcut past the divider on lap two',
+             match=dict(event='route_gate', level=11, label='joba-second-east-divider-cleared')),
+        dict(label='Ratchet clears the lower tunnel on lap two',
+             match=dict(event='route_gate', level=11, label='joba-second-tunnel-east-exit'),
+             maximum=dict(tick=7000)),
+        dict(label='Ratchet rides outside the mine on the water bend',
+             match=dict(event='route_gate', level=11, label='joba-second-pass-outer-mine')),
         dict(label='The native hoverbike counter advances to lap three',
              match=dict(event='route_gate', level=11, label='joba-third-lap-started')),
         dict(label='The native race reaches its finish state',
              match=dict(event='route_gate', level=11, label='joba-race-end')),
+        dict(label='The native first-place flag is set',
+             match=dict(event='route_gate', level=11, label='joba-native-first-place')),
+        dict(label='The native mission records the race win',
+             match=dict(event='objective', level=11, row=3, done=True, initial=False)),
+        dict(label='Ratchet receives the Charge Boots',
+             match=dict(event='item', level=11, item=54)),
+        dict(label='Ratchet regains control after the reward',
+             match=dict(event='route_gate', level=11, label='joba-native-return-to-control')),
     ],
     'todano-ship-ramp': [
         dict(label='ship-ramp ledge climb', match=dict(event='ledge_climb', level=12)),
