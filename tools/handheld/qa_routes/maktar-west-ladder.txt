@@ -4,7 +4,7 @@ walk 614.65 715.2 106.09;
 grab-ledge west-dock-ledge-grabbed 600 hanging 612.61 715.35 107.57 1.15;
 shimmy laterally-to-ladder 850 hanging 607.55 710.34 107.6 0.25;
 pad 0-8:press CROSS,0-50:stick 0.78 -0.63,52-58:press CROSS,60-105:stick 0.67 -0.74,106:stick 0 0;
-wait maktar-upper-ledge 300 location 606.84 711.22 114.0 0.6;
+wait maktar-upper-ledge 300 location 606.84 711.22 114.0 0.8;
 walk 606.65 713.0 114;
 walk 606.7 715.0 114;
 walk 605.2 719.4 114;
