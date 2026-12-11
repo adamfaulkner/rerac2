@@ -1,0 +1,54 @@
+# Collect the reward and use the results screen to open the galaxy map.
+wait feltzin-assault-reward 5500 flag 97;
+pad 8-13:press TRIANGLE,52-58:press TRIANGLE,85:stick 0 0;
+wait feltzin-destination-map 400 travel-menu;
+
+# Use normal travel to Notak and descend from the landing.
+travel feltzin-to-notak 5000 playable 6;
+walk 267.50 174.3 58.25;
+jump 271.15 181.3 50.0 7.8 long;
+wait notak-lower-wharf-safe 120 location 269.6 188.45 50.27 1.2;
+walk 272.2 188.55 50.25;
+walk 276.7 189.8 50.25;
+walk 280.4 193.4 50.25;
+pad 58:stick 0 0;
+walk 283.45 195.45 50.78;
+walk 285.98 198.32 50.78;
+walk 288.62 201.37 50.78;
+walk 290.98 204.1 50.65;
+walk 294.0 207.25 50.0;
+
+# Clear the lower wharf approach and trigger the objective.
+fight notak-wharf-first-henchman-cleared 2800 0db0 actor 0db0 539 253;
+walk 296.50 211.50 50.2;
+fight notak-wharf-second-henchman-cleared 2600 0db0 actor 0db0 540 253;
+fight notak-wharf-third-henchman-cleared 2600 0db0 actor 0db0 541 253;
+fight notak-wharf-fourth-henchman-cleared 2600 0db0 actor 0db0 542 253;
+fight notak-wharf-fifth-henchman-cleared 2600 0db0 actor 0db0 543 253;
+fight notak-wharf-sixth-henchman-cleared 2600 0db0 actor 0db0 544 253;
+walk 300.5 215.9 50.0;
+walk 304.75 220.45 50.0;
+walk 308.75 224.25 50.0;
+walk 313.10 228.15 50.0;
+walk 317.0 233.0 50.0;
+pad 31:stick 0 0;
+fight notak-wharf-north-henchman-one 2600 0db0 actor 0db0 545 253;
+fight notak-wharf-north-henchman-two 2600 0db0 actor 0db0 546 253;
+fight notak-wharf-north-henchman-three 2600 0db0 actor 0db0 547 253;
+walk 313.35 241.45 50.0;
+fight notak-wharf-chickenbot-cleared 2200 0bba actor 0bba 429 253;
+walk 310.4 246.5 50.3;
+walk 308.0 250.65 50.2;
+wait notak-wharf-objective-open 180 flag 22;
+walk 305.5 254.0 50.5;
+walk 302.5 257.0 50.5;
+walk 299.8 260.1 50.75;
+walk 298.2 261.9 51;
+pad 0:press START;
+menu 8-11:press DOWN,28-32:press CROSS,53:stick 0 0;
+menu 8-12:press RIGHT,20-24:press RIGHT,36-43:press CROSS,63-67:press START,81:stick 0 0;
+
+# Verify the Thermanator is equipped before crossing the pool.
+wait notak-thermanator-equipped-natively 230 actor 0fb0 -1 2;
+
+include notak-wharf-from-pool.txt

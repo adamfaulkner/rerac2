@@ -165,6 +165,12 @@ def read_route(path, parents=()):
 # The prison objectives and arrival scene precede Ratchet's return to control.
 ARANOS_PRISON_PROGRESS = 'mission=3,mission=7,mission=8,mission=9,mission=10,scene=122,flag=41'
 
+FELTZIN_ASSAULT_ROUTE = (
+    'wait feltzin-playable 2400 playable 5;'
+    'pad 0-4:press CROSS,30-34:press CROSS,75:stick 0 0;'
+    'engage feltzin-assault-victory 19000 planet 6'
+)
+
 # Each level starts from its authored entry. Additional branches use normal pad
 # input from reproducible checkpoints, including encounters far from the entry.
 BRANCHES = {
@@ -647,12 +653,13 @@ BRANCHES = {
     }, {9}),
     'feltzin-cruiser-assault': (5, {
         'RC_QA_TICKS': '22000', 'RC_QA_CAPTURE_EVERY': '80', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
-        'RC_QA_ROUTE': (
-            'wait feltzin-playable 2400 playable 5;'
-            'pad 0-4:press CROSS,30-34:press CROSS,75:stick 0 0;'
-            'engage feltzin-assault-victory 19000 planet 6'
-        ),
+        'RC_QA_ROUTE': FELTZIN_ASSAULT_ROUTE,
     }, {5}),
+    'feltzin-through-notak-wharf': (5, {
+        'RC_GIVE_ITEMS': '2,13,23,30,36,39,42,46', 'RC_ITEM_ROWS': '30:60',
+        'RC_QA_TICKS': '65000', 'RC_QA_CAPTURE_EVERY': '80', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': FELTZIN_ASSAULT_ROUTE + ';' + read_route(HERE / 'qa_routes' / 'feltzin-through-notak-wharf.txt'),
+    }, {5, 6}),
     'notak-transmission-purchase': (6, {
         'RC_HERO_AT': '454.12,264.0,68.9375,-1.57', 'RC_QA_STARTING_BOLTS': '6000',
         'RC_QA_TICKS': '14500', 'RC_QA_CAPTURE_EVERY': '54', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -2390,6 +2397,22 @@ MILESTONES = {
              minimum=dict(tick=144), maximum=dict(eye_distance=3.8)),
     ],
 }
+
+MILESTONES['feltzin-through-notak-wharf'] = [
+    *MILESTONES['feltzin-cruiser-assault'],
+    dict(label='Feltzin awards the cruiser assault reward',
+         match=dict(event='route_gate', level=5, label='feltzin-assault-reward')),
+    dict(label='The mission results open the galaxy map',
+         match=dict(event='route_gate', level=5, label='feltzin-destination-map')),
+    dict(label='Flight to Notak returns control to Ratchet',
+         match=dict(event='route_gate', level=6, label='feltzin-to-notak')),
+    dict(label='Ratchet equips the Thermanator from the gadget menu',
+         match=dict(event='route_gate', level=6, label='notak-thermanator-equipped-natively')),
+    dict(label='The wharf mission completes after the factory route',
+         match=dict(event='objective', level=6, row=2, played_level=6, done=True, initial=False)),
+    dict(label='The wharf returns control after the closing scene',
+         match=dict(event='route_gate', level=6, label='notak-wharf-field-controls')),
+]
 
 MILESTONES['jamming-array-full-mission'] = [
     dict(label='The first three transponders go down',

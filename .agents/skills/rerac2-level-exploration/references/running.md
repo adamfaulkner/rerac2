@@ -343,6 +343,9 @@ The Aranos travel replay requires active gameplay after the arrival on Oozla.
 The `feltzin-cruiser-assault` case selects the first mission from the
 authored flight menu and fights through both waves. It requires Notak
 to unlock and the game's cruiser assault objective to complete.
+`feltzin-through-notak-wharf` also claims the reward, travels from the results
+screen to Notak, equips the carried Thermanator through the gadget menu,
+and completes the wharf objective.
 The `hrugis-defense-carriers` case plays the native intro, selects the
 first flight mission, and destroys the carriers. It requires Joba to unlock
 and the game's disposal facility defense objective to complete. When a ship
