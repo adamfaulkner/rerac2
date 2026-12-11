@@ -304,8 +304,10 @@ Gadgetron cutscene, which completes the mission.
 across and that he can walk on the upper dock after dismounting. Wait for
 the wheel at the boarding and dismount positions before jumping.
 `barlow-swingshot-ferry-summon` fires as soon as the Swingshot is equipped
-and checks that the second ferry departs. Trace both the Swingshot hand
-and the hook when the animation hangs before a target moves.
+and checks the second ferry’s departure and arrival at the near dock. It
+confirms the ferry supports Ratchet during the return ride and verifies his
+landing on the far bank. Trace both the Swingshot hand and the hook when
+the animation hangs before a target moves.
 `barlow-water-tunnel` dives from the far ferry dock, swims through the tube
 and jumps onto the dry exit. Check that Ratchet can walk past the lip after
 surfacing. The swimming animation alone cannot confirm a clear exit.
