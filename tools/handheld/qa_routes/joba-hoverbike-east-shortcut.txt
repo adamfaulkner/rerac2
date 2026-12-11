@@ -1,0 +1,13 @@
+include joba-hoverbike-start.txt
+
+# Turn into the east lane before the moving divider.
+race joba-divider-approach 875 bike-at 0 614.2 240.4 535.7 2.3;
+pad 0-44:press CROSS,0-29:stick .69 -.72,30-44:stick 0 -1;
+pad 0-53:press CROSS,0-53:stick 0 -1;
+pad 0-23:press CROSS,0-23:stick .18 -.98;
+wait joba-divider-east-lane 35 bike-at 0 636.0 274.5 535.8 5.0;
+race joba-divider-shortcut-exit 1300 bike-at 0 674.0 330.0 539.0 12;
+race joba-early-lane-tunnel-entry 1700 bike-at 0 838.81 456.60 525.44 .24;
+include joba-hoverbike-tunnel.txt
+wait joba-fast-opening-tunnel-exit 16 bike-at 0 903.48 456.95 526.54 3.0;
+race joba-fast-lap-one-ended 2150 bike-at 1 630 137 535.66 14;

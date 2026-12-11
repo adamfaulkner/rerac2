@@ -1,8 +1,4 @@
-wait joba-race-introduction 7500 actor 0b7c 276 3;
-wait joba-race-instructions-end 900 playable 11;
-pad 0-5:press TRIANGLE,48:stick 0 0;
-wait joba-bike-mounted 120 actor 0bbc 301 2;
-pad 0-5:press CROSS,170:stick 0 0;
+include joba-hoverbike-start.txt
 
 # The lower tunnel bends away from the main route's centreline.
 race joba-tunnel-entry 2050 bike-at 0 838.81 456.60 525.44 0.24;
