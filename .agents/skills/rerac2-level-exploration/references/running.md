@@ -38,6 +38,15 @@ visible state and the restored camera within those intervals. The temporal
 review allows up to eight ticks between device captures while still requiring
 a stationary camera. Local surveys retain the four-tick spacing limit.
 
+For a cadence comparison, keep the build, game data, starting state and
+controller samples identical. Use a `pad` step for a short fixed input window
+and change `--ticks-per-frame` between runs. Inspect the effective cadence in
+each case's environment because some named routes set `RC_DUMP_TICKS`. Trace
+the acting mobys with `RC_MOBY_TRACE_EVERY=1` and compare state, position,
+health and mission gates at the same simulation ticks. Dobbo's first differing
+drone position preceded the first player position difference by hundreds of
+ticks. Record how long the fixed input lasted if a guided route takes over.
+
 Use `--offscreen` to give parallel workers private render targets. Their
 640×480 captures include the handheld presentation shader. The runner gives
 each case its own log and capture directory and records the offscreen mode in
