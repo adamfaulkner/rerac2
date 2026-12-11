@@ -1,0 +1,4 @@
+pad 0-37:stick -.43 -1,0-55:press CROSS,38-55:stick 0 -1,56:stick 0 0;
+pad 0-46:stick .11 -1,0-46:press CROSS,47:stick 0 0;
+pad 0-50:press CROSS,0-18:stick .62 -.77,19-34:stick .20 -.98,35-50:stick 0 -1,51:stick 0 0;
+pad 0-52:press CROSS,0-20:stick .13 -.99,21-52:stick 0 -1,53:stick 0 0;
