@@ -44,7 +44,7 @@ def report_objectives(output, required_levels, suites=()):
             env.get('RC_LEVEL') == '0' and env.get('RC_SCENES') != '0'
             and env.get('RC_QA_JOURNEY') == '1'
             and not {'RC_HERO_AT', 'RC_GIVE_ITEMS', 'RC_ITEM_ROWS', 'RC_WEAPON_XP', 'RC_CHEATS', 'RC_GRAVITY_AT',
-                     'RC_QA_STARTING_BOLTS'} & env.keys()
+                     'RC_QA_STARTING_BOLTS', 'RC_QA_STARTING_PROGRESS'} & env.keys()
         )
         found = {(e['level'], e['row']): e for e in events if e['event'] == 'objective_catalog'}
         if catalogue is not None and catalogue != found:

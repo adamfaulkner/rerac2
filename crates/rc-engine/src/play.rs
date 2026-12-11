@@ -527,10 +527,8 @@ fn tick(
         static DEV_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let dev = fresh && !DEV_START.swap(true, std::sync::atomic::Ordering::Relaxed);
         #[cfg(feature = "qa")]
-        if dev {
-            if let Some(bolts) = survey.as_deref_mut().and_then(crate::qa::Survey::take_starting_bolts) {
-                p.game.bolts = bolts;
-            }
+        if let Some(survey) = survey.as_deref_mut().filter(|_| dev) {
+            survey.apply_starting_state(&mut p.game);
         }
         // `RC_SCENES=0`: every scene counts as seen (no opening, no scene triggers' scenes).
         if dev && std::env::var("RC_SCENES").is_ok_and(|v| v.trim() == "0") { p.game.scenes_seen.iter_mut().for_each(|s| *s = true); }

@@ -6,6 +6,7 @@ use bevy::{app::MainScheduleOrder, ecs::schedule::ScheduleLabel, prelude::*,
 use rc_formats::collision::Collision;
 use rc_game::{
     collision::{coll_line, QueryFlags},
+    game::{GameState, FLAGS_LEN},
     hero::{physics::{dot, sub, V3}, Hero},
     moby::MobyWorld,
     pad::{button, PadInput},
@@ -23,6 +24,26 @@ const LOOK_TICKS: u64 = 300;
 
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 struct CaptureFrame;
+
+enum StartingProgress {
+    Mission(u8),
+    Scene(usize),
+    Flag(usize),
+}
+
+fn parse_starting_progress(value: &str) -> anyhow::Result<Vec<StartingProgress>> {
+    value.split(',').filter(|entry| !entry.trim().is_empty()).map(|entry| {
+        let (kind, id) = entry.trim().split_once('=')
+            .ok_or_else(|| anyhow::anyhow!("Invalid QA starting progress: {entry}"))?;
+        let id: usize = id.parse()?;
+        match kind {
+            "mission" if id < 16 => Ok(StartingProgress::Mission(id as u8)),
+            "scene" if id < 256 => Ok(StartingProgress::Scene(id)),
+            "flag" if id < FLAGS_LEN => Ok(StartingProgress::Flag(id)),
+            _ => anyhow::bail!("Invalid QA starting progress: {entry}"),
+        }
+    }).collect()
+}
 
 pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
     let Some(ticks) = std::env::var_os("RC_QA_TICKS") else { return Ok(()) };
@@ -56,6 +77,7 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
     anyhow::ensure!(!route_retry || route_feed.is_some(), "Route retries need a journey feed");
     let starting_bolts = std::env::var_os("RC_QA_STARTING_BOLTS")
         .map(|value| value.to_string_lossy().parse::<u32>()).transpose()?;
+    let starting_progress = parse_starting_progress(&std::env::var("RC_QA_STARTING_PROGRESS").unwrap_or_default())?;
     let objectives = if std::env::var("RC_QA_OBJECTIVES").as_deref() == Ok("1") {
         Some(objectives::Objectives::load()?)
     } else { None };
@@ -68,7 +90,7 @@ pub(crate) fn configure(app: &mut App) -> anyhow::Result<()> {
         owned_items: Vec::new(),
         return_from_vendor: false, route, stop_on_route_end, route_feed, route_waiting: false,
         route_retry, retry_number: 1, rejected_fragment: None,
-        feed_check_at: Instant::now(), objectives, starting_bolts,
+        feed_check_at: Instant::now(), objectives, starting_bolts, starting_progress,
     }).add_systems(CaptureFrame, publish);
     // Camera updates and level swaps must finish before we describe the frame Bevy will extract.
     app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, CaptureFrame);
@@ -80,6 +102,7 @@ pub(crate) struct Survey {
     ticks: u64,
     budget: u64,
     starting_bolts: Option<u32>,
+    starting_progress: Vec<StartingProgress>,
     level: i32,
     active: u64,
     recoveries: u32,
@@ -154,7 +177,16 @@ fn position(v: V3) -> V3 {
 }
 
 impl Survey {
-    pub(crate) fn take_starting_bolts(&mut self) -> Option<u32> { self.starting_bolts.take() }
+    pub(crate) fn apply_starting_state(&mut self, game: &mut GameState) {
+        if let Some(bolts) = self.starting_bolts.take() { game.bolts = bolts; }
+        for progress in self.starting_progress.drain(..) {
+            match progress {
+                StartingProgress::Mission(id) => game.mission_done(id),
+                StartingProgress::Scene(id) => game.scenes_seen[id] = true,
+                StartingProgress::Flag(id) => game.flags[id] = 1,
+            }
+        }
+    }
 
     pub(crate) fn has_route(&self) -> bool { self.route.is_some() }
 

@@ -172,6 +172,12 @@ Keep a separate run directory for each executable and clock.
 Run frame-exact while authoring, then repeat with the elapsed clock. Local
 runs record executable and extracted data hashes in `local-build.json`.
 
+For a named checkpoint case, `RC_QA_STARTING_PROGRESS` restores prerequisites
+witnessed in earlier gameplay. Use comma-separated entries such as
+`mission=3,scene=122,flag=41`. Match the new objective, any debit or item grant,
+and the return to play through normal input. The campaign audit counts these
+cases as focused coverage.
+
 While authoring a long local journey, `--journey-feed DIRECTORY` pauses the
 simulation at the end of each fragment. The `route_waiting` event records
 the reached step count. Write the whole fragment to a temporary file in the
