@@ -649,6 +649,13 @@ BRANCHES = {
         'RC_QA_TICKS': '105000', 'RC_QA_CAPTURE_EVERY': '480', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'dobbo-thug-leader.txt'),
     }, {9, 22}),
+    'dobbo-airborne-gun-camera': (9, {
+        'RC_HERO_AT': '480.15,487.9,422.5,1.57', 'RC_GIVE_ITEMS': '2,13,21,36,38,30,23',
+        'RC_QA_STARTING_PROGRESS': 'scene=95', 'RC_QA_TICKS': '3400', 'RC_QA_CAPTURE_EVERY': '16',
+        'RC_QA_JOURNEY': '1', 'RC_MOBY_TRACE': '0100', 'RC_MOBY_TRACE_EVERY': '6', 'RC_MOBY_PV': '18',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'dobbo-orbit-approach.txt')
+            + ';pad 0-35:stick .03947 -.89474,0-35:press CIRCLE,39:stick 0 0',
+    }, {9, 22}),
     'dobbo-transmission-purchase': (9, {
         'RC_HERO_AT': '316,590.3,394.05,-1.57', 'RC_GIVE_ITEMS': '2,21,38,30', 'RC_ITEM_ROWS': '30:60',
         'RC_QA_STARTING_BOLTS': '12000', 'RC_QA_TICKS': '17000',
@@ -1898,6 +1905,11 @@ MILESTONES = {
              match=dict(event='objective', level=9, row=5, done=True, initial=False)),
         dict(label='the victory scene unlocks Joba and returns field controls',
              match=dict(event='route_gate', level=9, label='dobbo-victory-controls-return')),
+    ],
+    'dobbo-airborne-gun-camera': [
+        dict(label='Giant Clank fires the first shots downward while the boss is outside the current view',
+             match=dict(event='actor', level=22, moby_class='0x0100', pvar_18=-1),
+             minimum=dict(tick=340), maximum=dict(tick=348)),
     ],
     'dobbo-transmission-purchase': [
         dict(label='Ratchet repairs the generator', match=dict(event='objective', level=9, row=3, done=True, initial=False)),

@@ -1,0 +1,9 @@
+# Approach the talker, then accept the Giant Clank fight in orbit.
+wait dobbo-talker-approach 1700 playable 9;
+walk 480.15 490.35 422.50;
+face 1.57;
+pad 0-19:stick 0 -0.6,20:stick 0 0;
+wait dobbo-orbit-trip-scene 5200 scene 99;
+wait dobbo-orbit-arrival 6500 playable 22;
+pad 0-5:press CROSS,28-35:press CROSS,58-63:press CROSS,95:stick 0 0;
+wait dobbo-giant-clank-control 250 playable 22
