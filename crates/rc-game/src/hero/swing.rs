@@ -18,7 +18,8 @@
 //!   the cones 0.785 (from the tumble 1.22 / 1.13)): a pendulum on a rope easing to the node's length
 //!   (`+0x68`[4], the spring `[0x24]` / `[0x28]` / `[0x2c]` or 0.025 / 0.33 / 0.183) under the jump's or fall's
 //!   gravity; a first push to 0.233 along the facing, the stick pumps it below the node after 40 ticks (up to
-//!   1/12), the speed capped at `[0xc]`; the body leans along the rope; the swing's sequence 0x35 timed to the
+//!   1/12), the speed capped at `[0xc]` unless `[0x10]` overrides it (L00 v2.00 `0x2c59f4`); the body leans along the
+//!   rope; the swing's sequence 0x35 timed to the
 //!   pendulum's period `π·sqrt(L/g)` at each turn. Letting go: the tumble 0x2c.
 //! * 0x8a / 0x8b: the pull (class 0x99d, `0x2c4340`): aimed while the hook flies (`0x18a93c` set by the hook), then
 //!   held still for 91 ticks.
@@ -46,7 +47,7 @@ pub struct Node {
     pub range: f32,
     pub drawn: bool,
     pub hidden: bool,
-    /// The hook nodes' pvars: `[0xc]` / `[0x10]` the speed caps, `[0x24]` / `[0x28]` / `[0x2c]` the rope's spring,
+    /// The hook nodes' pvars: `[0x10]` overrides the speed cap at `[0xc]`, `[0x24]` / `[0x28]` / `[0x2c]` the rope's spring,
     /// `[0x34]` keep the node's yaw; its yaw `+0xf8`.
     pub cap: f32,
     pub spring: [f32; 3],
@@ -342,7 +343,7 @@ impl Hero {
                 let s = &mut self.swing;
                 (s.first_push, s.rope_v, s.attached, s.turn_seq, s.push, s.heading_v) = (true, 0.0, false, 0, 0.0, 0.0);
                 s.rope_target = n.radius;
-                s.speed_cap = if n.cap != 0.0 { n.cap } else { n.kind };
+                s.speed_cap = n.cap;
                 s.spring = [0.025, 0.33, 0.183_333_34];
                 for i in 0..3 { if n.spring[i] != 0.0 { s.spring[i] = n.spring[i]; } }
                 s.heading = atan2(n.pos[0] - self.pos[0], n.pos[1] - self.pos[1]);

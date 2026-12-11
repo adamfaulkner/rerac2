@@ -1,6 +1,13 @@
-# Start on the second hook's ledge with the Swingshot. Steer around the cave
-# wall during the long glide and ride the lift after the transporter activates.
+include tabora-first-swingshot.txt
+
+walk 541.0 198.2 70;
+walk 542.1 201.9 70;
+walk 544.5 202.0 70;
+walk 547.3 202.05 70;
+walk 550.1 201.6 70;
+face 1.08;
+# Drop before opening the Heli-Pack to clear the cave wall.
 pad 62:stick 0 0;
-pad 0-69:press CIRCLE,30-204:stick .18 -1,205-584:stick -.32 -1,585-900:stick .15 -1,86-899:press CROSS,901:stick 0 0;
+pad 0-69:press CIRCLE,30-204:stick .18 -1,205-584:stick -.32 -1,585-900:stick .15 -1,123-899:press CROSS,901:stick 0 0;
 wait tabora-dobbo-unlocked 2400 planet 9;
 wait tabora-desert-arrival 2300 location 562.9 271.2 170.4 3.4

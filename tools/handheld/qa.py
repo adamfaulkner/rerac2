@@ -444,6 +444,11 @@ BRANCHES = {
         'RC_QA_TICKS': '1500', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-water-tunnel.txt'),
     }, {4}),
+    'barlow-machinery-swing-transfer': (4, {
+        'RC_HERO_AT': '202.8467,466.2689,58.984375,1.284', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_TICKS': '1800', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-machinery-swing-transfer.txt'),
+    }, {4}),
     'barlow-ruined-machinery': (4, {
         'RC_HERO_AT': '338.5,367.5,63.0,1.5708', 'RC_QA_TICKS': '7200',
         'RC_QA_CAPTURE_EVERY': '32', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -499,7 +504,7 @@ BRANCHES = {
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-first-swingshot.txt'),
     }, {8}),
     'tabora-native-tunnel-exit': (8, {
-        'RC_HERO_AT': '550.0,201.55,70,1.08', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
         'RC_QA_TICKS': '4200', 'RC_QA_CAPTURE_EVERY': '14', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-native-tunnel-exit.txt'),
     }, {8}),
@@ -1489,6 +1494,14 @@ MILESTONES = {
              match=dict(event='route_gate', level=4, label='barlow-tunnel-dry-landing')),
         dict(label='Ratchet walks through the exit after surfacing',
              match=dict(event='route_gate', level=4, label='barlow-beyond-water-tunnel')),
+    ],
+    'barlow-machinery-swing-transfer': [
+        dict(label='the second wheel carries Ratchet to the Swingshot approach',
+             match=dict(event='route_gate', level=4, label='barlow-second-wheel-at-swing-stop')),
+        dict(label='Ratchet keeps enough momentum to transfer between the anchors and land',
+             match=dict(event='route_gate', level=4, label='barlow-swing-transfer-dry-landing')),
+        dict(label='Ratchet walks beyond the Swingshot landing',
+             match=dict(event='route_gate', level=4, label='barlow-past-second-wheel-swing')),
     ],
     'barlow-ruined-machinery': [
         dict(label='the ruined machinery objective completes',
