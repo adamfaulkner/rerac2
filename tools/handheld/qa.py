@@ -450,10 +450,17 @@ BRANCHES = {
     }, {4}),
     'barlow-swingshot-ferry-summon': (4, {
         'RC_HERO_AT': '237.1,438.25,58.9375,-2.73', 'RC_GIVE_ITEMS': '2,13',
-        'RC_QA_TICKS': '1000', 'RC_QA_CAPTURE_EVERY': '32', 'RC_QA_JOURNEY': '1',
+        'RC_QA_TICKS': '1800', 'RC_QA_CAPTURE_EVERY': '32', 'RC_QA_JOURNEY': '1',
         'RC_MOBY_TRACE': '00d0,00d1,09bd', 'RC_MOBY_TRACE_EVERY': '8',
         'RC_QA_ROUTE': 'pad 0-108:press CIRCLE,109:stick 0 0;'
-                       'wait barlow-second-ferry-summoned 180 actor 09bd 355 6',
+                       'wait barlow-second-ferry-summoned 180 actor 09bd 355 6;'
+                       'wait barlow-second-ferry-at-near-dock 480 actor 09bd 355 4;'
+                       'jump 231.9 436.1 60.25 3.3 high;'
+                       'wait barlow-second-ferry-aboard 120 on-actor 09bd 355;'
+                       'wait barlow-second-ferry-at-far-dock 850 actor 09bd 355 3;'
+                       'wait barlow-second-ferry-ridden 200 location 220.7 430.75 61.0 4.6;'
+                       'jump 217.5 429.0 58.94 2.6 high;'
+                       'wait barlow-second-ferry-far-bank 120 location 217.7 429.09 58.94 2.0',
     }, {4}),
     'barlow-water-tunnel': (4, {
         'RC_HERO_AT': '217.6882,429.09045,59.0,-2.676', 'RC_GIVE_ITEMS': '2,13',
@@ -1633,6 +1640,12 @@ MILESTONES = {
     'barlow-swingshot-ferry-summon': [
         dict(label='firing immediately after equipping the Swingshot summons the second ferry',
              match=dict(event='route_gate', level=4, label='barlow-second-ferry-summoned')),
+        dict(label='Ratchet lands aboard the summoned ferry',
+             match=dict(event='route_gate', level=4, label='barlow-second-ferry-aboard')),
+        dict(label='The ferry carries Ratchet to the far dock',
+             match=dict(event='route_gate', level=4, label='barlow-second-ferry-ridden')),
+        dict(label='Ratchet dismounts on the far bank',
+             match=dict(event='route_gate', level=4, label='barlow-second-ferry-far-bank')),
     ],
     'barlow-water-tunnel': [
         dict(label='Ratchet clears the ledge from deep water',
