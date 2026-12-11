@@ -148,6 +148,9 @@ Any other row without a witness still blocks completion. Focused replays
 may model an earned loadout or start near an encounter. An objective is
 credited when it changes to complete during play. An objective already
 complete at boot supplies context only.
+The audit credits a passing replay only after its remaining route gates pass.
+It still records objectives observed before a later failure so they can guide
+the next replay.
 
 Run independent planet cases with `--offscreen --frame-exact --jobs 3`
 while the journey runs in its own process. Use a named case for each mission
