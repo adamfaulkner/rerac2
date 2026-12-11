@@ -1,0 +1,22 @@
+# Use the Swingshot and Heli-Pack to cross the first machinery gap.
+pad 36:stick 0 0;
+pad 0-48:press CIRCLE,24-107:stick 0 -1,69-110:press CROSS,130:stick 0 0;
+wait barlow-first-machinery-hook-crossed 175 location 304.1 352.0 56.1 4.0;
+
+# Break the crates to open the run-up and line up the next hook.
+walk 302.3 352.55 56.05;
+walk 301.05 352.71 56.125;
+face 2.93;
+pad 0-5:press SQUARE,24-29:press SQUARE,49-54:press SQUARE,95:stick 0 0;
+walk 299.56 354.29 56.65;
+face 2.466;
+pad 36:stick 0 0;
+pad 0-5:press SQUARE,24-29:press SQUARE,49-54:press SQUARE,95:stick 0 0;
+walk 297.78 355.53 56.75;
+face 2.466;
+pad 22:stick 0 0;
+
+# Release the next hook over the far ledge and continue on foot.
+pad 0-52:press CIRCLE,24-105:stick 0 -1,72-111:press CROSS,125:stick 0 0;
+wait barlow-second-machinery-hook-crossed 200 location 283.2 368.8 56 4.5;
+walk 281.5 372.0 56
