@@ -8,10 +8,10 @@ menu 2-5:press CROSS,30:stick 0 0;
 menu 2-6:press TRIANGLE,23-27:press TRIANGLE,44:stick 0 0;
 pad 38:stick 0 0;
 
-# Catch both targets, then delay the glide until the second release carries Ratchet forward.
+# Catch both targets, hold the second swing through its forward arc, then glide.
 face 0.30;
 pad 32:stick 0 0;
 face 1.72;
 pad 0-72:press CIRCLE,32-68:stick 0 -0.65,73:stick 0 0;
-pad 0-52:press CIRCLE,18-52:stick 0 -1,53-112:stick 0 -1,71-116:press CROSS,117:stick 0 0;
-wait yeedil-double-swingshot-landing 150 location 434.4 227.2 101.05 1.3
+pad 0-64:press CIRCLE,18-120:stick 0 -1,79-125:press CROSS,126:stick 0 0;
+wait yeedil-double-swingshot-landing 150 location 435.8 227.1 101.05 1.3

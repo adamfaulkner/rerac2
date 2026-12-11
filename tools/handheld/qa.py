@@ -707,7 +707,7 @@ BRANCHES = {
             'wait notak-thermanator-in-hand 100 actor 0fb0 -1 2;'
             'face 2.35;pad 0-180:press CIRCLE,200:stick 0 0;'
             'wait notak-wharf-water-freezes 90 actor 0fb2 650 2;'
-            'wait notak-wharf-ice-settles 160 actor 0fb2 650 1;'
+            'wait notak-wharf-ice-settles 160 frozen 0fb2 650;'
             'walk 293.5 265.9 50.5;'
             'wait notak-standing-on-the-ice 120 location 293.5 265.9 50.5 .7'
         ),
@@ -783,6 +783,19 @@ BRANCHES = {
         'RC_HERO_AT': '401.1365,344.38995,106.095726,1.60', 'RC_GIVE_ITEMS': '3,13,27,37,55',
         'RC_QA_TICKS': '3600', 'RC_QA_CAPTURE_EVERY': '35', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'yeedil-receiver-combat.txt'),
+    }, {20}),
+    'yeedil-laboratory-teleporter': (20, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '425.89,345.42,104.03125,1.57',
+        'RC_QA_TICKS': '1000', 'RC_QA_CAPTURE_EVERY': '4', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': (
+            'wait yeedil-telepad-approach 160 playable 20;'
+            'walk 425.74 347.07 104.05;wait yeedil-telepad-supported 90 on-actor 0c60 302;'
+            'pad 4-9:press TRIANGLE,10:stick 0 0;'
+            'wait yeedil-telepad-arrival 500 location 746.83 506.0 376.7 3.5;'
+            'wait yeedil-telepad-fade-out-finished 180 actor 0c60 303 4;'
+            'walk 746.83 509.15 376.64;'
+            'wait yeedil-laboratory-corridor-reached 90 location 746.83 509.15 376.64 .7'
+        ),
     }, {20}),
     'yeedil-laboratory-cinematic': (20, {
         'RC_HERO_AT': '702,595,386.15,3.14',
@@ -1981,6 +1994,15 @@ MILESTONES = {
         dict(label='the possessed Receiver Bot defeats a Protopet with its gun',
              match=dict(event='route_gate', level=20, label='yeedil-west-first-protopet-defeated')),
     ],
+    'yeedil-laboratory-teleporter': [
+        dict(label='the first laboratory view is near Ratchet and covered by the fade',
+             match=dict(event='view', level=20, variant=1, first_view_in_chunk=True, screen_transition=True),
+             maximum=dict(eye_distance=8.0)),
+        dict(label='Ratchet can leave the laboratory teleporter after the fade',
+             match=dict(event='view', level=20, variant=1, screen_transition=False),
+             position=dict(at=[746.83, 509.15, 376.64], radius=.7),
+             maximum=dict(eye_distance=8.0)),
+    ],
     'yeedil-laboratory-cinematic': [
         dict(label='entering the laboratory completes the headquarters objective',
              match=dict(event='objective', level=20, row=1, done=True, initial=False)),
@@ -2684,6 +2706,7 @@ def read_events(lines):
     level = None
     recovered_at = None
     last_bolts = None
+    last_view_variant = None
     for line in lines:
         if line.startswith(EVENT):
             event = json.loads(line[len(EVENT):])
@@ -2691,6 +2714,7 @@ def read_events(lines):
                 level = event['level']
                 recovered_at = None
                 last_bolts = None
+                last_view_variant = None
             elif event['event'] == 'progress':
                 bolts = event['bolts']
                 if last_bolts is not None:
@@ -2702,6 +2726,10 @@ def read_events(lines):
                 event['eye_distance'] = math.dist(event['pos'], event['eye'])
                 if recovered_at is not None:
                     event['ticks_since_recovery'] = event['tick'] - recovered_at
+                variant = event.get('variant')
+                if last_view_variant is not None and variant != last_view_variant:
+                    event['first_view_in_chunk'] = True
+                last_view_variant = variant
             yield event
         elif level is not None and (match := ACTOR_TRACE.match(line)):
             values = match.groupdict()
@@ -2813,6 +2841,8 @@ def inspect_case(folder, returncode, log):
                   review=review, capture_count=len(filenames), checkpoints=checkpoint_coverage(events, case['env']))
     if guided:
         result['route_gates'] = [event for event in events if event['event'] == 'route_gate']
+        result['route_blocks'] = [event for event in events if event['event'] in ('route_blocked', 'route_miss')]
+        result['route_recoveries'] = [event for event in events if event['event'] == 'recover']
         accepted = [event for event in events if event['event'] in ('route_append', 'route_retry')]
         retries = [event for event in accepted if event['event'] == 'route_retry']
         if retries:
@@ -3026,12 +3056,24 @@ def report(args):
                 failures.append('sky pan is missing the frames that expose polygon edges')
             elif sum(strength > 8.0 for strength in sky_edges) >= 3:
                 failures.append('hard polygon edges in the sky during the pan')
+        near_budget = [
+            gate for gate in result.get('route_gates', [])
+            if not gate.get('fixed_delay') and gate.get('budget_ticks', 0) > 0
+            and gate['elapsed_ticks'] * 4 >= gate['budget_ticks'] * 3
+        ]
+        review = result['review'].copy()
+        if near_budget:
+            review.append(f'{len(near_budget)} gates used at least 75% of their time allowance')
         row = dict(case=case.name, cells=result['coverage'].get('cells', 0), frames=len(tiles),
                    milestones=result.get('milestones'),
                    checkpoints_reached=sum(point['reached_tick'] is not None for point in checkpoints),
                    checkpoints_found=len(checkpoints),
                    suspects=suspects, temporal_render=temporal,
-                   failures=failures, review=result['review'])
+                   failures=failures, review=review)
+        if 'route_gates' in result:
+            row['route_difficulty'] = dict(near_budget=near_budget, blocks=result.get('route_blocks', []),
+                                           recoveries=result.get('route_recoveries', []),
+                                           corrections=len(result.get('route_retries', [])))
         if check_ladder:
             row['ladder_frames'] = ladder_frames
         rows.append(row)

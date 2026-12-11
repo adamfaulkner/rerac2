@@ -1,7 +1,7 @@
 # Freeze the pool and cross into the wharf factory.
 face 2.35;
 pad 0-180:press CIRCLE,200:stick 0 0;
-wait notak-wharf-pool-settles 160 actor 0fb2 650 1;
+wait notak-wharf-pool-frozen 160 frozen 0fb2 650;
 walk 293.5 265.9 50.5;
 walk 290.8 268 50.5;
 walk 286.3 272.4 50.5;

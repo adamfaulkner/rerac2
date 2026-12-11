@@ -6,7 +6,7 @@
 //! Its pvars: the partner `+0` (a moby index; −1: none, it never sends), the other partner `+4` used once the mission
 //! `+0xc` is done, the mission `+8` it waits for (−1: none), the prompt `+0x10` ([`prompt_text`]), the arms
 //! `+0x14..+0x1c`, the arms' reach `+0x20` and tilt `+0x24` (their speeds `+0x28` / `+0x2c`), the beam `+0x34`, the
-//! chunk `+0x38` it sends into (−1: none; −1 on Maktar) and `+0x40`, the white `+0x3c`.
+//! chunk `+0x38` it sends into (−1: none; −1 on Maktar) and `+0x40`, the fade `+0x3c`.
 //!
 //! * **0** its arms made (`0x4125a0`: three 0x0c61 at its place, draw distance 0x40, its mode, a third of a turn
 //!   apart) and placed ([`place_arms`], `0x412448`), 1.
@@ -21,18 +21,17 @@
 //!   its way (`0x2bd368`), the partner powers down (4: its arms out, the beam from 0, its sound 1), and this pad is
 //!   back at 1 with its beam full and its arms in; with a chunk, 5.
 //! * **4** the beam (drawn) grows back to 1.95 by 1/15, then the arms tilt down and come in (eased to 0), 1.
-//! * **5** (into a chunk) the white `+0x3c` from 1 down by 0.02 a tick; past −0.2 the partner arrives (6), the chunk
+//! * **5** (into a chunk) the fade `+0x3c` from 1 down by 0.02 a tick; past −0.2 the partner arrives (6), the chunk
 //!   switch (`0x3082e0(+0x38, +0x40)`, crate::moby::Ctx::switch_chunk: its music track `+0x40`, 0 when negative), Ratchet on the partner 0.2 up standing still (0x6f),
-//!   1. **6** (arriving from a chunk) its arms out, the white up by 0.02 to 1.2, then Ratchet idle (`0x2cc330`), its
-//!   sound 1, 4.
+//!   1. **6** (arriving from a chunk) its arms out, the fade up by 0.02 to 1.2, then Ratchet idle (`0x2cc330`), its
+//!   sound 1, 4. Both states darken the screen by `1 − clamp(fade, 0, 1)` (`0x412c78`).
 //!
 //! Each tick its arms take its mode's 0x80 bit (hidden with it). The flash: the beam's draw (`0x4126b0`) sets the
 //! white fade (`$gp+0x3ff4`) to `(0.2 − beam)·5` (at least 0) while the beam is under 1.15 and the pad has no chunk;
 //! it is set here where the draw is asked for, after the beam's step.
 //!
 //! Not ported: the beam's draw itself (`0x4126b0`: four bands of light over the pad, with Ratchet's shrink
-//! `0x18be40..` / `0x18c320` and his pull to its middle `0x189f20`), the white's draw `0x412c78` of the states 5 and
-//! 6, the arms' lighting (`+0x38` from Ratchet's moby), the cutscene lock `0x18c0d5` while the beam is out, the
+//! `0x18be40..` / `0x18c320` and his pull to its middle `0x189f20`), the arms' lighting (`+0x38` from Ratchet's moby), the cutscene lock `0x18c0d5` while the beam is out, the
 //! prompt texts of the other levels' copies (L02's switch is used).
 
 use crate::hero::physics::{add, add_rot, approach, ease, set_len};
@@ -64,7 +63,7 @@ mod pv {
     pub const TILT_V: usize = 0x2c;
     pub const BEAM: usize = 0x34;
     pub const CHUNK: usize = 0x38;
-    pub const WHITE: usize = 0x3c;
+    pub const FADE: usize = 0x3c;
     /// The music track the chunk switch starts.
     pub const TRACK: usize = 0x40;
 }
@@ -216,6 +215,7 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                     if let Some(p) = usize::try_from(to).ok().filter(|&p| p < w.mobys.len()) {
                         let (at, rot) = (w.mobys[p].pos, w.mobys[p].rot);
                         ctx.hero.teleport([at[0], at[1], at[2] + 0.2], rot);
+                        ctx.game.cameras.reset();
                         ctx.hero.request_state(0, true);
                         let pm = &mut w.mobys[p];
                         pm.state = 4;
@@ -261,13 +261,14 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         5 => {
             arms_placed = false;
             let m = &mut w.mobys[id];
-            if m.first() { m.set_pv_f(pv::WHITE, 1.0); }
-            let white = m.pv_f(pv::WHITE) - 0.02;
-            m.set_pv_f(pv::WHITE, white);
-            if white <= -0.2 {
+            if m.first() { m.set_pv_f(pv::FADE, 1.0); }
+            let fade = m.pv_f(pv::FADE) - 0.02;
+            m.set_pv_f(pv::FADE, fade);
+            ctx.game.fade_black = 1.0 - fade.clamp(0.0, 1.0);
+            if fade <= -0.2 {
                 let to = usize::try_from(m.pv_i(pv::PARTNER)).ok().filter(|&p| p < w.mobys.len());
                 let chunk = w.mobys[id].pv_i(pv::CHUNK);
-                if let Some(p) = to { w.mobys[p].state = 6; }
+                if let Some(p) = to { w.mobys[p].set_state(6, -1); }
                 let m = &mut w.mobys[id];
                 m.state = 1;
                 m.set_pv_f(pv::BEAM, BEAM_FULL);
@@ -278,6 +279,7 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 if let Some(p) = to {
                     let (at, rot) = (w.mobys[p].pos, w.mobys[p].rot);
                     ctx.hero.teleport([at[0], at[1], at[2] + 0.2], rot);
+                    ctx.game.cameras.reset();
                     ctx.hero.request_state(0x6f, true);
                 }
                 place_arms(w, id, ctx);
@@ -291,12 +293,13 @@ pub fn update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 m.set_pv_f(pv::REACH, 1.0);
                 m.set_pv_f(pv::TILT, 1.0);
                 place_arms(w, id, ctx);
-                w.mobys[id].set_pv_f(pv::WHITE, 0.0);
+                w.mobys[id].set_pv_f(pv::FADE, 0.0);
             }
             let m = &mut w.mobys[id];
-            let white = m.pv_f(pv::WHITE) + 0.02;
-            m.set_pv_f(pv::WHITE, white);
-            if 1.2 <= white {
+            let fade = m.pv_f(pv::FADE) + 0.02;
+            m.set_pv_f(pv::FADE, fade);
+            ctx.game.fade_black = 1.0 - fade.clamp(0.0, 1.0);
+            if 1.2 <= fade {
                 ctx.hero.request_state(0, true);
                 m.state = 4;
                 for o in [pv::REACH_V, pv::TILT_V, pv::BEAM] { m.set_pv_i(o, 0); }
