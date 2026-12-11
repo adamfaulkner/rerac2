@@ -73,6 +73,7 @@ enum Condition {
     Flag { index: usize, mask: u8 },
     Scene(usize),
     Actor { class: i16, placement: i32, witness: ActorWitness },
+    ActorsNear { class: i16, count: usize, radius: f32 },
     Location { centre: V3, radius: f32 },
     Hanging { centre: V3, radius: f32 },
     RailAt { rail: usize, centre: V3, radius: f32 },
@@ -123,6 +124,14 @@ impl Condition {
                 placement: placement.parse()?,
                 witness: if kind == "dynamo-lock" { ActorWitness::DynamoLocked } else { ActorWitness::TractorLocked },
             },
+            ["actors-near", count, class, radius] => {
+                let class = i16::from_str_radix(class.trim_start_matches("0x"), 16)?;
+                let count: usize = count.parse()?;
+                let radius: f32 = radius.parse()?;
+                anyhow::ensure!(count > 0 && radius.is_finite() && radius > 0.0,
+                    "Route actor count and radius must be positive and the radius must be finite");
+                Self::ActorsNear { class, count, radius }
+            }
             ["crane-at", placement, x, y, radius] => {
                 let centre: V3 = [x.parse()?, y.parse()?, 0.0];
                 let radius: f32 = radius.parse()?;
@@ -190,6 +199,11 @@ impl Condition {
                             && super::horizontal(m.pos, centre) <= radius && len(m.pv_v(CRANE_VELOCITY)) < 0.02,
                     }
                 })
+            }),
+            Self::ActorsNear { class, count, radius } => traversing && play.mobys.as_ref().is_some_and(|mobys| {
+                mobys.world.mobys.iter()
+                    .filter(|m| m.o_class == class && m.state < 0x80 && dist(play.hero.pos, m.pos) <= radius)
+                    .take(count).count() == count
             }),
             Self::Location { centre, radius } => traversing && play.hero.hp > 0 && !play.hero.damage.dead
                 && play.hero.grounded() && dist(centre, play.hero.pos) <= radius,
@@ -1020,6 +1034,12 @@ mod tests {
         let aim = Route::parse("aim inspector 1800 actor-ahead 09bc 341 11").unwrap();
         assert!(matches!(aim.steps[0], Step::Wait { input: WaitInput::Aim, .. }));
         assert!(Route::parse("aim inspector 1800 actor 09bc 341 2").is_err());
+        let escorts = Route::parse("wait escorts-arrive 900 actors-near 2 0964 4").unwrap();
+        assert!(matches!(escorts.steps[0], Step::Wait {
+            condition: Condition::ActorsNear { class: 0x0964, count: 2, radius: 4.0 }, ..
+        }));
+        assert!(Route::parse("wait escorts-arrive 900 actors-near 0 0964 4").is_err());
+        assert!(Route::parse("wait escorts-arrive 900 actors-near 2 0964 NaN").is_err());
         let magnetic = Route::parse("walk-surface 273.5 201.26 115.8; jump-surface 273.5 202.8 115.8 0.9 single").unwrap();
         assert!(matches!(magnetic.steps[0], Step::Walk { along_surface: true, .. }));
         assert!(matches!(magnetic.steps[1], Step::Jump { along_surface: true, timing: JumpTiming::Single, .. }));

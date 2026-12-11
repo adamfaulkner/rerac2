@@ -27,6 +27,7 @@ pad 0-38:press TRIANGLE,10:press RIGHT,18:press DOWN,90:stick 0 0;
 wait second-bridge-terminal-sentry-east 1300 actor 0ffd 741 253;
 wait second-bridge-terminal-sentry-west 1300 actor 0ffd 742 253;
 wait microbot-slot-ready 100 actor 0ef9 517 2;
+wait second-bridge-microbots-across 900 actors-near 2 0964 4.2;
 walk 218.21 334.2 133.0;
 pad 0-38:press TRIANGLE,10:press DOWN,18:press LEFT,90:stick 0 0;
 wait microbots-open-exit 1200 actor 0ef9 517 4;
