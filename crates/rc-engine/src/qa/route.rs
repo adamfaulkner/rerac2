@@ -75,6 +75,7 @@ enum Condition {
     Location { centre: V3, radius: f32 },
     Hanging { centre: V3, radius: f32 },
     RailAt { rail: usize, centre: V3, radius: f32 },
+    BikeAt { laps: i32, centre: V3, radius: f32 },
     TravelMenu,
 }
 
@@ -142,6 +143,15 @@ impl Condition {
                     "Route rail needs finite coordinates and a positive radius");
                 Self::RailAt { rail: rail.parse()?, centre, radius }
             }
+            ["bike-at", laps, x, y, z, radius] => {
+                let laps: i32 = laps.parse()?;
+                let centre: V3 = [x.parse()?, y.parse()?, z.parse()?];
+                let radius: f32 = radius.parse()?;
+                anyhow::ensure!((0..=2).contains(&laps), "Route bike needs zero to two completed laps");
+                anyhow::ensure!(centre.iter().all(|n| n.is_finite()) && radius.is_finite() && radius > 0.0,
+                    "Route bike needs finite coordinates and a positive radius");
+                Self::BikeAt { laps, centre, radius }
+            }
             ["travel-menu"] => Self::TravelMenu,
             _ => anyhow::bail!("Invalid route condition {words:?}"),
         })
@@ -187,6 +197,11 @@ impl Condition {
             Self::RailAt { rail, centre, radius } => traversing && play.hero.hp > 0 && !play.hero.damage.dead
                 && matches!(play.hero.state, 0x27 | 0x2a) && play.hero.grind.path == rail
                 && dist(centre, play.hero.pos) <= radius,
+            Self::BikeAt { laps, centre, radius } => traversing && play.mobys.as_ref().is_some_and(|mobys| {
+                let world = &mobys.world;
+                world.race.lap == laps && play.hero.vehicle.moby.and_then(|id| world.mobys.get(id))
+                    .is_some_and(|m| m.o_class == race::BIKE && m.state == 2 && m.timer == 5 && dist(centre, m.pos) <= radius)
+            }),
             Self::TravelMenu => game.travel.phase == Phase::Menu,
         }
     }
@@ -942,6 +957,12 @@ mod tests {
         let race = Route::parse("race finish 17000 actor 0bbc 423 3").unwrap();
         assert!(matches!(race.steps[0], Step::Wait { input: WaitInput::Race, .. }));
         assert!(Route::parse("race finish 0 actor 0bbc 423 3").is_err());
+        let bike = Route::parse("race tunnel 2300 bike-at 1 839 456 525 1.5").unwrap();
+        assert!(matches!(bike.steps[0], Step::Wait { input: WaitInput::Race,
+            condition: Condition::BikeAt { laps: 1, radius: 1.5, .. }, ..
+        }));
+        assert!(Route::parse("race tunnel 2300 bike-at 3 839 456 525 1.5").is_err());
+        assert!(Route::parse("wait tunnel 100 bike-at 0 839 456 525 NaN").is_err());
         assert!(Route::parse("wait first-lock 120 dynamo-lock 0cb5 635").is_ok());
         let tractor = Route::parse("wait battery-gripped 30 tractor-lock 0fc6 624").unwrap();
         assert!(matches!(tractor.steps[0], Step::Wait { condition: Condition::Actor {
