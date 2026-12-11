@@ -1,10 +1,6 @@
-# Collect the reward and use the results screen to open the galaxy map.
-wait feltzin-assault-reward 5500 flag 97;
-pad 8-13:press TRIANGLE,52-58:press TRIANGLE,85:stick 0 0;
-wait feltzin-destination-map 400 travel-menu;
+include feltzin-travel-to-notak.txt
 
-# Use normal travel to Notak and descend from the landing.
-travel feltzin-to-notak 5000 playable 6;
+# Descend from the landing to the lower wharf.
 walk 267.50 174.3 58.25;
 jump 271.15 181.3 50.0 7.8 long;
 wait notak-lower-wharf-safe 120 location 269.6 188.45 50.27 1.2;

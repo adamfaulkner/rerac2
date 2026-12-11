@@ -1,0 +1,30 @@
+# Board the factory lift from the upper corridor and ride to the lower exit.
+walk 333.55 340.0 69;
+walk 333.25 335.5 69;
+walk 328.8 333.5 69;
+walk 323.9 329.55 69;
+walk 323.95 327.33 69;
+wait barlow-factory-exit-lift-ready 350 actor 09ea 360 1;
+walk 324.03 327.1 69.0;
+jump 324.18 324.86 68.80 2.2 high;
+wait barlow-factory-exit-lift-aboard 160 on-actor 09ea 360;
+wait barlow-factory-exit-lift-below 450 location 324.18 324.86 57.1 .72;
+
+# Leave the factory, then jump onto the raised ship landing pad.
+jump 321.1 324.7 56.0 2.3 high;
+walk 319.3 324.9 56;
+walk 316.0 323.3 56;
+walk 311.0 322.8 56;
+walk 306.45 320.9 56;
+walk 306.45 316.4 54.6;
+walk 306.4 313.5 53.5;
+walk 306.0 310.8 52.5;
+walk 304.35 307.7 51;
+walk 309.6 307.65 50;
+walk 312.05 308.44 50;
+jump 315.25 308.65 52.43 1.85 high;
+
+# Open the galaxy map through the parked ship and select Feltzin.
+pad 12-18:press TRIANGLE,42-48:press TRIANGLE,76:stick 0 0;
+wait barlow-ship-map-open 950 travel-menu;
+travel barlow-to-feltzin 4200 playable 5

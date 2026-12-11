@@ -1,0 +1,7 @@
+# Collect the reward and use the results screen to open the galaxy map.
+wait feltzin-assault-reward 6500 flag 97;
+pad 8-13:press TRIANGLE,52-58:press TRIANGLE,85:stick 0 0;
+wait feltzin-destination-map 400 travel-menu;
+
+# Use normal travel to Notak and verify the landing.
+travel feltzin-to-notak 5000 playable 6
