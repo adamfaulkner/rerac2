@@ -86,11 +86,16 @@ enum ActorWitness {
     State(u8),
     Ahead(f32),
     Supporting,
+    WheelDock { centre: V3, radius: f32, ticks_left: i32 },
+    WheelSupporting,
     DynamoLocked,
     TractorLocked,
     CraneAt { centre: V3, radius: f32 },
 }
 
+const WHEEL_CLASS: i16 = 0x0968;
+const WHEEL_PLATFORM_CLASS: i16 = 0x0969;
+const WHEEL_STOP_TIMER: usize = 0x1c;
 const CRANE_CLASS: i16 = 0x094a;
 const CRANE_VELOCITY: usize = 0xe0;
 
@@ -129,6 +134,23 @@ impl Condition {
                 class: i16::from_str_radix(class.trim_start_matches("0x"), 16)?,
                 placement: placement.parse()?,
                 witness: ActorWitness::Supporting,
+            },
+            ["wheel-dock", placement, x, y, z, radius, ticks_left] => {
+                let centre: V3 = [x.parse()?, y.parse()?, z.parse()?];
+                let radius: f32 = radius.parse()?;
+                let ticks_left = ticks_left.parse()?;
+                anyhow::ensure!(centre.iter().all(|n| n.is_finite()) && radius.is_finite()
+                    && radius > 0.0 && ticks_left > 0, "Route wheel dock needs a finite location, positive radius and time");
+                Self::Actor {
+                    class: WHEEL_CLASS,
+                    placement: placement.parse()?,
+                    witness: ActorWitness::WheelDock { centre, radius, ticks_left },
+                }
+            }
+            ["on-wheel", placement] => Self::Actor {
+                class: WHEEL_CLASS,
+                placement: placement.parse()?,
+                witness: ActorWitness::WheelSupporting,
             },
             ["actors-near", count, class, radius] => {
                 let class = i16::from_str_radix(class.trim_start_matches("0x"), 16)?;
@@ -189,6 +211,11 @@ impl Condition {
                         ActorWitness::State(state) => m.state == state,
                         ActorWitness::Supporting => traversing && play.hero.grounded()
                             && play.hero.ground_moby == Some(m.index),
+                        ActorWitness::WheelDock { centre, radius, ticks_left } =>
+                            traversing && m.state == 2 && m.pv_i(WHEEL_STOP_TIMER) >= ticks_left
+                                && wheel_platforms(&mobys.world, m).any(|platform| dist(platform.pos, centre) <= radius),
+                        ActorWitness::WheelSupporting => traversing && play.hero.grounded()
+                            && wheel_platforms(&mobys.world, m).any(|platform| play.hero.ground_moby == Some(platform.index)),
                         ActorWitness::Ahead(range) => {
                             let toward = sub(m.pos, play.hero.pos);
                             let distance = len(toward);
@@ -228,6 +255,16 @@ impl Condition {
             Self::TravelMenu => game.travel.phase == Phase::Menu,
         }
     }
+}
+
+fn wheel_platforms<'a>(
+    world: &'a rc_game::moby::MobyWorld,
+    wheel: &'a rc_game::moby::Moby,
+) -> impl Iterator<Item = &'a rc_game::moby::Moby> {
+    (0..4).filter_map(|joint| {
+        let index = usize::try_from(wheel.pv_i(joint * 4)).ok()?;
+        world.mobys.get(index).filter(|platform| platform.o_class == WHEEL_PLATFORM_CLASS)
+    })
 }
 
 #[derive(Debug)]

@@ -311,9 +311,12 @@ the animation hangs before a target moves.
 `barlow-water-tunnel` dives from the far ferry dock, swims through the tube
 and jumps onto the dry exit. Check that Ratchet can walk past the lip after
 surfacing. The swimming animation alone cannot confirm a clear exit.
-`barlow-machinery-swing-transfer` takes the second wheel and catches the next
-Swingshot anchor in midair. Check the dry landing and track how far the
-swing travels. An attached hook can still lose the momentum needed to cross.
+`barlow-machinery-swing-transfer` waits for a platform at the boarding dock
+with enough time left to jump. Use `wheel-dock` to check the position of a
+platform and the remaining stop time, and `on-wheel` to check that one of
+the wheel’s platforms supports Ratchet. `barlow-wheel-after-short-stop`
+arrives near the end of a stop and waits for the next one. Both cases catch
+the Swingshot anchor in midair and check the dry landing and onward walk.
 `joba-hoverbike-course` uses separate
 divider lines for each lap, takes the lower tunnel and clears the outer mine.
 It checks the first-place flag, completed objective and Charge Boots award.

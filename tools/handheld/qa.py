@@ -477,6 +477,12 @@ BRANCHES = {
         'RC_QA_TICKS': '1800', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-machinery-swing-transfer.txt'),
     }, {4}),
+    'barlow-wheel-after-short-stop': (4, {
+        'RC_HERO_AT': '202.8467,466.2689,58.984375,1.284', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_TICKS': '2250', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': 'pad 242:stick 0 0;' + read_route(HERE / 'qa_routes' / 'barlow-machinery-swing-transfer.txt'),
+        'RC_MOBY_TRACE': '0968,0969', 'RC_MOBY_TRACE_EVERY': '30', 'RC_MOBY_PV': '1c',
+    }, {4}),
     'barlow-third-wheel-ferry': (4, {
         'RC_HERO_AT': '278.39108,531.6078,58.828125,-0.65', 'RC_GIVE_ITEMS': '2,13',
         'RC_QA_TICKS': '3300', 'RC_QA_CAPTURE_EVERY': '60', 'RC_QA_JOURNEY': '1',
@@ -1660,6 +1666,8 @@ MILESTONES = {
              match=dict(event='route_gate', level=4, label='barlow-second-machinery-hook-crossed')),
     ],
     'barlow-machinery-swing-transfer': [
+        dict(label='Ratchet boards a platform on the second wheel',
+             match=dict(event='route_gate', level=4, label='barlow-second-wheel-ground-contact')),
         dict(label='the second wheel carries Ratchet to the Swingshot approach',
              match=dict(event='route_gate', level=4, label='barlow-second-wheel-at-swing-stop')),
         dict(label='Ratchet keeps enough momentum to transfer between the anchors and land',
@@ -2375,6 +2383,8 @@ MILESTONES = {
              minimum=dict(tick=144), maximum=dict(eye_distance=3.8)),
     ],
 }
+
+MILESTONES['barlow-wheel-after-short-stop'] = MILESTONES['barlow-machinery-swing-transfer']
 
 MILESTONES['jamming-array-west-to-fourth'] = [
     *MILESTONES['jamming-array-west-pads'],
