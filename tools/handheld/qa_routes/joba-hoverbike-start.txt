@@ -1,0 +1,5 @@
+wait joba-race-introduction 7500 actor 0b7c 276 3;
+wait joba-race-instructions-end 900 playable 11;
+pad 0-5:press TRIANGLE,48:stick 0 0;
+wait joba-bike-mounted 120 actor 0bbc 301 2;
+pad 0-5:press CROSS,170:stick 0 0;
