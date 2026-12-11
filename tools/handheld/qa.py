@@ -449,6 +449,11 @@ BRANCHES = {
         'RC_QA_TICKS': '1800', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-machinery-swing-transfer.txt'),
     }, {4}),
+    'barlow-third-wheel-ferry': (4, {
+        'RC_HERO_AT': '278.39108,531.6078,58.828125,-0.65', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_TICKS': '3300', 'RC_QA_CAPTURE_EVERY': '60', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-third-wheel-ferry.txt'),
+    }, {4}),
     'barlow-ruined-machinery': (4, {
         'RC_HERO_AT': '338.5,367.5,63.0,1.5708', 'RC_QA_TICKS': '7200',
         'RC_QA_CAPTURE_EVERY': '32', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -1559,6 +1564,18 @@ MILESTONES = {
              match=dict(event='route_gate', level=4, label='barlow-swing-transfer-dry-landing')),
         dict(label='Ratchet walks beyond the Swingshot landing',
              match=dict(event='route_gate', level=4, label='barlow-past-second-wheel-swing')),
+    ],
+    'barlow-third-wheel-ferry': [
+        dict(label='Ratchet transfers across six anchors and lands on the wheel',
+             match=dict(event='route_gate', level=4, label='barlow-third-wheel-aboard')),
+        dict(label='the wheel carries Ratchet to the ferry approach',
+             match=dict(event='route_gate', level=4, label='barlow-third-wheel-reaches-ferry-side')),
+        dict(label='Ratchet jumps aboard the summoned ferry',
+             match=dict(event='route_gate', level=4, label='barlow-third-ferry-aboard')),
+        dict(label='the ferry carries Ratchet to the far dock',
+             match=dict(event='route_gate', level=4, label='barlow-third-ferry-ride-completed')),
+        dict(label='Ratchet dismounts and continues on foot',
+             match=dict(event='route_gate', level=4, label='barlow-third-ferry-dismounted')),
     ],
     'barlow-ruined-machinery': [
         dict(label='the ruined machinery objective completes',

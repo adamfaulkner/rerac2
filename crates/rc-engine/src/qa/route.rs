@@ -85,6 +85,7 @@ enum Condition {
 enum ActorWitness {
     State(u8),
     Ahead(f32),
+    Supporting,
     DynamoLocked,
     TractorLocked,
     CraneAt { centre: V3, radius: f32 },
@@ -123,6 +124,11 @@ impl Condition {
                 class: i16::from_str_radix(class.trim_start_matches("0x"), 16)?,
                 placement: placement.parse()?,
                 witness: if kind == "dynamo-lock" { ActorWitness::DynamoLocked } else { ActorWitness::TractorLocked },
+            },
+            ["on-actor", class, placement] => Self::Actor {
+                class: i16::from_str_radix(class.trim_start_matches("0x"), 16)?,
+                placement: placement.parse()?,
+                witness: ActorWitness::Supporting,
             },
             ["actors-near", count, class, radius] => {
                 let class = i16::from_str_radix(class.trim_start_matches("0x"), 16)?;
@@ -181,6 +187,8 @@ impl Condition {
                 mobys.world.mobys.iter().filter(|m| m.o_class == class && m.pvar_index as i32 == placement).any(|m| {
                     match *witness {
                         ActorWitness::State(state) => m.state == state,
+                        ActorWitness::Supporting => traversing && play.hero.grounded()
+                            && play.hero.ground_moby == Some(m.index),
                         ActorWitness::Ahead(range) => {
                             let toward = sub(m.pos, play.hero.pos);
                             let distance = len(toward);

@@ -84,6 +84,7 @@ route file. The case records the expanded route.
 | `walk x y z vault LOW_CLASSES slalom TALL_CLASS` | Jump over low moving obstacles and steer around tall obstacles with an authored open side. Use hexadecimal class IDs and join multiple low classes with `+`. The slalom is optional. |
 | `pad SCRIPT`, `menu SCRIPT` | Run the controller script in play or in a menu respectively. |
 | `wait LABEL TICKS playable LEVEL` | Confirm gameplay has started or resumed on that level. |
+| `wait LABEL TICKS on-actor CLASS PVAR_INDEX` | Confirm Ratchet is standing on the named moving platform or ferry. Follow it with a dismount or another waypoint that proves the ride carried him. |
 | `travel LABEL TICKS playable LEVEL` | Choose an unlocked destination with the galaxy map controls and wait until gameplay begins there. Open the galaxy map first. |
 | `engage LABEL TICKS playable LEVEL` | Fly and fight using normal ship controls until gameplay starts at the destination. |
 | `race LABEL TICKS actor CLASS PVAR_INDEX STATE` | Drive a mounted hoverbike with normal steering, throttle and boost until the named race state is reached. |

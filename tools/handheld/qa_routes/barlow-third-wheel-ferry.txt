@@ -1,0 +1,16 @@
+# Transfer through the six anchors, then take the wheel and ferry to the far dock.
+pad 1:stick 0 0;
+pad 0-46:press CIRCLE,55-101:press CIRCLE,110-156:press CIRCLE,165-211:press CIRCLE,220-266:press CIRCLE,275-321:press CIRCLE,24-368:stick 0 -1,380:stick 0 0;
+wait barlow-third-wheel-aboard 150 on-actor 0969 351;
+wait barlow-third-wheel-reaches-ferry-side 1600 location 349.7 455.3 63.3 3.2;
+face -2.22;
+pad 0-35:press CIRCLE,36:stick 0 0;
+wait barlow-ferry-moving-toward-wheel 220 actor 09bd 356 6;
+pad 125:stick 0 0;
+jump 346.85 449.0 63.5 4.0 long;
+wait barlow-third-ferry-aboard 90 on-actor 09bd 356;
+wait barlow-third-ferry-arrived 330 actor 09bd 356 3;
+wait barlow-third-ferry-ride-completed 110 location 341.28 438.87 63.5 3.5;
+jump 338.0 433.2 62.1 5.0 long;
+walk 338.5 429.8 62.1;
+wait barlow-third-ferry-dismounted 120 location 338.5 429.8 62.1 1.0
