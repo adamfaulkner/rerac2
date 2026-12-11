@@ -90,6 +90,7 @@ route file. The case records the expanded route.
 | `race LABEL TICKS actor CLASS PVAR_INDEX STATE` | Drive a mounted hoverbike with normal steering, throttle and boost until the named race state is reached. |
 | `fight LABEL TICKS CLASSES item ID` | Approach and attack active enemies with the held weapon or wrench throw until the reward is granted. Join the hexadecimal enemy classes with `+`. |
 | `fight-close LABEL TICKS CLASSES item ID` | Close within wrench swing range and tap Square until the reward is granted. Use it when enemies can keep a ranged attack from connecting. |
+| `thermanator LABEL TICKS X Y Z frozen CLASS PLACEMENT` | Aim the equipped gadget from the current position and hold Circle when its arc finds the pool. Use `thawed` for the other outcome. The gate waits for the grid to finish changing. |
 | `shoot LABEL TICKS HEX_CLASS PVAR_INDEX HEIGHT RANGE WITNESS` | Hold position and use L1, the right stick, and Circle to fire the equipped weapon at the specified actor. Set HEIGHT relative to the actor's origin, and use a positive maximum firing distance. Include a normal `wait` witness such as an actor state or planet unlock. |
 | `electrolyze LABEL TICKS actor 0896 PVAR_INDEX 5` | Use normal controller presses to complete an open Electrolyzer board. Check the authored panel's solved state. |
 | `hack LABEL TICKS actor 0b29 PVAR_INDEX 8` | Walk onto the Hacker panel and press Triangle before this step. The runner uses the left stick to solve the board. Follow with a check for the linked gate or mission flag. |
@@ -307,6 +308,10 @@ The `barlow-final-hook-thermanator` case starts on the far ferry's bank,
 holds the glide through the last Swingshot landing and jumps over the sill
 into the frozen room. It verifies the seller scenes, the native objectives,
 the 1,000-bolt debit and the item award in one replay.
+`barlow-return-pools` continues through the thawed pool and submerged
+corridor. Press Circle on the small platform to bring the Thermanator back
+after swimming. Require the second pool to freeze, then cross the ice and
+reach the upper ledge.
 
 The `snivelak-turret-engagement` case follows the native introduction, uses
 both bounce pads to mount a rooftop turret, and turns the turret toward the

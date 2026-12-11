@@ -1,0 +1,26 @@
+include barlow-final-hook-thermanator.txt
+
+walk 346.0 369.1 63;
+thermanator barlow-first-pool-thawed 1200 350.5 368.8 62.0 thawed 0960 327;
+swim barlow-thawed-pool-entry 330 swim-at 350.0 369.0 61.8 1.05;
+swim barlow-thawed-pool-dive 400 swim-at 350.5 367.6 56.6 1.05;
+swim barlow-return-tunnel-mouth 450 swim-at 350.5 363.2 55.8 1.05;
+swim barlow-return-tunnel-middle 450 swim-at 350.6 357.5 56.8 1.1;
+swim barlow-return-tunnel-exit 450 swim-at 350.6 351.7 57.6 1.1;
+swim barlow-return-pool-submerged 360 swim-at 350.85 347.8 58.0 1.0;
+swim barlow-return-pool-surface 600 swim-at 351.0 347.0 65.6 1.0;
+swim-exit barlow-return-interior-ledge 700 location 351.0 342.55 67.0 1.7;
+
+# Swimming puts the item away. Circle brings back the previously selected gadget.
+walk 350.95 343.10 67;
+pad 0-5:press CIRCLE,28:stick 0 0;
+wait barlow-upper-thermanator-ready 130 actor 0fb0 -1 2;
+thermanator barlow-second-pool-frozen 1400 345.3 347.25 66.0 frozen 0960 330;
+walk 347.8 343.8 67;
+walk 345.4 343.75 66;
+walk 340.5 343.6 66;
+walk 336.75 343.5 66;
+jump 333.4 343.1 69.0 3.45 high;
+pad 0-24:stick 0 -1,0-7:press CROSS,25:stick 0 0;
+walk 333.4 343.1 69.0;
+wait barlow-return-upper-floor 180 location 333.40 343.14 69.0 1.4

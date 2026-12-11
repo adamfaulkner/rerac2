@@ -531,6 +531,12 @@ BRANCHES = {
         'RC_QA_TICKS': '12500', 'RC_QA_CAPTURE_EVERY': '30', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-final-hook-thermanator.txt'),
     }, {4}),
+    'barlow-return-pools': (4, {
+        'RC_HERO_AT': '338.35855,420.37762,62.140625,-1.57', 'RC_GIVE_ITEMS': '2,13',
+        'RC_QA_STARTING_BOLTS': '12000',
+        'RC_QA_TICKS': '12500', 'RC_QA_CAPTURE_EVERY': '40', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-return-pools.txt'),
+    }, {4}),
     'barlow-hoverbike-entry': (4, {
         'RC_SCENES': '0', 'RC_HERO_AT': '388.4,271.8,56,1.57', 'RC_GIVE_ITEMS': '38',
         'RC_QA_TICKS': '1880', 'RC_QA_CAPTURE_EVERY': '12',
@@ -2489,6 +2495,16 @@ MILESTONES['barlow-final-hook-thermanator'] = [
 ] + MILESTONES['barlow-ruined-machinery'] + MILESTONES['barlow-thermanator-purchase'] + [
     dict(label='field controls return after the purchase',
          match=dict(event='route_gate', level=4, label='barlow-sale-control-returned')),
+]
+
+MILESTONES['barlow-return-pools'] = MILESTONES['barlow-final-hook-thermanator'] + [
+    dict(label=label, match=dict(event='route_gate', level=4, label=gate))
+    for label, gate in [
+        ('Ratchet thaws the frozen pool', 'barlow-first-pool-thawed'),
+        ('Ratchet swims into the next room', 'barlow-return-pool-submerged'),
+        ('Ratchet freezes the return pool', 'barlow-second-pool-frozen'),
+        ('Ratchet climbs from the ice to the upper floor', 'barlow-return-upper-floor'),
+    ]
 ]
 
 MILESTONES['jamming-array-west-to-fourth'] = [

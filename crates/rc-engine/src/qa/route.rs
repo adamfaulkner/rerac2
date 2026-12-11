@@ -57,6 +57,7 @@ enum WaitInput {
     GiantFight,
     Fight { classes: Vec<i16>, close_only: bool },
     Shoot { class: i16, placement: i32, height: f32, range: f32 },
+    Thermanator(V3),
     Swim,
     SwimExit,
     GrabLedge,
@@ -95,6 +96,7 @@ enum ActorWitness {
     WheelSupporting,
     DynamoLocked,
     TractorLocked,
+    Frozen(bool),
     CraneAt { centre: V3, radius: f32 },
 }
 
@@ -136,6 +138,11 @@ impl Condition {
                 placement: placement.parse()?,
                 witness: if kind == "dynamo-lock" { ActorWitness::DynamoLocked } else { ActorWitness::TractorLocked },
             },
+            [kind @ ("frozen" | "thawed"), class, placement] => {
+                let class = i16::from_str_radix(class.trim_start_matches("0x"), 16)?;
+                anyhow::ensure!(rc_game::water::grid::CLASSES.contains(&class), "Pool witness needs a liquid grid class");
+                Self::Actor { class, placement: placement.parse()?, witness: ActorWitness::Frozen(kind == "frozen") }
+            }
             ["on-actor", class, placement] => Self::Actor {
                 class: i16::from_str_radix(class.trim_start_matches("0x"), 16)?,
                 placement: placement.parse()?,
@@ -241,6 +248,7 @@ impl Condition {
                             }),
                         ActorWitness::TractorLocked => traversing
                             && rc_game::moby::classes::tractor::held(&mobys.world) == Some(m.index),
+                        ActorWitness::Frozen(frozen) => m.state == 1 && (m.pv_b(0x14) != 0) == frozen,
                         ActorWitness::CraneAt { centre, radius } => play.hero.state == 0x31 && m.state == 2
                             && super::horizontal(m.pos, centre) <= radius && len(m.pv_v(CRANE_VELOCITY)) < 0.02,
                     }
@@ -331,7 +339,7 @@ impl Route {
                 return Ok(if action == "pad" { Step::Pad(script) } else { Step::Menu(script) });
             }
             let words: Vec<_> = step.split_whitespace().collect();
-            if let [action @ ("wait" | "aim" | "engage" | "race" | "race-line" | "travel" | "electrolyze" | "hack" | "giant-fight" | "fight" | "fight-close" | "shoot" | "swim" | "swim-exit" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
+            if let [action @ ("wait" | "aim" | "engage" | "race" | "race-line" | "travel" | "electrolyze" | "hack" | "giant-fight" | "fight" | "fight-close" | "shoot" | "thermanator" | "swim" | "swim-exit" | "grab-ledge" | "shimmy" | "crane" | "turret" | "turn-crank"), label, budget, condition @ ..] = words.as_slice() {
                 anyhow::ensure!(!label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
                     "Route wait labels use ASCII letters, digits and hyphens");
                 let budget = budget.parse()?;
@@ -373,6 +381,12 @@ impl Route {
                             "A shooting target needs a finite height and positive finite range");
                         (WaitInput::Shoot { class, placement, height, range }, witness)
                     }
+                    ("thermanator", [x, y, z, "thawed" | "frozen", _, _]) => {
+                        let point: V3 = [x.parse()?, y.parse()?, z.parse()?];
+                        anyhow::ensure!(point.iter().all(|v| v.is_finite()), "Thermanator aim needs finite coordinates");
+                        (WaitInput::Thermanator(point), &condition[3..])
+                    }
+                    ("thermanator", _) => anyhow::bail!("A Thermanator step needs an aim point and a pool witness"),
                     ("shoot", _) => anyhow::bail!("A shooting target needs an actor class, placement, height, range and witness"),
                     _ => (WaitInput::Neutral, condition),
                 };
@@ -534,6 +548,7 @@ impl Route {
                                 WaitInput::Fight { classes, close_only } if traversing => ground_combat(play, forward, classes, *close_only),
                                 WaitInput::Shoot { class, placement, height, range } if traversing =>
                                     aimed_shot(play, collision, *class, *placement, *height, *range),
+                                WaitInput::Thermanator(point) if traversing => thermanator_input(play, *point, condition),
                                 WaitInput::Crane if play.hero.state == 0x31 => crane_input(play, condition),
                                 WaitInput::Turret if traversing => turret_combat(play),
                                 WaitInput::TurnCrank if traversing || play.hero.state == 0x37 => crank_input(play, condition),
@@ -1003,9 +1018,7 @@ fn aimed_shot(play: &Play, collision: Option<&Collision>, class: i16, placement:
     let eye = play.game.cameras.fp.pos;
     let point = add(actor.pos, [0.0, 0.0, height]);
     let offset = sub(point, eye);
-    let angle = |v: V3| v[2].atan2(v[0].hypot(v[1]));
-    let yaw = sub_rot(offset[1].atan2(offset[0]), forward[1].atan2(forward[0]));
-    let pitch = angle(offset) - angle(forward);
+    let (yaw, pitch) = aim_error(forward, offset);
     let input = aim.rstick((-yaw * 8.0).clamp(-1.0, 1.0), (pitch * 8.0).clamp(-1.0, 1.0));
     if yaw.abs() < 0.045 && pitch.abs() < 0.055 && len(offset) <= range
         && collision.is_none_or(|mesh| coll_line(mesh, eye, point, QueryFlags(4)).is_none())
@@ -1014,6 +1027,37 @@ fn aimed_shot(play: &Play, collision: Option<&Collision>, class: i16, placement:
     } else {
         input
     }
+}
+
+fn aim_error(forward: V3, offset: V3) -> (f32, f32) {
+    let angle = |v: V3| v[2].atan2(v[0].hypot(v[1]));
+    let yaw = sub_rot(offset[1].atan2(offset[0]), forward[1].atan2(forward[0]));
+    (yaw, angle(offset) - angle(forward))
+}
+
+fn thermanator_input(play: &Play, point: V3, condition: &Condition) -> PadInput {
+    use rc_game::moby::classes::thermanator::HAND_CLASS;
+    let neutral = PadInput::neutral();
+    let Some(world) = play.mobys.as_ref().map(|mobys| &mobys.world) else { return neutral; };
+    let Some(hand) = play.hero.items.hand.and_then(|id| world.mobys.get(id)).filter(|m| m.o_class == HAND_CLASS) else {
+        return neutral;
+    };
+    let Condition::Actor { class, placement, witness: ActorWitness::Frozen(frozen) } = *condition else { return neutral; };
+    let Some(pool) = world.mobys.iter().find(|m| m.o_class == class && m.pvar_index as i32 == placement) else {
+        return neutral;
+    };
+    let aim = neutral.press(button::L1);
+    if (pool.pv_b(0x14) != 0) == frozen { return aim; }
+    // Pause the aim once the shot's arc has found the pool, including any patch linked to its group.
+    let hit = usize::try_from(hand.pv_i(0x54)).ok().and_then(|index| index.checked_sub(1)).and_then(|index| world.mobys.get(index));
+    if hand.pv_i(0x40) != 0 && hit.is_some_and(|m| m.o_class == class
+        && (m.index == pool.index || (pool.group >= 0 && m.group == pool.group))) {
+        return aim.press(button::CIRCLE);
+    }
+    if play.hero.view_lock == 0 { return aim; }
+    let view = &play.game.cameras.fp;
+    let (yaw, pitch) = aim_error(view.rows[0], sub(point, view.pos));
+    aim.rstick((-yaw * 8.0).clamp(-1.0, 1.0), (pitch * 8.0).clamp(-1.0, 1.0))
 }
 
 fn race_input(play: &Play, camera: V3, collision: Option<&Collision>, waypoint: Option<V3>) -> PadInput {
