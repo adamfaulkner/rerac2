@@ -910,6 +910,16 @@ BRANCHES = {
         'RC_QA_TICKS': '600', 'RC_QA_CAPTURE_EVERY': '8', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': 'wait damosel-freight-line-approach 400 playable 18;pad 200:stick 0 0',
     }, {18}),
+    'damosel-freight-orb-checkpoint': (18, {
+        'RC_HERO_AT': '485.204,428.201,104.0,1.571', 'RC_GIVE_ITEMS': '2,20',
+        'RC_QA_TICKS': '1800', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': (
+            'wait damosel-orb-landing-playable 480 playable 18;'
+            'walk 485.17 432.15 104.0;'
+            'wait damosel-freight-part-collected 200 flag 134;'
+            'pad 60:stick 0 0'
+        ),
+    }, {18}),
     'grelbin-ice-field-mystic': (19, {
         'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '90', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'grelbin-ice-field-mystic.txt'),
@@ -1836,6 +1846,10 @@ MILESTONES = {
              match=dict(event='view', level=18, state=0x71)),
         dict(label='Ratchet falls after releasing the line',
              match=dict(event='view', level=18, state=6)),
+    ],
+    'damosel-freight-orb-checkpoint': [
+        dict(label='Ratchet earns the train-rail Hypnomatic part',
+             match=dict(event='objective', level=18, row=2, played_level=18, done=True, initial=False)),
     ],
     'grelbin-ice-field-mystic': [
         dict(label='Ratchet reaches the ice field from the ship',
