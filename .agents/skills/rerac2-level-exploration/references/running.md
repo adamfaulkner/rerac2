@@ -312,6 +312,12 @@ the 1,000-bolt debit and the item award in one replay.
 corridor. Press Circle on the small platform to bring the Thermanator back
 after swimming. Require the second pool to freeze, then cross the ice and
 reach the upper ledge.
+The `damosel-freight-through-part` case rides the freight rails from the
+entrance, including the upper gaps and the train roof. It jumps from the
+helix to the first train, crosses the remaining moving trains and lands on
+the reward deck. Require the native Hypnomatic objective and verify the
+return teleporter carries Ratchet back to the ship. The pickup checkpoint
+case covers collection separately from the rail crossing.
 
 The `snivelak-turret-engagement` case follows the native introduction, uses
 both bounce pads to mount a rooftop turret, and turns the turret toward the

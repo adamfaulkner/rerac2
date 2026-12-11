@@ -1103,6 +1103,11 @@ BRANCHES = {
         'RC_QA_TICKS': '6900', 'RC_QA_CAPTURE_EVERY': '20', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'damosel-freight-airborne-transfer.txt'),
     }, {18}),
+    'damosel-freight-through-part': (18, {
+        'RC_HERO_AT': '508.27,243.2,111.22,1.5708', 'RC_GIVE_ITEMS': '2,20',
+        'RC_QA_TICKS': '12000', 'RC_QA_CAPTURE_EVERY': '40', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'damosel-freight-through-part.txt'),
+    }, {18}),
     'damosel-freight-line-release': (18, {
         'RC_HERO_AT': '487.5969,413.56042,102.64,1.5708', 'RC_GIVE_ITEMS': '2,20',
         'RC_QA_TICKS': '600', 'RC_QA_CAPTURE_EVERY': '8', 'RC_QA_JOURNEY': '1',
@@ -2349,6 +2354,20 @@ MILESTONES = {
              match=dict(event='route_gate', level=18, label='damosel-outer-train-track')),
         dict(label='Ratchet jumps onto the middle rail over open air',
              match=dict(event='route_gate', level=18, label='damosel-middle-train-track')),
+    ],
+    'damosel-freight-through-part': [
+        dict(label='Ratchet crosses the gaps in the upper rail',
+             match=dict(event='route_gate', level=18, label='damosel-third-rail-gap-crossed')),
+        dict(label='Ratchet jumps directly from the helix to the first train',
+             match=dict(event='route_gate', level=18, label='damosel-direct-first-car')),
+        dict(label='Ratchet reaches the far train while it is still moving toward the deck',
+             match=dict(event='route_gate', level=18, label='damosel-final-train-before-warp')),
+        dict(label='Ratchet lands on the reward deck',
+             match=dict(event='route_gate', level=18, label='damosel-prize-landing')),
+        dict(label='Ratchet earns the train-rail Hypnomatic part',
+             match=dict(event='objective', level=18, row=2, played_level=18, done=True, initial=False)),
+        dict(label='Ratchet uses the reward teleporter to return to the ship',
+             match=dict(event='route_gate', level=18, label='damosel-freight-returned-to-ship')),
     ],
     'damosel-freight-line-release': [
         dict(label='Ratchet catches the freight line',

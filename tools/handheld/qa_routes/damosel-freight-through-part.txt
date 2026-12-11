@@ -1,0 +1,26 @@
+include damosel-freight-curved-rail.txt
+
+# Jump straight off the helix. Landing on the first train roof costs the speed needed for the next hop.
+wait damosel-curve-jump-window 38 rail-at 17 487.82 304.8 102.99 .75;
+pad 0-8:press CROSS,54:stick 0 0;
+wait damosel-direct-first-car 70 rail-at 3 487.60 326.5 102.15 3.6;
+wait damosel-first-car-hop-window 50 rail-at 3 487.60 328.65 102.15 .45;
+pad 0-8:press CROSS,0-19:stick 1 0,20:stick 0 0,52:stick 0 0;
+pad 0-8:press CROSS,12-20:press CROSS,0-24:stick 1 0,25:stick 0 0,58:stick 0 0;
+wait damosel-final-train-before-warp 170 rail-at 2 495.61 388.7 102.18 .55;
+pad 0-8:press CROSS,0-18:stick -1 0,19:stick 0 0,50:stick 0 0;
+
+# Leave the last train before it wraps back. Jump again over the raised reward deck.
+wait damosel-last-train-jump-window 42 rail-at 1 491.63 408.7 102.15 .65;
+pad 0-10:press CROSS,0-15:stick -1 0,16:stick 0 0,43:stick 0 0;
+pad 0-37:stick .07 -.99,0-7:press CROSS,14-23:press CROSS,38:stick 0 0;
+wait damosel-prize-landing 180 location 487.9 425.8 104.0 2.45;
+
+# Collect the native reward and take its return teleporter.
+walk 485.17 432.15 104;
+wait damosel-freight-part-collected 300 flag 134;
+walk 485.29 437.64 104;
+pad 2-9:press TRIANGLE,75:stick 0 0;
+wait damosel-reward-pad-aboard 120 on-actor 0c60 364;
+pad 8-14:press TRIANGLE,41-47:press TRIANGLE,140:stick 0 0;
+wait damosel-freight-returned-to-ship 350 location 512.0 216.0 110.5 4.5
