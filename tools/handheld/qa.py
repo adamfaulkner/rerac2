@@ -1145,6 +1145,11 @@ BRANCHES = {
             '450:press R3,530:press TRIANGLE,1430:press TRIANGLE,1500:stick 0 0'
         ),
     }, {26}),
+    'jamming-array-sky-pan': (26, {
+        'RC_SCENES': '0', 'RC_HERO_AT': '445.61795,174.55524,500.1682,1.8',
+        'RC_QA_TICKS': '420', 'RC_QA_CAPTURE_FROM': '88', 'RC_QA_CAPTURE_EVERY': '4', 'RC_QA_JOURNEY': '1',
+        'RC_PLAY_SCRIPT': '70:press TRIANGLE,148-180:rstick 0.62 -0.50,274-315:rstick -0.72 0.10,419:stick 0 0',
+    }, {26}),
     'jamming-array-east-return': (26, {
         'RC_SCENES': '0', 'RC_HERO_AT': '559.9678,201.6229,502.83926,-1.57',
         'RC_GRAVITY_AT': '500,200,500',
@@ -2602,18 +2607,20 @@ def finish_case(name, folder, status, log):
 
 def report(args):
     from PIL import Image, ImageDraw, ImageOps, ImageStat
-    from qa_render import aranos_ladder_view, inspect_samples, ladder_rungs
+    from qa_render import aranos_ladder_view, array_sky_edge_strength, inspect_samples, ladder_rungs
 
     rows, overview = [], []
     for path in sorted(args.output.glob('*/result.json')):
         case = path.parent
         result = json.loads(path.read_text())
         check_ladder = case.name == 'aranos-opening-ladder'
+        check_sky = case.name == 'jamming-array-sky-pan'
         temporal = inspect_samples(result['samples'], case / 'frames')
         temporal_images = {lead['image']: lead['patch_tiles'] for lead in temporal['leads']}
         profiles = {}
         tiles = []
         ladder_frames = []
+        sky_edges = []
         for event in result['samples']:
             file = case / 'frames' / event['image']
             if not file.exists() or event['image'] in profiles:
@@ -2633,6 +2640,10 @@ def report(args):
                     suspect=gameplay and (spread < 3 or pink > 24))
                 if check_ladder and gameplay and aranos_ladder_view(event) and ladder_rungs(rgb) >= 3:
                     ladder_frames.append(event['image'])
+                if check_sky and gameplay and 224 <= event['level_tick'] <= 256:
+                    strength = array_sky_edge_strength(rgb)
+                    sky_edges.append(strength)
+                    profiles[event['image']]['sky_edge_strength'] = round(strength, 1)
                 preview = ImageOps.contain(rgb, (280, 210))
                 tiles.append((preview, event, profiles[event['image']]))
         for offset in range(0, len(tiles), 15):
@@ -2659,6 +2670,13 @@ def report(args):
         failures = result['failures'].copy()
         if check_ladder and len(ladder_frames) < 2:
             failures.append('fewer than two approach views show the illuminated ladder rungs')
+        if check_sky:
+            if temporal['status'] != 'checked':
+                failures.append('sky pan has no usable stationary comparison')
+            if len(sky_edges) < 6:
+                failures.append('sky pan is missing the frames that expose polygon edges')
+            elif sum(strength > 8.0 for strength in sky_edges) >= 3:
+                failures.append('hard polygon edges in the sky during the pan')
         row = dict(case=case.name, cells=result['coverage'].get('cells', 0), frames=len(tiles),
                    milestones=result.get('milestones'),
                    checkpoints_reached=sum(point['reached_tick'] is not None for point in checkpoints),
