@@ -86,8 +86,10 @@ the [handheld release plan](../plan/handheld-release.md) pass.
 A separate engine build recipe is available for Linux builders. It uses a
 pinned Rust image and Debian's cross compiler and snapshot sysroot. It
 produces the two ARM binaries and ELF reports, and requires no disc or
-firmware image. The recipe still needs a clean container build and ARM ABI
-validation before it can replace the known working cross-builder.
+firmware image. A clean container build produced both ARM binaries with
+the existing Cortex-A53 and ThinLTO flags. The resulting binaries passed
+the ABI and command-line checks under pinned muOS userspace in QEMU.
+Physical display, controls and performance still need a clean-card test.
 
 ```sh
 podman build --platform linux/amd64 -t localhost/rerac2-arm-builder \
