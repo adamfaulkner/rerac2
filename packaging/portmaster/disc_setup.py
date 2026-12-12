@@ -77,6 +77,8 @@ def validate_data(data):
     for name in ('RC2.HDR', 'SCUS_972.68', 'SYSTEM.CNF'):
         require_kind(data / name, 'is_file')
     require_kind(data / 'G', 'is_dir')
+    for name in ('G/MISC.WAD', 'G/LEVEL0.WAD'):
+        require_kind(data / name, 'is_file')
     info = json.loads(receipt.read_text())
     if not isinstance(info, dict) or (info.get('game'), info.get('disc'), info.get('data_format')) != (
             'rac2', 'SCUS_972.68', 1):

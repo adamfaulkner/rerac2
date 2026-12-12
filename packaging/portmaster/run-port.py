@@ -265,9 +265,6 @@ def prefer_native_gpu_frequency():
 def supervise(root, data, state):
     for name in ('runtime', 'tmp/.X11-unix', 'ipc'):
         (root / name).mkdir(parents=True)
-    if ctypes.CDLL(None).prctl(15, b'rerac2-port', 0, 0, 0) != 0:
-        raise RuntimeError('Could not set the muOS process name.')
-
     def interrupted(_signum, _frame):
         raise KeyboardInterrupt
 
@@ -411,6 +408,8 @@ def main():
     for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(signum, stop_setup)
     try:
+        if ctypes.CDLL(None).prctl(15, b'rerac2-port', 0, 0, 0) != 0:
+            raise RuntimeError('Could not set the muOS process name.')
         return launch(message)
     except KeyboardInterrupt:
         return 130

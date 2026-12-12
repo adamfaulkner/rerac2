@@ -20,6 +20,8 @@ def write_data(path):
     for name in ('RC2.HDR', 'SCUS_972.68', 'SYSTEM.CNF'):
         (path / name).touch()
     (path / 'G').mkdir()
+    (path / 'G/MISC.WAD').touch()
+    (path / 'G/LEVEL0.WAD').touch()
     (path / 'extract-info.json').write_text(json.dumps({
         'game': 'rac2', 'disc': 'SCUS_972.68', 'data_format': 1,
     }))
