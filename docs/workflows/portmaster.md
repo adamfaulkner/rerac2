@@ -115,6 +115,17 @@ source manifest during inspection. The archived bridge also records seatd
 with the MIT notice. Clearance and public availability of the exact ReRAC
 bridge sources are still required. [seatd source](https://github.com/kennylevinsen/seatd/tree/3e9ef69f14f630a719dd464f3c90a7932f1c8296)
 
+For dependency review, run `cargo tree --locked --target
+aarch64-unknown-linux-gnu -p rc-engine -p rc-extract --features
+rc-engine/rg40xxh --edges normal,build --prefix none --format '{p}|{l}|{r}'`
+in the builder. The first clean resolution listed 380 distinct product
+and build components, including proc macros. Use the resolved tree and
+compiled binaries to distinguish actual linked and embedded material
+from build-only components. Bevy's default font embeds a subset of Fira
+Mono. Its bytes matched the upstream Bevy revision pinned by the crate,
+and the package includes the corresponding OFL notice.
+[Bevy font notice](https://github.com/bevyengine/bevy/blob/b56fc29d3016e641754765244b5ba3f9cc504671/assets/fonts/FiraMono-LICENSE)
+
 Run the source-only setup regression tests with
 `python3 -B tools/package/test_disc_setup.py`.
 

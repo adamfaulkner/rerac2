@@ -109,6 +109,7 @@ def stage(candidate, bridge, root, program_cache=None, *, player_setup=False):
                     raise ValueError('Shader cache exceeds the 24 MiB handheld budget')
                 cache.write(entry, entry.name)
     shutil.copy2(REPO / 'LICENSE', port / 'licenses/rerac2-ISC.txt')
+    shutil.copy2(PORT / 'licenses/LICENSE.FiraMono.txt', port / 'licenses')
     for name in ('vendor/bevy_render', 'vendor/naga', 'vendor/wgpu-hal'):
         for license_file in (REPO / name).glob('LICENSE*'):
             shutil.copy2(license_file, port / 'licenses' / f'{Path(name).name}-{license_file.name}')
