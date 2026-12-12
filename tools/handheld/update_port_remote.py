@@ -37,6 +37,9 @@ def validate_install():
     metadata = PORT / 'port.json'
     if metadata.is_symlink() or json.loads(metadata.read_text()).get('name') != 'rerac2.zip':
         raise RuntimeError('Install the ReRAC2 PortMaster port first.')
+    build_info = PORT / 'build.json'
+    if build_info.is_file() and json.loads(build_info.read_text()).get('state_layout') == 1:
+        raise RuntimeError('Update this ReRAC2 installation by reinstalling its ZIP in PortMaster.')
 
 
 def installed_path(name):

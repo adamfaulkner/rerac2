@@ -30,6 +30,15 @@ engine. The game's systems are ported and run natively, with no emulator in betw
 looks, sounds and plays like the original. It grew out of [ReRAC](https://github.com/re-rac/rerac), the port of the
 first game, and shares its engine.
 
+## Handheld build
+
+The RG40XX H player setup is being qualified on muOS Jacaranda. The
+[handheld installation guide](packaging/portmaster/player-install.md)
+describes the candidate's PortMaster ZIP and on-device disc setup. See the
+[handheld build workflow](docs/workflows/portmaster.md) for building and
+testing it. The [release plan](docs/plan/handheld-release.md) tracks the
+remaining publication work.
+
 ## Status
 
 Early. The game boots to its main menu, and New Game starts on Aranos, the first planet. The other planets are next.

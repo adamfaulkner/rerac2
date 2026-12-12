@@ -35,7 +35,7 @@ IMAGE_SHA256 = '0bccaeebc11296bb1fe4278c9677cb82965c5a04bcd63745fa09d78228bc1a93
 MODULE_SHA256 = 'fb5da57e28bd9bf2a5826a1a280dd16a44e614da8aed7f71b310bb819f3b0b5f'
 ENGINE = PORT / 'engine/rerac2'
 ENGINE_CACHE = PORT / 'engine-cache.zip'
-DATA = PORT / 'data'
+PLAYER = PORT.with_name('rerac2-user')
 FRAMEBUFFER_LIBRARY = PORT / 'runtime/compat/libfb-pan.so'
 PROGRAM_SEED = PORT / 'program-cache.zip'
 
@@ -109,7 +109,7 @@ def stage_engine_cache(root, stack):
         print(f'Engine cache ignored: {error}', file=sys.stderr)
 
 
-def play(bundle, display, root):
+def play(bundle, display, root, data, state):
     env = client.environment(
         bundle, display, '/usr/lib/libEGL.so.1', '/usr/lib/libSDL2-2.0.so.0',
         sdl_settings={'SDL_BLITTER_DISABLED': '1', 'SDL_HQ_SCALER': '0', 'SDL_ROTATION': '0'},
@@ -130,12 +130,15 @@ def play(bundle, display, root):
         RC_ENDAKO_PROP_DISTANCE='1',
         RC_DORMANT_MESHES='1', RC_SPARSE_RECORDS='1',
         WGPU_GLES_FRAMEBUFFER_REUSE='1', WGPU_GLES_SKIP_EMPTY='1', WGPU_GLES_CPU_STAGING='1',
-        RC_SETTINGS_FILE=str(PORT / 'settings.toml'), RC_SAVE_DIR=str(PORT / 'memcard'),
+        RC_SETTINGS_FILE=str(state / 'settings.toml'), RC_SAVE_DIR=str(state / 'memcard'),
     )
     if os.environ.get('RC_INTERNAL_FB_PACING') == '1':
         env['LD_PRELOAD'] = str(FRAMEBUFFER_LIBRARY) + ':' + env['LD_PRELOAD']
     cache = root / 'program-cache'
-    seed_programs(cache)
+    if state == PORT:
+        seed_programs(cache)
+    else:
+        cache.mkdir()
     env['WGPU_GLES_PROGRAM_CACHE_DIR'] = str(cache)
     case = benchmark.from_environment(os.environ)
     if case is not None:
@@ -143,7 +146,7 @@ def play(bundle, display, root):
         if os.environ.get('RERAC2_BENCH_TRACE') == '1':
             env.update(RC_FRAME_LOG='1', RC_RENDER_DIAG='1')
     with (root / 'game.log').open('xb') as log:
-        process = subprocess.Popen([ENGINE, '--data-dir', DATA], env=env, cwd=root / 'tmp',
+        process = subprocess.Popen([ENGINE, '--data-dir', data], env=env, cwd=root / 'tmp',
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                    start_new_session=True)
         return wait_owned(process, timeout=(case[1] + 150) if case else None)
@@ -163,7 +166,7 @@ def wait_owned(process, timeout=None):
                 process.wait(timeout=2)
 
 
-def worker(root, device):
+def worker(root, device, data, state):
     def run(context):
         bundle = root / 'runtime'
         lease = json.loads((root / 'loop-lease.json').read_text())
@@ -181,15 +184,15 @@ def worker(root, device):
             linux.mount(None, ENGINE.parent, flags=(namespaces.BIND | namespaces.REMOUNT
                                                      | namespaces.RDONLY | namespaces.NOSUID | namespaces.NODEV))
         paths = namespaces.setup_paths(root, loader_tmp=True)
-        linux.mount(DATA, DATA, flags=namespaces.BIND)
-        linux.mount(None, DATA, flags=(namespaces.BIND | namespaces.REMOUNT | namespaces.RDONLY
+        linux.mount(data, data, flags=namespaces.BIND)
+        linux.mount(None, data, flags=(namespaces.BIND | namespaces.REMOUNT | namespaces.RDONLY
                                        | namespaces.NOSUID | namespaces.NODEV | namespaces.NOEXEC))
         weston.resources(bundle)
         env = weston.environment(bundle, temporary=paths['temporary'], shell='desktop')
         os.chdir(bundle)
         argv = [str(bundle / 'wp_weston'), '--backend=headless', '--renderer=noop', '--shell=desktop-shell.so',
                 '--no-config', '--idle-time=0', '--socket=wayland-rerac', '--xwayland', f'--log={root / "weston.log"}']
-        return weston.server(argv, env, root, lambda display: play(bundle, display, root),
+        return weston.server(argv, env, root, lambda display: play(bundle, display, root, data, state),
                              context, [PORT / 'runtime/seatd.aarch64'])
 
     return namespaces.run(run)
@@ -259,7 +262,7 @@ def prefer_native_gpu_frequency():
             print('GPU frequency preference could not be restored', file=sys.stderr)
 
 
-def supervise(root):
+def supervise(root, data, state):
     for name in ('runtime', 'tmp/.X11-unix', 'ipc'):
         (root / name).mkdir(parents=True)
     if ctypes.CDLL(None).prctl(15, b'rerac2-port', 0, 0, 0) != 0:
@@ -272,7 +275,8 @@ def supervise(root):
         signal.signal(signum, interrupted)
     with contextlib.ExitStack() as stack:
         stack.enter_context(prefer_native_gpu_frequency())
-        stage_engine_cache(root, stack)
+        if state == PORT:
+            stage_engine_cache(root, stack)
         loop = stack.enter_context(squashfs.LoopLease(IMAGE, IMAGE_SHA256, root, shared_port_runtime=True))
         pacing = framebuffer.four_buffers() if FRAMEBUFFER_LIBRARY.is_file() else contextlib.nullcontext(False)
         with foreground.ForegroundLease(PORTMASTER / 'mod_muOS.txt', MODULE_SHA256, ENGINE, root, ['rerac2-port']), pacing as paced:
@@ -285,7 +289,7 @@ def supervise(root):
 
             with (root / 'worker.log').open('xb') as log:
                 env = dict(os.environ, RC_INTERNAL_FB_PACING='1' if paced else '0')
-                process = subprocess.Popen([sys.executable, '-B', __file__, '--worker', root, loop.device],
+                process = subprocess.Popen([sys.executable, '-B', __file__, '--worker', root, loop.device, data, state],
                                            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                            start_new_session=True, preexec_fn=parent_death, env=env)
                 return wait_owned(process)
@@ -321,7 +325,7 @@ def benchmark_candidate():
     return path
 
 
-def run_benchmark(case):
+def run_benchmark(case, data, state):
     # The private Weston namespace replaces /tmp, /run and /dev/shm.
     # A sibling to /dev/shm stays accessible to the worker and supervisor.
     ram = Path('/dev')
@@ -332,7 +336,7 @@ def run_benchmark(case):
         print(f'Benchmark {case[0]}, {case[1]} seconds, audio {case[2]}', flush=True)
         status = None
         try:
-            status = supervise(root)
+            status = supervise(root, data, state)
             print(f'Game exit {status}')
             return status
         finally:
@@ -344,57 +348,141 @@ def run_benchmark(case):
 
 
 @contextlib.contextmanager
-def play_lock():
-    fd = os.open(PORT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+def play_lock(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError('ReRAC2 is already running, being installed, or updating.') from exc
+        yield fd
     finally:
         os.close(fd)
 
 
-def main():
-    if not PORT.is_relative_to(SD2) or not os.path.ismount(SD2):
-        raise RuntimeError('ReRAC2 must be installed on a mounted SD2.')
-    owned = (DATA, PORT / 'settings.toml', PORT / 'memcard', PORT / 'log.txt', ENGINE_CACHE, PROGRAM_SEED, FRAMEBUFFER_LIBRARY)
-    if any(path.is_symlink() for path in owned):
-        raise RuntimeError('ReRAC2 data, state and log paths must be regular SD2 paths.')
-    with play_lock():
+class SetupMessage:
+    def __init__(self):
+        self.process = None
+
+    def close(self):
+        if self.process is not None:
+            if self.process.poll() is None:
+                self.stop()
+            self.process = None
+
+    def stop(self):
+        self.process.terminate()
         try:
-            case = benchmark.from_environment(os.environ)
-            if case is not None:
-                validate_data(DATA)
-                benchmark_candidate()
-                return run_benchmark(case)
-        except (OSError, ValueError, RuntimeError) as error:
-            print(f'ReRAC2 benchmark could not start: {error}', file=sys.stderr)
-            return 1
-        except KeyboardInterrupt:
-            print('ReRAC2 benchmark was interrupted.', file=sys.stderr)
-            return 130
+            self.process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+
+    def show(self, message, *, error=False):
+        print(message, flush=True)
+        self.close()
+        binary = PORTMASTER / 'portmsg.aarch64'
+        if os.access(binary, os.X_OK):
+            args = [binary, '--title', 'ReRAC2', '--text', message]
+            if not error:
+                args += ['--wait', '--type', 'info']
+        else:
+            args = ['/opt/muos/frontend/muxmessage', '0', f'ReRAC2\n\n{message}']
+        try:
+            env = dict(os.environ, LD_LIBRARY_PATH='/opt/muos/extra/lib')
+            self.process = subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL,
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as exc:
+            print(f'Could not display ReRAC2 status: {exc}', file=sys.stderr)
+            return
+        if error:
+            try:
+                self.process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.close()
+
+
+def stop_setup(_signum, _frame):
+    raise KeyboardInterrupt
+
+
+def main():
+    message = SetupMessage()
+    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(signum, stop_setup)
+    try:
+        return launch(message)
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, ValueError, RuntimeError) as error:
+        message.show(str(error), error=True)
+    finally:
+        message.close()
+    return 1
+
+
+def launch(message):
+    if not PORT.is_relative_to(SD2) or not os.path.ismount(SD2):
+        raise RuntimeError('Install ReRAC2 on a mounted SD2 card.')
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(play_lock(PORT))
+        manifest = PORT / 'build.json'
+        metadata = json.loads(manifest.read_text()) if manifest.is_file() else {}
+        public_layout = metadata.get('state_layout') == 1
+        state = PLAYER if public_layout else PORT
+        if public_layout:
+            try:
+                import disc_setup
+            except ImportError as error:
+                raise RuntimeError('The setup helper is missing. Reinstall rerac2.zip in PortMaster.') from error
+            state.mkdir(exist_ok=True)
+            if state.is_symlink():
+                raise RuntimeError('rerac2-user must be a regular folder on SD2.')
+            lock_fd = stack.enter_context(play_lock(state))
+            disc_setup.verify_package(PORT, state, metadata.get('files'))
+        data = state / 'data'
+        owned = (data, state / 'settings.toml', state / 'memcard', state / 'log.txt',
+                 ENGINE_CACHE, PROGRAM_SEED, FRAMEBUFFER_LIBRARY)
+        if any(path.is_symlink() for path in owned):
+            raise RuntimeError('ReRAC2 data, state and log paths must be regular SD2 paths.')
+        case = benchmark.from_environment(os.environ)
+        if case is not None:
+            if public_layout and not data.exists():
+                data = PORT / 'data'
+            validate_data(data)
+            benchmark_candidate()
+            return run_benchmark(case, data, state)
         ram = Path('/dev')
         if not ram_mount(ram):
             raise RuntimeError('ReRAC2 requires a RAM-backed /dev mount for session files.')
+        if not IMAGE.is_file():
+            raise RuntimeError('Westonpack 0.2 is missing. Install it using PortMaster Runtime Manager and retry.')
+        if public_layout:
+            data = disc_setup.prepare_data(PORT, state, message.show, lock_fd)
+            message.close()
+        else:
+            validate_data(data)
         with tempfile.TemporaryDirectory(prefix='rerac2-play-', dir=ram) as session:
             root = Path(session)
             try:
-                validate_data(DATA)
-                status = supervise(root)
-                message = f'Game exit {status}'
+                status = supervise(root, data, state)
+                diagnostic = f'Game exit {status}'
             except (OSError, ValueError, RuntimeError) as error:
-                status, message = 1, f'ReRAC2 could not start: {error}'
-            except KeyboardInterrupt:
-                return 130
-            if status != 0:
-                with (PORT / 'log.txt').open('w') as log, contextlib.redirect_stdout(log):
-                    print(message)
-                    print_log(root / 'game.log', 128 * 1024)
-                    print_log(root / 'worker.log', 32 * 1024)
-                    print_log(root / 'weston.log', 32 * 1024)
+                status, diagnostic = 1, f'ReRAC2 could not start: {error}'
+            if status not in (0, 130, 143):
+                try:
+                    with (state / 'log.txt').open('w') as log, contextlib.redirect_stdout(log):
+                        print(diagnostic)
+                        print_log(root / 'game.log', 128 * 1024)
+                        print_log(root / 'worker.log', 32 * 1024)
+                        print_log(root / 'weston.log', 32 * 1024)
+                except OSError as error:
+                    print(f'Could not save ReRAC2 log: {error}', file=sys.stderr)
+                message.show(f'{diagnostic}\nCheck {state.name}/log.txt on SD2.', error=True)
             return status
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 4 and sys.argv[1] == '--worker':
-        sys.exit(worker(Path(sys.argv[2]), sys.argv[3]))
+    if len(sys.argv) == 6 and sys.argv[1] == '--worker':
+        sys.exit(worker(Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]), Path(sys.argv[5])))
     sys.exit(main())

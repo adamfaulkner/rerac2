@@ -74,6 +74,49 @@ The package README also records the controls and session log locations.
 Device runs verify the native Mali presentation and menu return.
 [PortMaster installation](https://portmaster.games/installation/installing-ports/)
 
+## Build a first-launch test package
+
+Pass `--player-setup` before the bridge and output arguments to
+`tools/handheld/build-portmaster.sh`. For packaging an existing frozen ARM
+candidate, run `python3 -B tools/package/portmaster.py --player-setup ARM BRIDGE OUT`.
+This opts into the [player install flow](../../packaging/portmaster/player-install.md).
+Keep these candidate archives private until the build and license gates in
+the [handheld release plan](../plan/handheld-release.md) pass.
+
+A separate engine build recipe is available for Linux builders. It uses a
+pinned Rust image and Debian's cross compiler and snapshot sysroot. It
+produces the two ARM binaries and ELF reports, and requires no disc or
+firmware image. The recipe still needs a clean container build and ARM ABI
+validation before it can replace the known working cross-builder.
+
+```sh
+podman build --platform linux/amd64 -t localhost/rerac2-arm-builder \
+  .devcontainer/handheld
+podman run --rm --userns keep-id --security-opt label=disable \
+  -v "$PWD:/workspace/rerac2" -w /workspace/rerac2 \
+  localhost/rerac2-arm-builder \
+  env CARGO_TARGET_DIR=/workspace/rerac2/target/handheld-public \
+  tools/handheld/build-arm.sh work/handheld/public-arm
+```
+
+Build the bridge from its exact reviewed source files and the pinned
+[seatd source archive](https://codeload.github.com/kennylevinsen/seatd/tar.gz/3e9ef69f14f630a719dd464f3c90a7932f1c8296)
+with `tools/handheld/build-bridge.sh RERAC_SOURCE SEATD_TARBALL BRIDGE_OUT`
+inside the same ARM builder. The script verifies the source content before
+compiling the two shims and seatd. ZIP assembly can also use an existing
+private bridge candidate during local testing. The documented private bridge
+candidate's frozen source is from first-ReRAC revision
+`de470c622f237cb34f9c48b3fa2e7a0ee1db765f`, with source archive SHA-256
+`004a45e4674c314f1dcffc20247e96460287aea04ea34ed74ba79e8f7ea9701d`.
+The six shipped Python helpers and both C shim sources matched the archived
+source manifest during inspection. The archived bridge also records seatd
+0.8.0 at upstream commit `3e9ef69f14f630a719dd464f3c90a7932f1c8296`,
+with the MIT notice. Clearance and public availability of the exact ReRAC
+bridge sources are still required. [seatd source](https://github.com/kennylevinsen/seatd/tree/3e9ef69f14f630a719dd464f3c90a7932f1c8296)
+
+Run the source-only setup regression tests with
+`python3 -B tools/package/test_disc_setup.py`.
+
 ## Update an installed port over SSH
 
 Keep the install ZIP for first installs and changes to the bundled runtime or
