@@ -57,7 +57,7 @@ podman run --rm --pull=never --userns keep-id --security-opt label=disable \
 
 The candidate keeps the engine, extractor, matching shaders, separate debug
 symbols, source revision, build log, ELF metadata and SHA-256 inventory. Run
-the check in an environment with `aarch64-linux-gnu-readelf` and `qemu-aarch64`
+the check in an environment with GNU `readelf` (or `aarch64-linux-gnu-readelf`) and `qemu-aarch64`
 or `qemu-aarch64-static`. Supply paths to the read-only restored ReRAC
 checkout, firmware runtime rootfs and its index.
 

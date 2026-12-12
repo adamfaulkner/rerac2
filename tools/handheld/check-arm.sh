@@ -13,6 +13,13 @@ audit_tools=$(realpath -e -- "$4/tools/handheld/src")
 data=$(realpath -e -- "$5")
 reports=$(mktemp -d -- "$candidate/abi.XXXXXXXX")
 echo "ARM receipts in $reports"
+if ! command -v aarch64-linux-gnu-readelf >/dev/null; then
+    # GNU readelf reads AArch64 ELF files without a cross binutils installation.
+    readelf=$(command -v readelf) || { echo "Install GNU readelf to audit the ARM candidate." >&2; exit 1; }
+    mkdir "$reports/bin"
+    ln -s "$readelf" "$reports/bin/aarch64-linux-gnu-readelf"
+    export PATH="$reports/bin:$PATH"
+fi
 
 (cd "$candidate" && sha256sum -c SHA256SUMS) >"$reports/sha256.log"
 PYTHONPATH="$audit_tools" PYTHONDONTWRITEBYTECODE=1 python3 - "$candidate" "$runtime" "$index" "$reports" <<'PY'
