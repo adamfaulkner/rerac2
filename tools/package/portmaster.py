@@ -48,12 +48,15 @@ def checked_copy(source, target, digest):
     shutil.copy2(source, target)
 
 
-def stage(candidate, bridge, root, program_cache=None):
+def stage(candidate, bridge, root, program_cache=None, *, player_setup=False):
     port = root / 'rerac2'
     checksums = {}
     for line in (candidate / 'SHA256SUMS').read_text().splitlines():
         digest, name = line.split('  ', 1)
         checksums[name] = digest
+    if player_setup and (candidate / 'build-options.txt').is_file():
+        if 'qa=1' in (candidate / 'build-options.txt').read_text().splitlines():
+            raise ValueError('The player package requires an engine without the QA feature')
     shaders = sorted(name for name in checksums if name.startswith('assets/shaders/'))
     if not shaders or any(len(Path(name).parts) != 3 or not name.endswith('.wgsl') for name in shaders):
         raise ValueError('Expected the matching WGSL shader inventory')
@@ -79,8 +82,15 @@ def stage(candidate, bridge, root, program_cache=None):
     squashfs.write_text(code.replace(first_port_path, "Path('/mnt/mmc/MUOS/PortMaster/libs/weston_pkg_0.2.squashfs')"))
 
     shutil.copy2(PORT / 'ReRAC2.sh', root)
-    for name in ('README.md', 'port.json', 'gameinfo.xml'):
+    for name in ('port.json', 'gameinfo.xml'):
         shutil.copy2(PORT / name, port)
+    shutil.copy2(PORT / ('player-install.md' if player_setup else 'README.md'), port / 'README.md')
+    if player_setup:
+        shutil.copy2(PORT / 'disc_setup.py', port / 'runtime')
+        metadata = json.loads((port / 'port.json').read_text())
+        metadata['attr']['inst'] = ('Place one North American Going Commando PS2 v2.00 ISO in '
+                                    'SD2:/ports/rerac2-user/disc/ and launch ReRAC2 to extract it.')
+        (port / 'port.json').write_text(json.dumps(metadata, indent=2) + '\n')
     for name in ('run-port.py', 'benchmark.py'):
         shutil.copy2(PORT / name, port / 'runtime')
     if program_cache is not None:
@@ -102,11 +112,20 @@ def stage(candidate, bridge, root, program_cache=None):
     for name in ('vendor/bevy_render', 'vendor/naga', 'vendor/wgpu-hal'):
         for license_file in (REPO / name).glob('LICENSE*'):
             shutil.copy2(license_file, port / 'licenses' / f'{Path(name).name}-{license_file.name}')
-    (port / 'build.json').write_text(json.dumps({
+    manifest = {
         'game': 'rac2', 'arch': 'aarch64', 'commit': (candidate / 'commit.txt').read_text().strip(),
         'engine_sha256': checksums['rerac2'], 'bridge_manifest_sha256': sha256(bridge / 'build-info.json'),
         'source_diff_sha256': sha256(candidate / 'source.diff') if (candidate / 'source.diff').is_file() else None,
-    }, indent=2) + '\n')
+    }
+    if player_setup:
+        manifest['state_layout'] = 1
+        manifest['files'] = {
+            path.relative_to(port).as_posix():
+            {'size': path.stat().st_size, 'sha256': sha256(path)}
+            for directory in ('engine', 'runtime')
+            for path in sorted((port / directory).rglob('*')) if path.is_file()
+        }
+    (port / 'build.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
 
 def stage_device_check(probe, root):
@@ -124,6 +143,7 @@ def stage_device_check(probe, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--device-check', action='store_true', help='package the standalone ReRAC2 ARM GLES probe')
+    parser.add_argument('--player-setup', action='store_true', help='enable first-launch disc extraction and persistent player storage')
     parser.add_argument('--program-cache', type=Path, help='native Mali shader programs for RAM-backed startup reuse')
     parser.add_argument('arm_candidate', type=Path, help='ARM game candidate directory, or executable for --device-check')
     parser.add_argument('bridge_candidate', nargs='?', type=Path, help='frozen ReRAC bridge for the game build')
@@ -131,6 +151,8 @@ def main():
     args = parser.parse_args()
     if args.device_check and args.bridge_candidate is not None:
         parser.error('--device-check takes the probe and output directory')
+    if args.player_setup and (args.device_check or args.program_cache is not None):
+        parser.error('--player-setup requires the game package without a shader seed')
     if args.device_check and args.program_cache is not None:
         parser.error('--program-cache requires the game package')
     if not args.device_check and args.bridge_candidate is None:
@@ -144,11 +166,20 @@ def main():
             if args.device_check:
                 stage_device_check(args.arm_candidate, root)
             else:
-                stage(args.arm_candidate, args.bridge_candidate, root, args.program_cache)
+                stage(args.arm_candidate, args.bridge_candidate, root, args.program_cache, player_setup=args.player_setup)
             temporary_zip = Path(temp) / archive.name
             with zipfile.ZipFile(temporary_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as package:
                 for path in sorted(root.rglob('*')):
-                    if path.is_file():
+                    if not path.is_file():
+                        continue
+                    if args.player_setup:
+                        member = zipfile.ZipInfo(path.relative_to(root).as_posix())
+                        member.create_system = 3
+                        member.compress_type = zipfile.ZIP_DEFLATED
+                        member.external_attr = (0o100755 if path.stat().st_mode & 0o111 else 0o100644) << 16
+                        with path.open('rb') as stream, package.open(member, 'w') as dest:
+                            shutil.copyfileobj(stream, dest)
+                    else:
                         package.write(path, path.relative_to(root))
             temporary_zip.rename(archive)
         (args.output_directory / 'SHA256SUMS').write_text(f'{sha256(archive)}  {archive.name}\n')
