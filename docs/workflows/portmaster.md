@@ -95,7 +95,8 @@ podman build --platform linux/amd64 -t localhost/rerac2-arm-builder \
 podman run --rm --userns keep-id --security-opt label=disable \
   -v "$PWD:/workspace/rerac2" -w /workspace/rerac2 \
   localhost/rerac2-arm-builder \
-  env CARGO_TARGET_DIR=/workspace/rerac2/target/handheld-public \
+  env CARGO_HOME=/workspace/rerac2/target/handheld-cargo \
+      CARGO_TARGET_DIR=/workspace/rerac2/target/handheld-public \
   tools/handheld/build-arm.sh work/handheld/public-arm
 ```
 
