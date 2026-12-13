@@ -5,7 +5,7 @@
         "arch": [
           "aarch64"
         ],
-        "desc": "Unofficial native port of Ratchet & Clank: Going Commando.",
+        "desc": "ALPHA. Expect crashes, gameplay bugs, and incomplete campaign progression in this unofficial native port of Ratchet & Clank: Going Commando.",
         "exp": true,
         "genres": [
           "action",
@@ -35,9 +35,9 @@
       "items_opt": [],
       "name": "rerac2.zip",
       "source": {
-        "md5": "7c3816c726940624974a136263562f95",
-        "size": 31945185,
-        "url": "https://github.com/adamfaulkner/rerac2/releases/download/handheld-v0.1.6-r1/rerac2.zip"
+        "md5": "2192fbf65bdfd6017256835ae19af7f1",
+        "size": 31964662,
+        "url": "https://github.com/adamfaulkner/rerac2/releases/download/handheld-v0.1.6-r2/rerac2.zip"
       },
       "version": 4
     }
