@@ -57,18 +57,26 @@ impl Movie {
     /// Demuxes `file` (a whole PSS), decodes the audio channel of `language` (channel 0 when absent) and reads the
     /// sequence header.
     pub fn open(file: &[u8], language: u8) -> Result<Movie, MovieError> {
-        let d = pss::demux(file)?;
+        Self::from_demux(pss::demux(file)?, language)
+    }
+
+    pub fn open_reader(reader: impl std::io::Read, bytes: usize, language: u8) -> Result<Movie, MovieError> {
+        Self::from_demux(pss::demux_reader(reader, bytes)?, language)
+    }
+
+    fn from_demux(d: pss::Demuxed, language: u8) -> Result<Movie, MovieError> {
         let channels: Vec<u8> = d.audio.keys().copied().collect();
         let channel = if d.audio.contains_key(&language) { Some(language) } else if d.audio.contains_key(&0) { Some(0) } else { channels.first().copied() };
         let (audio, audio_rate) = match channel {
             Some(c) => {
                 let a = pss::Audio::parse(&d.audio[&c])?;
                 let pcm = a.decode();
-                (Some(resample(&pcm, a.header.rate, OUTPUT_RATE)), a.header.rate)
+                let pcm = if a.header.rate == OUTPUT_RATE { pcm } else { resample(&pcm, a.header.rate, OUTPUT_RATE) };
+                (Some(pcm), a.header.rate)
             }
             None => (None, 0),
         };
-        let mut decoder = Decoder::new(d.video);
+        let mut decoder = Decoder::from_vec(d.video);
         let sequence = decoder.sequence()?.ok_or_else(|| MovieError("no sequence header in the video stream".into()))?;
         Ok(Movie { decoder, sequence, audio, audio_channel: channel, audio_rate, channels, packs: d.packs, video_packets: d.video_packets, audio_packets: d.audio_packets })
     }

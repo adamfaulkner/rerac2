@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 import zlib
 
@@ -28,7 +29,7 @@ import weston
 
 
 PORT = Path(__file__).resolve().parents[1]
-SD2 = Path('/mnt/sdcard')
+CARDS = (Path('/mnt/mmc'), Path('/mnt/sdcard'))
 PORTMASTER = Path('/mnt/mmc/MUOS/PortMaster')
 IMAGE = PORTMASTER / 'libs/weston_pkg_0.2.squashfs'
 IMAGE_SHA256 = '0bccaeebc11296bb1fe4278c9677cb82965c5a04bcd63745fa09d78228bc1a93'
@@ -38,6 +39,15 @@ ENGINE_CACHE = PORT / 'engine-cache.zip'
 PLAYER = PORT.with_name('rerac2-user')
 FRAMEBUFFER_LIBRARY = PORT / 'runtime/compat/libfb-pan.so'
 PROGRAM_SEED = PORT / 'program-cache.zip'
+MUOS_MESSAGE = Path('/opt/muos/frontend/muxmessage')
+# Andromeda presents the RG35XX H and RG40XX H pads in the same Linux gamepad order.
+ANDROMEDA_CONTROLS = (
+    'a:b1,b:b0,x:b3,y:b2,leftshoulder:b4,rightshoulder:b5,'
+    'lefttrigger:b6,righttrigger:b7,guide:b10,start:b9,back:b8,'
+    'dpup:h0.1,dpleft:h0.8,dpright:h0.2,dpdown:h0.4,'
+    'leftx:a0,lefty:a1,leftstick:b11,rightx:a2,righty:a3,rightstick:b12,platform:Linux,'
+)
+ANDROMEDA_GUIDS = ('060000006d750000060700006f730000', '060000006d7500000a0700006f730000')
 
 
 def validate_data(data):
@@ -116,6 +126,10 @@ def play(bundle, display, root, data, state):
         cleanup_library=PORT / 'runtime/compat/libcrusty-cleanup.so',
         platform_profile=client.MUOS_PROFILE,
     )
+    env['SDL_GAMECONTROLLERCONFIG'] = '\n'.join((
+        env['SDL_GAMECONTROLLERCONFIG'],
+        *(f'{guid},muOS-Keys,{ANDROMEDA_CONTROLS}' for guid in ANDROMEDA_GUIDS),
+    ))
     env.update(
         MALLOC_MMAP_THRESHOLD_='131072', RC_GFX_PRESET='original', RC_GFX_HUD='high',
         RC_MSAA='0', RC_GL_VERTEX_DATA_TEXTURES='1', RC_AUDIO='1', RC_HANDHELD_EXIT_CHORD='1',
@@ -360,11 +374,18 @@ def play_lock(path):
 class SetupMessage:
     def __init__(self):
         self.process = None
+        self.directory = None
 
     def close(self):
+        if self.directory is not None:
+            self.directory.cleanup()
+            self.directory = None
         if self.process is not None:
             if self.process.poll() is None:
-                self.stop()
+                try:
+                    self.process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    self.stop()
             self.process = None
 
     def stop(self):
@@ -377,26 +398,45 @@ class SetupMessage:
 
     def show(self, message, *, error=False):
         print(message, flush=True)
-        self.close()
-        binary = PORTMASTER / 'portmsg.aarch64'
-        if os.access(binary, os.X_OK):
-            args = [binary, '--title', 'ReRAC2', '--text', message]
-            if not error:
-                args += ['--wait', '--type', 'info']
-        else:
-            args = ['/opt/muos/frontend/muxmessage', '0', f'ReRAC2\n\n{message}']
         try:
-            env = dict(os.environ, LD_LIBRARY_PATH='/opt/muos/extra/lib')
-            self.process = subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL,
-                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if os.access(MUOS_MESSAGE, os.X_OK):
+                self.show_muos(message)
+                if error:
+                    time.sleep(12)
+            else:
+                self.close()
+                args = [PORTMASTER / 'portmsg.aarch64', '--title', 'ReRAC2', '--text', message]
+                if not error:
+                    args += ['--wait', '--type', 'info']
+                self.start(args)
+                if error:
+                    try:
+                        self.process.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        self.close()
         except OSError as exc:
             print(f'Could not display ReRAC2 status: {exc}', file=sys.stderr)
-            return
-        if error:
-            try:
-                self.process.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                self.close()
+            self.close()
+
+    def show_muos(self, message):
+        # muxmessage detaches from its original process. The live file owns
+        # the display's lifetime, including across progress updates.
+        start = self.directory is None
+        if start:
+            self.close()
+            self.directory = tempfile.TemporaryDirectory(prefix='rerac2-message-', dir='/tmp')
+        live = Path(self.directory.name) / 'status'
+        update = live.with_name('next')
+        rendered = ('ReRAC2\n\n' + message).replace('\n', r'\n')
+        update.write_text(rendered + '\n')
+        update.replace(live)
+        if start:
+            self.start([MUOS_MESSAGE, '0', rendered, '-l', live])
+
+    def start(self, args):
+        env = dict(os.environ, LD_LIBRARY_PATH='/opt/muos/extra/lib')
+        self.process = subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def stop_setup(_signum, _frame):
@@ -421,8 +461,9 @@ def main():
 
 
 def launch(message):
-    if not PORT.is_relative_to(SD2) or not os.path.ismount(SD2):
-        raise RuntimeError('Install ReRAC2 on a mounted SD2 card.')
+    card = PORT.parent.parent
+    if card not in CARDS or PORT != card / 'ports/rerac2' or not card.is_mount():
+        raise RuntimeError('Install ReRAC2 on a mounted Ports card.')
     with contextlib.ExitStack() as stack:
         stack.enter_context(play_lock(PORT))
         manifest = PORT / 'build.json'
@@ -436,14 +477,14 @@ def launch(message):
                 raise RuntimeError('The setup helper is missing. Reinstall rerac2.zip in PortMaster.') from error
             state.mkdir(exist_ok=True)
             if state.is_symlink():
-                raise RuntimeError('rerac2-user must be a regular folder on SD2.')
+                raise RuntimeError('rerac2-user must be a regular folder on the Ports card.')
             lock_fd = stack.enter_context(play_lock(state))
-            disc_setup.verify_package(PORT, state, metadata.get('files'))
+            disc_setup.verify_package(PORT, state, metadata.get('files'), message.show)
         data = state / 'data'
         owned = (data, state / 'settings.toml', state / 'memcard', state / 'log.txt',
                  ENGINE_CACHE, PROGRAM_SEED, FRAMEBUFFER_LIBRARY)
         if any(path.is_symlink() for path in owned):
-            raise RuntimeError('ReRAC2 data, state and log paths must be regular SD2 paths.')
+            raise RuntimeError('ReRAC2 data, state and log paths must be regular paths on the Ports card.')
         case = benchmark.from_environment(os.environ)
         if case is not None:
             if public_layout and not data.exists():
@@ -477,7 +518,7 @@ def launch(message):
                         print_log(root / 'weston.log', 32 * 1024)
                 except OSError as error:
                     print(f'Could not save ReRAC2 log: {error}', file=sys.stderr)
-                message.show(f'{diagnostic}\nCheck {state.name}/log.txt on SD2.', error=True)
+                message.show(f'{diagnostic}\nCheck ports/{state.name}/log.txt on the Ports card.', error=True)
             return status
 
 
