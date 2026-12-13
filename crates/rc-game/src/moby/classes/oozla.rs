@@ -1261,8 +1261,7 @@ pub fn update_0a95(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             }
             // `0x2e99e8(0x24)` then `0x3186d0(0x24)` (L01's `0x2f46e0` / `0x3227d8`): his, then in his hand.
             ctx.game.get_item(DYNAMO);
-            let held = ctx.game.held;
-            ctx.hero.items.ask(held, DYNAMO);
+            ctx.hero.items.ask(DYNAMO);
             ctx.game.autosave(-1);
             w.delete(id);
         }
@@ -1910,8 +1909,7 @@ fn states_0ace(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             ctx.game.bolts = (bolts - price).max(0) as u32;
             ctx.game.show_bolts = Some(0xb4);
             ctx.game.get_item(TRACTOR);
-            let held = ctx.game.held;
-            ctx.hero.items.ask(held, TRACTOR);
+            ctx.hero.items.ask(TRACTOR);
             ctx.game.messages.push(crate::msgbox::Request::Text { text: 0x1226, ticks: None });
             ctx.game.help(0x9bc, 0x13);
             ctx.game.autosave(-1);

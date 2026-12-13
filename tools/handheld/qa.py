@@ -483,6 +483,19 @@ BRANCHES = {
                        'jump 217.5 429.0 58.94 2.6 high;'
                        'wait barlow-second-ferry-far-bank 120 location 217.7 429.09 58.94 2.0',
     }, {4}),
+    'barlow-gadgetron-return': (4, {
+        'RC_HERO_AT': '361.2,234.95,56.05,-0.52',
+        'RC_QA_STARTING_PROGRESS': 'scene=61,planet=2,visited=25,visited=2',
+        'RC_QA_STARTING_BOLTS': '50000', 'RC_AUDIO': '1',
+        'RC_QA_TICKS': '9000', 'RC_QA_CAPTURE_EVERY': '120', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-gadgetron-return.txt'),
+    }, {4, 2}),
+    'barlow-maktar-return': (4, {
+        'RC_HERO_AT': '315.25,308.65,52.43,0',
+        'RC_QA_STARTING_PROGRESS': 'planet=2,visited=25,visited=2',
+        'RC_AUDIO': '1', 'RC_QA_TICKS': '5500', 'RC_QA_JOURNEY': '1',
+        'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'barlow-maktar-return.txt'),
+    }, {4, 2}),
     'barlow-water-tunnel': (4, {
         'RC_HERO_AT': '217.6882,429.09045,59.0,-2.676', 'RC_GIVE_ITEMS': '2,13',
         'RC_QA_TICKS': '1500', 'RC_QA_CAPTURE_EVERY': '24', 'RC_QA_JOURNEY': '1',
@@ -2600,6 +2613,23 @@ MILESTONES['barlow-return-pools'] = MILESTONES['barlow-final-hook-thermanator'] 
     ]
 ]
 
+MILESTONES['barlow-gadgetron-return'] = [
+    dict(label='Gadgetron grants the Bomb Glove',
+         match=dict(event='item', level=4, item=12)),
+    dict(label='Gadgetron charges 1,000 bolts',
+         match=dict(event='progress', level=4, bolt_delta=-1000)),
+    dict(label='Quick Select restores the Bomb Glove to the hand',
+         match=dict(event='route_gate', level=4, label='glove-reselected')),
+    dict(label='Firing spends a bomb',
+         match=dict(event='route_gate', level=4, label='bomb-spent')),
+    dict(label='The thrown bomb detonates',
+         match=dict(event='route_gate', level=4, label='bomb-detonated')),
+    dict(label='The return flight reaches Maktar gameplay',
+         match=dict(event='route_gate', level=2, label='maktar-landed')),
+    dict(label='Ratchet can move with the Bomb Glove after landing',
+         match=dict(event='route_gate', level=2, label='glove-held-after-landing')),
+]
+
 MILESTONES['barlow-factory-through-feltzin'] = MILESTONES['barlow-return-pools'] + [
     dict(label='Ratchet boards the factory lift',
          match=dict(event='route_gate', level=4, label='barlow-factory-exit-lift-aboard')),
@@ -2642,7 +2672,8 @@ PROFILE_ON = (
 ).split()
 PROFILE_OFF = 'MSAA SHADOWS MOBY_METAL MOBY_GLOW SWAY'.split()
 LOG_FAILURE = re.compile(r'panicked at|Validation Error|GL_INVALID_|[Dd]evice (?:[Ll]ost|is lost)|out of memory'
-                         r'|Failed to map screenshot|chunk switch: .* (?:has no chunk|not read)')
+                         r'|memory allocation of \d+ bytes failed|Failed to map screenshot'
+                         r'|chunk switch: .* (?:has no chunk|not read)')
 ACTOR_TRACE = re.compile(
     r'^moby trace tick (?P<tick>\d+): #(?P<index>\d+) class (?P<moby_class>0x[0-9a-f]+) '
     r'state (?P<state>\d+) sub \d+ .*? drawn (?P<drawn>\d+)(?P<tail>.*)$')

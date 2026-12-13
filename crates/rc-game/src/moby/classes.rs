@@ -28,6 +28,7 @@ pub mod area_switch;
 pub mod beast;
 pub mod blitz;
 pub mod blitz_mega;
+pub mod bomb_glove;
 pub mod bouncer;
 pub mod bolt;
 pub mod button;
@@ -218,6 +219,8 @@ pub fn update_for(o_class: i16) -> Option<UpdateFn> {
         0x5d2 => Some(lancer::update),
         // The Heavy Lancer's hand (`0x3e5dc8` calls the Lancer's `0x3a8060`; crate::upgrades).
         lancer::HEAVY_CLASS => Some(lancer::update),
+        bomb_glove::HAND => Some(bomb_glove::update_hand),
+        bomb_glove::BOMB => Some(bomb_glove::update_bomb),
         gravity_bomb::MINI_HAND => Some(gravity_bomb::update),
         gravity_bomb::MINI_BOMB => Some(gravity_bomb::update_bomb),
         gravity_bomb::MINI_BLAST => Some(gravity_bomb::update_mini_blast),

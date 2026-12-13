@@ -52,22 +52,11 @@ impl MusicTrack {
         Ok(MusicTrack { name: h.name, rate: h.sample_rate, body: Arc::from(&body[..ext.bytes()]), right: None })
     }
 
-    /// The level's track table from its streams (`None`: an empty entry; at most [`TRACKS`]): track t is stream t
-    /// with stream t + 1 as its right channel when there is one (module docs). Each stream is read once; a stream
-    /// that does not read is an empty entry (with a warning).
-    pub fn table(streams: &[Option<&[u8]>]) -> Vec<Option<Arc<MusicTrack>>> {
-        let mono: Vec<Option<MusicTrack>> = streams
-            .iter()
-            .take(TRACKS)
-            .enumerate()
-            .map(|(k, s)| {
-                let s = (*s)?;
-                Self::from_vag(s).map_err(|e| eprintln!("audio: music stream {k} not read ({e})")).ok()
-            })
-            .collect();
-        (0..mono.len())
-            .map(|t| {
-                let left = mono[t].as_ref()?;
+    /// Track t uses stream t + 1 as its right channel when present (module docs).
+    pub fn table(mono: &[Option<MusicTrack>]) -> Vec<Option<Arc<MusicTrack>>> {
+        mono.iter().enumerate()
+            .map(|(t, left)| {
+                let left = left.as_ref()?;
                 let right = mono.get(t + 1).and_then(Option::as_ref).map(|r| Arc::clone(&r.body));
                 Some(Arc::new(MusicTrack { right, ..left.clone() }))
             })

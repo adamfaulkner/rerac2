@@ -603,3 +603,31 @@ a group of enemies surrounded Ratchet before the first security
 door. The captured frame identifies where the route needs an explicit
 combat sequence. See `east-aligned-exact-v200/`, `east-aligned-exact-v101/`,
 `maktar-elapsed-v200/`, and `east-aligned-elapsed-v200/`.
+
+## Barlow's Bomb Glove and return to Maktar
+
+`barlow-native-tribesmen` verified the bridge, the Gadgetron cutscene and
+the return of control. Its last gate preceded the shop transaction.
+`barlow-thermanator-purchase` exercised the engineer's story reward and
+`barlow-factory-through-feltzin` exercised an onward flight. The Maktar
+entry and Wupash cases covered direct loading and the first arrival. The
+recorded cases did not buy the Bomb Glove, test its use, or return from Barlow
+to Maktar with audio enabled.
+
+On the v2.00 reference, the Gadgetron transaction granted item 12 and
+debited 1,000 bolts. The engine then rejected item `0x0c` because it had no
+hand row. Reselecting the glove after drawing the wrench exposed a second
+equip error. Selection compared against the remembered weapon even while
+the wrench was in hand.
+
+The handheld incident log recorded level 4 leaving for level 2 and Maktar's
+world finishing preparation. Weston cleanup hid the engine's exit status.
+The desktop baseline completed the trip with memory available. Capping the
+heap at 780 MiB during the local destination load reproduced an abort in
+`MusicTrack::from_vag` while the loader held the full 42 MiB Maktar audio
+archive beside the parsed tracks and the outgoing level. The per-stream
+reader loaded all 235 streams and reached gameplay in the same constrained
+replay. The retained handheld log has no kernel or allocator exit reason.
+
+The focused cases use a disposable Barlow start and the authored vendor and
+ship controls. Run them through the [release replay checks](../../.agents/skills/rerac2-level-exploration/references/running.md#coverage-and-focused-replays).

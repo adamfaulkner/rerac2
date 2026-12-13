@@ -136,7 +136,7 @@ impl VendorPlay {
                 false
             }
             Out::Equip(item) => {
-                crate::play::equip(p.game.held, p.hero, item);
+                crate::play::equip(p.hero, item);
                 false
             }
             Out::Help(text, slot) => {

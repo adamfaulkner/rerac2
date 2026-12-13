@@ -407,18 +407,40 @@ pub fn load(root: &Path, index: u32) -> Result<LoadedLevel> {
 /// t + 2). The table goes on with the scenes' and the announcer's speech; the first
 /// [`rc_game::audio::music::TRACKS`] entries are loaded.
 fn music(root: &Path, index: u32) -> Result<Vec<Option<std::sync::Arc<rc_game::audio::music::MusicTrack>>>> {
-    let file = crate::disc_source::read(root, &format!("G/AUDIO{index}.WAD"))?;
-    let w = |o: usize| -> Option<usize> { file.get(o..o + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize) };
-    let size = w(0).context("AUDIO header")?.min(file.len());
-    let mut streams: Vec<Option<&[u8]>> = Vec::new();
-    let mut o = 8;
-    while o + 8 <= size && streams.len() < rc_game::audio::music::TRACKS {
-        let (sector, bytes) = (w(o).unwrap_or(0), w(o + 4).unwrap_or(0));
-        let at = sector * 2048;
-        streams.push(if bytes == 0 { None } else { Some(file.get(at..at + bytes).context("AUDIO stream past the end")?) });
-        o += 8;
+    use rc_game::audio::music::{MusicTrack, TRACKS};
+    use std::io::{Read, Seek, SeekFrom};
+
+    let path = root.join(format!("G/AUDIO{index}.WAD"));
+    let mut file = std::fs::File::open(&path).with_context(|| format!("opening {}", path.display()))?;
+    let file_size = file.metadata()?.len();
+    let mut header = [0; 8];
+    file.read_exact(&mut header).context("AUDIO header")?;
+    let word = |bytes: &[u8]| u32::from_le_bytes(bytes.try_into().unwrap()) as u64;
+    let size = word(&header[..4]).min(file_size);
+    let entries = ((size.saturating_sub(8) / 8) as usize).min(TRACKS);
+    let mut table = vec![0; entries * 8];
+    file.read_exact(&mut table).context("AUDIO stream table")?;
+
+    // The source level still renders during the flight. Reuse one stream
+    // buffer so the destination's entire archive never sits beside its tracks.
+    let mut buffer = Vec::new();
+    let mut streams = Vec::with_capacity(entries);
+    for (k, entry) in table.chunks_exact(8).enumerate() {
+        let at = word(&entry[..4]) * 2048;
+        let bytes = word(&entry[4..]);
+        if bytes == 0 {
+            streams.push(None);
+            continue;
+        }
+        anyhow::ensure!(at + bytes <= file_size, "AUDIO stream {k} past the end");
+        buffer.resize(bytes as usize, 0);
+        file.seek(SeekFrom::Start(at))?;
+        file.read_exact(&mut buffer).with_context(|| format!("reading AUDIO stream {k}"))?;
+        let track = MusicTrack::from_vag(&buffer)
+            .map_err(|e| eprintln!("audio: music stream {k} not read ({e})")).ok();
+        streams.push(track);
     }
-    Ok(rc_game::audio::music::MusicTrack::table(&streams))
+    Ok(MusicTrack::table(&streams))
 }
 
 /// The hand gadgets' sounds (`0x306018` / `0x305d50`): a gadget's part B is a sound bank of its own (bank 4) and its

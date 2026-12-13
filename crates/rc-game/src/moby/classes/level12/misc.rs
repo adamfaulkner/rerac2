@@ -103,8 +103,7 @@ pub fn update_0e6a(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         ctx.game.messages.push(crate::msgbox::Request::Text { text: 0x1246, ticks: Some(0x1f4) });
         ctx.game.get_item(0x10);
         if let Some(k) = usize::try_from(w.mobys[id].pv_i(0)).ok().filter(|&k| k < w.mobys.len()) { w.mobys[k].once |= 4; }
-        let held = ctx.game.held;
-        ctx.hero.items.ask(held, 0x10);
+        ctx.hero.items.ask(0x10);
         let uid = w.mobys[id].uid;
         ctx.game.count_uid(uid);
         w.delete(id);

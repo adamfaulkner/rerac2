@@ -72,6 +72,8 @@ enum Condition {
     Elapsed(u64),
     Playable(i32),
     Item(usize),
+    Hand { item: i32, class: i16 },
+    Ammo { item: usize, count: i32 },
     Crystals(u16),
     Moonstones(i32),
     Planet(usize),
@@ -112,6 +114,8 @@ impl Condition {
             ["elapsed", ticks] => Self::Elapsed(ticks.parse()?),
             ["playable", level] => Self::Playable(level.parse()?),
             ["item", item] => Self::Item(item.parse()?),
+            ["hand", item, class] => Self::Hand { item: item.parse()?, class: i16::from_str_radix(class, 16)? },
+            ["ammo", item, count] => Self::Ammo { item: item.parse()?, count: count.parse()? },
             ["crystals", count] => Self::Crystals(count.parse()?),
             ["moonstones", count] => Self::Moonstones(count.parse()?),
             ["planet", planet] => Self::Planet(planet.parse()?),
@@ -218,6 +222,10 @@ impl Condition {
             Self::Elapsed(ticks) => elapsed >= ticks,
             Self::Playable(level) => traversing && game.level == level,
             Self::Item(item) => game.items.get(item).is_some_and(|&value| value != 0),
+            Self::Hand { item, class } => traversing && play.hero.items.item == item
+                && play.hero.items.hand.and_then(|id| play.mobys.as_ref()?.world.mobys.get(id))
+                    .is_some_and(|moby| moby.o_class == class && moby.state < 0xfd),
+            Self::Ammo { item, count } => game.ammo.get(item) == Some(&count),
             Self::Crystals(count) => game.crystals >= count,
             Self::Moonstones(count) => game.moonstones >= count,
             Self::Planet(planet) => game.planets.get(planet).is_some_and(|&value| value != 0),

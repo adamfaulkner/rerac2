@@ -206,8 +206,7 @@ impl Screen {
                     ctx.game.upgrade(records, self.item);
                     ctx.game.upgrade_message(self.item);
                     if self.hand {
-                        let held = ctx.game.held;
-                        ctx.hero.items.ask(held, self.item);
+                        ctx.hero.items.ask(self.item);
                     }
                     self.state = 7;
                 }

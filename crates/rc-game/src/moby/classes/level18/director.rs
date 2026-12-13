@@ -225,8 +225,7 @@ fn scene(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             let had = ctx.game.items.get(GIFT as usize).is_some_and(|&b| b != 0);
             if !had && ctx.game.flags.get(F_GIFT).is_some_and(|&b| b != 0) {
                 ctx.game.get_item(GIFT);
-                let held = ctx.game.held;
-                ctx.hero.items.ask(held, GIFT);
+                ctx.hero.items.ask(GIFT);
                 ctx.game.messages.push(crate::msgbox::Request::Text { text: GIFT_TEXT, ticks: None });
             }
             ctx.game.save_checkpoint(ctx.hero.pos, ctx.hero.rot);

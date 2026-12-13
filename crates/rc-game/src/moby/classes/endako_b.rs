@@ -137,8 +137,7 @@ pub fn update_0c25(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             if have(ctx, SWINGSHOT) {
                 if flag(ctx, F_PAST) == 0 {
                     put_hero(ctx, pv(w, 0x70));
-                    let held = ctx.game.held;
-                    ctx.hero.items.ask(held, SWINGSHOT);
+                    ctx.hero.items.ask(SWINGSHOT);
                 }
                 let g = pv(w, 0x80);
                 delete_group(w, g);
@@ -229,8 +228,7 @@ fn scene_end_0c25(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     ctx.game.grind_boots = true;
     if let Some(b) = ctx.game.items.get_mut(GRIND_BOOTS) { *b = 1; }
     ctx.game.get_item(SWINGSHOT);
-    let held = ctx.game.held;
-    ctx.hero.items.ask(held, SWINGSHOT);
+    ctx.hero.items.ask(SWINGSHOT);
     let g = w.mobys[id].pv_i(0x80);
     delete_group(w, g);
     // `0x30ea10(0, −1)`: the autosave (crate::game::GameState::autosave).

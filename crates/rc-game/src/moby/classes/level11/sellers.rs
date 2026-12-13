@@ -168,8 +168,7 @@ fn states_0b7c(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             if w.mobys[id].state == 2 { return w.mobys[id].set_state(3, -1); }
             if !had(ctx, BOOTS_ITEM) {
                 ctx.game.get_item(BOOTS_ITEM);
-                let held = ctx.game.held;
-                ctx.hero.items.ask(held, BOOTS_ITEM);
+                ctx.hero.items.ask(BOOTS_ITEM);
                 ctx.game.messages.push(crate::msgbox::Request::Text { text: 0x1232, ticks: None });
                 let mission = w.mobys[id].mission;
                 if mission != 0xff {

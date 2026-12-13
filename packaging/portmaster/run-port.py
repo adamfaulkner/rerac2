@@ -163,7 +163,9 @@ def play(bundle, display, root, data, state):
         process = subprocess.Popen([ENGINE, '--data-dir', data], env=env, cwd=root / 'tmp',
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                    start_new_session=True)
-        return wait_owned(process, timeout=(case[1] + 150) if case else None)
+        status = wait_owned(process, timeout=(case[1] + 150) if case else None)
+        print(f'ReRAC2 engine exit {status}', flush=True)
+        return status
 
 
 def wait_owned(process, timeout=None):

@@ -1670,9 +1670,9 @@ fn fight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         }
     }
     match ch {
-        7 => { ctx.hero.items.ask(ctx.game.held, WEAPON_7); }
-        8 => { ctx.hero.items.ask(ctx.game.held, WEAPON_8); }
-        0xd => { ctx.hero.items.ask(ctx.game.held, 10); }
+        7 => { ctx.hero.items.ask(WEAPON_7); }
+        8 => { ctx.hero.items.ask(WEAPON_8); }
+        0xd => { ctx.hero.items.ask(10); }
         _ => {}
     }
     boss_remarks(w, id, ctx);

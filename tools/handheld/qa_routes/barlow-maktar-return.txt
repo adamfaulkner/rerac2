@@ -1,0 +1,5 @@
+# Use the parked ship and walk away from the landing spot on Maktar.
+pad 12-18:press TRIANGLE,42-48:press TRIANGLE,76:stick 0 0;
+wait barlow-ship-map 950 travel-menu;
+travel maktar-landed 4200 playable 2;
+walk 500 323.5 116.65

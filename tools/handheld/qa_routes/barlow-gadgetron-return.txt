@@ -1,0 +1,40 @@
+# Buy the Bomb Glove at Gadgetron, then switch away and select it again.
+wait barlow-ready 150 playable 4;
+pad 25:press TRIANGLE;
+menu 10:press LEFT,26:press LEFT,42:press LEFT,85:press X,130:press X,182:press TRIANGLE;
+wait glove-bought 200 item 12;
+wait glove-equipped 200 hand 12 00c0;
+walk 360.2 238.2 56.4;
+walk 360.2 242.2 56.4;
+pad 0:press SQUARE,50:stick 0 0;
+wait wrench-equipped 160 hand 10 0047;
+pad 0-25:press TRIANGLE,12:press RIGHT,50:stick 0 0;
+wait glove-reselected 160 hand 12 00c0;
+wait starting-bombs 30 ammo 12 10;
+pad 0:press CIRCLE;
+wait bomb-spent 180 ammo 12 9;
+wait bomb-detonated 315 actor 0079 -1 2;
+
+# Follow the outside path down to the ship.
+walk 362.1 244.2 56.25;
+walk 364.2 246.2 56.15;
+walk 365.2 249 56;
+walk 363.2 252.2 56;
+walk 360.2 255.2 56;
+fight-close skitters-at-cave-mouth 2000 0fb6 actor 0fb6 591 253;
+fight-close skitters-at-cave-exit 3500 0fb6 actor 0fb6 586 253;
+walk 351.2 281.2 56 vault 0fb6;
+walk 347.2 285.2 56;
+walk 343.2 289.2 56;
+walk 340.2 292.2 56;
+jump 335.2 292.7 50 2.0 high;
+walk 331.8 296.1 50;
+walk 327.2 299.3 50;
+walk 323.2 302.4 50;
+walk 319.8 302.2 50;
+jump 318 306 50.875 1.4 high;
+pad 0:press CIRCLE,45:stick 0 0;
+wait glove-held-before-boarding 120 hand 12 00c0;
+include barlow-maktar-return.txt
+wait glove-held-after-landing 200 hand 12 00c0;
+wait bombs-carried 100 ammo 12 9

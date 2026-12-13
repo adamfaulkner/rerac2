@@ -23,6 +23,8 @@ use crate::moby::{mode, Ctx, MobyWorld};
 pub const WRENCH_CLASS: i16 = 0x47;
 /// The wrench's item id.
 pub const WRENCH: i32 = 10;
+/// The Bomb Glove sold by Gadgetron on Barlow.
+pub const BOMB_GLOVE: i32 = 0xc;
 /// The Lancer: item 0x1e, class 0x5d2 (`0x262504` of its row; a gadget, `G/GADGET.WAD`).
 pub const LANCER: i32 = 0x1e;
 pub const LANCER_CLASS: i16 = 0x5d2;
@@ -132,8 +134,9 @@ pub struct ItemRow {
 /// Blitz Gun's L00 `0x263bc0`; the Pulse Rifle's L00 `0x263920`; the Mini-Turret Glove's L00 `0x2648e0`; the
 /// Synthenoids' L00 `0x264020`; the Lava Gun's L00 `0x263e60`; the Seeker Gun's L00 `0x263a00`; the Bouncer's L00 `0x264560`;
 /// the Minirocket Tube's L00 `0x263ca0`; the Plasma Coil's L00 `0x263d80`; the Hoverbomb Gun's L00 `0x263ae0`; the Shield Charger's L00 `0x264c60`; the Zodiac's L00 `0x264aa0`; the RYNO II's L00 `0x264b80`; the Sheepinator's L00 `0x263300`; the Thermanator's L00 `0x264720`; the Hypnomatic's L18 `0x26eca0`).
-pub const ROWS: [ItemRow; 26] = [
+pub const ROWS: [ItemRow; 27] = [
     ItemRow { item: WRENCH, attach: 0, class: WRENCH_CLASS, stance: 0, icon: 0, use_seq: 0, keep: false, fire_seq: [0, 0], speed: 0.0, rate: 0.0, damage: 1.0, ammo: false, max_ammo: 0, start_ammo: 0 },
+    ItemRow { item: BOMB_GLOVE, attach: 6, class: crate::moby::classes::bomb_glove::HAND, stance: 0, icon: 0xea79, use_seq: 0x2c, keep: false, fire_seq: [0x42, 0x2c], speed: 0.0, rate: 0.0, damage: 2.0, ammo: true, max_ammo: 40, start_ammo: 10 },
     ItemRow { item: LANCER, attach: 0, class: LANCER_CLASS, stance: 1, icon: 0xea64, use_seq: 0x38, keep: true, fire_seq: [-1, 0x3e], speed: 60.0, rate: 7.0, damage: 0.5, ammo: true, max_ammo: 200, start_ammo: 200 },
     ItemRow { item: DYNAMO, attach: 1, class: DYNAMO_CLASS, stance: 1, icon: 0xea7f, use_seq: 0x8d, keep: false, fire_seq: [0x8e, 0x8d], speed: 0.0, rate: 0.0, damage: 0.0, ammo: false, max_ammo: 0, start_ammo: 0 },
     ItemRow { item: GRAVITY_BOMB, attach: 0, class: GRAVITY_BOMB_CLASS, stance: 2, icon: 0xea65, use_seq: 0x36, keep: false, fire_seq: [-1, 0x46], speed: 0.0, rate: 0.5, damage: 0.0, ammo: true, max_ammo: 8, start_ammo: 8 },
@@ -175,7 +178,9 @@ pub const ROWS: [ItemRow; 26] = [
 /// `0x267740`; their class the drone's, crate::moby::classes::synthenoid), the upgraded Shield Charger 0x4d, 0x6b, 0x6c
 /// (0x2d: L00 `0x266860`, `0x2682a0`, `0x268380`; their class the shield's, crate::moby::classes::shield).
 /// Each names its own hand class (`+0x04`).
-pub const UPGRADE_ROWS: [ItemRow; 49] = [
+pub const UPGRADE_ROWS: [ItemRow; 50] = [
+    // Mega Bomb Glove. Both rows use the same hand class.
+    ItemRow { item: 0x73, attach: 6, class: crate::moby::classes::bomb_glove::HAND, stance: 0, icon: 0xea79, use_seq: 0x2c, keep: false, fire_seq: [0x42, 0x2c], speed: 0.0, rate: 0.0, damage: 20.0, ammo: true, max_ammo: 60, start_ammo: 10 },
     ItemRow { item: 0x3c, attach: 0, class: 0xc05, stance: 2, icon: 0xea64, use_seq: 0x33, keep: true, fire_seq: [-1, -1], speed: 80.0, rate: 10.0, damage: 0.67, ammo: true, max_ammo: 300, start_ammo: 300 },
     ItemRow { item: 0x4f, attach: 0, class: 0xc05, stance: 2, icon: 0xea64, use_seq: 0x33, keep: true, fire_seq: [-1, -1], speed: 80.0, rate: 10.0, damage: 4.0, ammo: true, max_ammo: 400, start_ammo: 300 },
     ItemRow { item: 0x50, attach: 0, class: 0xc05, stance: 2, icon: 0xea64, use_seq: 0x33, keep: true, fire_seq: [-1, -1], speed: 80.0, rate: 10.0, damage: 8.0, ammo: true, max_ammo: 500, start_ammo: 300 },
@@ -427,9 +432,9 @@ impl ItemBlock {
     /// `0x3227d8(item)` for a hand item (its record's slot kind `+0x0c` is 0): the hand item asked for (`0x18c0e8`),
     /// taken by the next change; 0 asks for none (0x77), the item already held asks for nothing. Only the items the
     /// hero can hold ([`ROWS`]); the head, feet and back slots (kinds 1..3) are not ported. True when asked.
-    pub fn ask(&mut self, held: i32, item: i32) -> bool {
+    pub fn ask(&mut self, item: i32) -> bool {
         let item = if item == 0 { 0x77 } else { item };
-        if item == held {
+        if item == self.item {
             self.request = 0;
             true
         } else if item == 0x77 || row_at(item.max(0) as usize).is_some() {
@@ -1003,7 +1008,6 @@ fn switch(world: &mut MobyWorld, ctx: &mut Ctx) {
             it.request = 0;
         } else {
             it.selected = if it.request == 0x77 { 0 } else { it.request };
-            ctx.game.held = it.selected;
             changed = true;
         }
     }

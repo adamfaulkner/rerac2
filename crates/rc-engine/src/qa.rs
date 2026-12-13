@@ -30,6 +30,7 @@ enum StartingProgress {
     Scene(usize),
     Flag(usize),
     Planet(i32),
+    Visited(usize),
 }
 
 fn parse_starting_progress(value: &str) -> anyhow::Result<Vec<StartingProgress>> {
@@ -42,6 +43,7 @@ fn parse_starting_progress(value: &str) -> anyhow::Result<Vec<StartingProgress>>
             "scene" if id < 256 => Ok(StartingProgress::Scene(id)),
             "flag" if id < FLAGS_LEN => Ok(StartingProgress::Flag(id)),
             "planet" if id < rc_game::travel::PLANETS.len() => Ok(StartingProgress::Planet(id as i32)),
+            "visited" if id < rc_game::travel::PLANETS.len() => Ok(StartingProgress::Visited(id)),
             _ => anyhow::bail!("Invalid QA starting progress: {entry}"),
         }
     }).collect()
@@ -188,6 +190,7 @@ impl Survey {
                 StartingProgress::Scene(id) => game.scenes_seen[id] = true,
                 StartingProgress::Flag(id) => game.flags[id] = 1,
                 StartingProgress::Planet(id) => game.unlock_planet(id),
+                StartingProgress::Visited(id) => game.visited[id] = 1,
             }
         }
     }

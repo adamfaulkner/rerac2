@@ -293,8 +293,7 @@ fn states_0d3e(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 ctx.game.bolts = (bolts - price) as u32;
                 ctx.game.show_bolts = Some(0xb4);
                 ctx.game.get_item(SELLER_ITEM);
-                let held = ctx.game.held;
-                ctx.hero.items.ask(held, SELLER_ITEM);
+                ctx.hero.items.ask(SELLER_ITEM);
                 ctx.game.messages.push(crate::msgbox::Request::Text { text: 0x122a, ticks: None });
             }
             if let Some(t) = link(w, id, TOLD) { w.mobys[t].timer = 1; }

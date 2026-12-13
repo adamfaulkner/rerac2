@@ -120,6 +120,8 @@ route file. The case records the expanded route.
 | `race LABEL TICKS bike-at LAPS X Y Z RADIUS` | Drive to a position during an active race after the specified number of completed laps. Use zero for the opening lap. This works as a `wait` witness after timed controller input. |
 | `race-line LABEL TICKS bike-at LAPS X Y Z RADIUS` | Steer directly toward a position on the track with normal throttle and boost. Use it for a lane or pickup away from the course centreline. |
 | `wait LABEL TICKS item ID`, `planet ID`, `flag ID`, `scene ID`, or `travel-menu` | Observe the outcome in game state. Integer IDs here are decimal. |
+| `wait LABEL TICKS hand ITEM HEX_CLASS` | Require the requested item and its live model in Ratchet's hand during gameplay. |
+| `wait LABEL TICKS ammo ITEM COUNT` | Require the expected ammo count after a purchase, shot or level change. |
 | `wait LABEL TICKS crystals COUNT` | Observe at least that many unspent crystals in Ratchet's inventory. |
 | `wait LABEL TICKS flag-bit INDEX BIT` | Observe one bit of a shared progress byte. Bit numbers run from 0 to 7. |
 | `wait LABEL TICKS actor HEX_CLASS PVAR_INDEX STATE` | Observe one authored actor when no mission flag covers the gate. Use the placement's parameter index. |
@@ -291,6 +293,21 @@ For a focused replay, pass `--case <name>` from the report in a fresh directory,
 using the same `--checkpoints-from` input if the case starts at a checkpoint.
 Repeat the flag to replay several named cases. Include `--branches` for an
 authored route case.
+
+For a vendor weapon, check the debit, ownership and live hand model. Switch
+away and reselect it through Quick Select, then require a projectile or other
+gameplay effect and the expected ammo change. Carry the purchase through a
+normal ship departure and check inventory and movement after landing. Include
+both first visits and return flights in the destination matrix. An isolated
+return can seed a prior visit with `RC_QA_STARTING_PROGRESS=visited=LEVEL`.
+
+Run `barlow-gadgetron-return` for the combined path and `barlow-maktar-return`
+to isolate the flight. Both enable audio. Keep at least one audio-enabled
+return flight in the release checks on the installed handheld runtime, with
+the reported renderer and a disposable save. Retain peak memory during
+destination loading, the raw engine exit, and the launcher cleanup result
+alongside the arrival and movement receipts. A flight whose engine exits
+before the destination becomes playable fails the check.
 
 For gates, races, puzzles and bosses, add a branch in `tools/handheld/qa.py`
 with a starting position, pad script or waypoints, expected level entries and

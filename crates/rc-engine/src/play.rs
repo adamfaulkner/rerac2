@@ -154,7 +154,7 @@ fn pause_tick(
             // `0x344dd0`: leaving the menu asks for the hand item the pages took (`0x18c0e8`) when it is not the one held
             // (0: none, 0x77). Only the items the hero can hold (rc_game::hero::items::ROWS); the feet and back slots
             // (the boots, the packs) are not ported.
-            Out::Equip { slot: 0, item } => equip(p.game.held, &mut p.hero, item),
+            Out::Equip { slot: 0, item } => equip(&mut p.hero, item),
             Out::Equip { .. } => {}
             // The pages' sounds (`0x360750(n, 0, 0)`: [`level_sounds`]).
             Out::Sound(n) => p.game.level_sounds.push(n as i32),
@@ -185,7 +185,7 @@ fn quick_select_frame(qs: &mut rc_game::quick_select::QuickSelect, paused: &mut 
                 if let Some(r) = rc_game::hero::items::row(game, item).filter(|r| r.ammo) {
                     if let Some(a) = game.ammo.get_mut(item as usize) { *a = (*a).min(r.max_ammo); }
                 }
-                equip(game.held, hero, item);
+                equip(hero, item);
             }
             rc_game::quick_select::Out::Resume => *paused = false,
             rc_game::quick_select::Out::Sound(n) => game.level_sounds.push(n as i32),
@@ -210,8 +210,8 @@ fn clank_ring_frame(qs: &mut rc_game::quick_select::QuickSelect, paused: &mut bo
 }
 
 /// `0x3227d8`: the hand item asked for (rc_game::hero::items::ItemBlock::ask).
-pub(crate) fn equip(held: i32, hero: &mut Hero, item: i32) {
-    if !hero.items.ask(held, item) { eprintln!("play: item {item:#x} cannot be held yet"); }
+pub(crate) fn equip(hero: &mut Hero, item: i32) {
+    if !hero.items.ask(item) { eprintln!("play: item {item:#x} cannot be held yet"); }
 }
 
 /// The game state a level change keeps (`GameState::enter_level` keeps its game-wide part), for the next level's
@@ -564,7 +564,7 @@ fn tick(
                     p.game.held = last;
                     p.game.wrench_out = false;
                 }
-                equip(p.game.held, &mut p.hero, last);
+                equip(&mut p.hero, last);
             }
         }
         // `RC_HERO_AT=x,y,z,yaw`: start Ratchet and the follow camera at the checkpoint.

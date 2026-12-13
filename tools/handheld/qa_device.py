@@ -21,7 +21,11 @@ FOREGROUND = Path('/opt/muos/config/system/foreground_process')
 
 
 def data_identity():
-    manifest = PORT / 'data/extract-info.json'
+    build = PORT / 'build.json'
+    metadata = json.loads(build.read_text()) if build.is_file() else {}
+    player_data = PORT.with_name('rerac2-user') / 'data'
+    data = player_data if metadata.get('state_layout') == 1 and player_data.exists() else PORT / 'data'
+    manifest = data / 'extract-info.json'
     return {'data_manifest_sha256': hashlib.sha256(manifest.read_bytes()).hexdigest()}
 
 
@@ -98,22 +102,22 @@ def stage_launcher(root, env, timeout):
     return wrapper
 
 
-def game_matches(expected=None):
+def game_process(expected=None):
     for entry in Path('/proc').glob('[0-9]*'):
         try:
             if (entry / 'comm').read_text().strip() != 'rerac2':
                 continue
             info = (entry / 'exe').stat()
             if expected is None or (info.st_dev, info.st_ino) == (expected.st_dev, expected.st_ino):
-                return True
+                return entry
         except OSError:
             continue
-    return False
+    return None
 
 
 def idle_menu():
     if (FOREGROUND.read_text().strip() != 'muxfrontend'
-            or any(p.exists() or p.is_symlink() for p in (mux.APP, mux.ROM, mux.ACK)) or game_matches()):
+            or any(p.exists() or p.is_symlink() for p in (mux.APP, mux.ROM, mux.ACK)) or game_process()):
         raise RuntimeError('MuOS is using the display')
     current = mux.frontends()
     if len(current) != 1 or current[0]['state'] not in ('R', 'S'):
@@ -130,11 +134,12 @@ def play(stage, name, timeout, case):
     env = case['env']
     permitted = {'RC_LEVEL', 'RC_QA_TICKS', 'RC_QA_WAYPOINTS', 'RC_QA_ROUTE', 'RC_QA_CAPTURE_EVERY',
                  'RC_QA_CAPTURE_FROM', 'RC_QA_JOURNEY', 'RC_QA_OBJECTIVES', 'RC_QA_STARTING_BOLTS',
-                 'RC_QA_STARTING_PROGRESS', 'RC_SAVE_DIR', 'RC_SETTINGS_FILE',
+                 'RC_QA_STARTING_PROGRESS', 'RC_SAVE_DIR', 'RC_SETTINGS_FILE', 'RC_AUDIO',
                  'RC_SCENES', 'RC_HERO_AT', 'RC_GIVE_ITEMS', 'RC_ITEM_ROWS', 'RC_PLAY_SCRIPT',
                  'RC_MOBY_TRACE', 'RC_MOBY_TRACE_EVERY', 'RC_MOBY_PV'}
     if (env.keys() - permitted or set(map(type, env.values())) != {str}
-            or env.get('RC_SAVE_DIR') != '0' or env.get('RC_SETTINGS_FILE') != '0'):
+            or env.get('RC_SAVE_DIR') != '0' or env.get('RC_SETTINGS_FILE') != '0'
+            or env.get('RC_AUDIO', '1') not in ('0', '1')):
         raise ValueError('QA case must use disposable settings and saves')
     expected = (candidate_for(stage) / 'rerac2').stat()
     identity = data_identity()
@@ -162,6 +167,7 @@ def play(stage, name, timeout, case):
             wrapper.chmod(0o700)
             state = None
             verified = False
+            peak_rss_kib = 0
             try:
                 ready = idle_menu()
                 if any(ready[k] != old[k] for k in ('pid', 'parent', 'start', 'exe', 'argv')):
@@ -174,8 +180,15 @@ def play(stage, name, timeout, case):
                     pass
                 deadline = time.monotonic() + timeout + 45
                 while not done.exists() and time.monotonic() < deadline:
-                    if not verified:
-                        verified = game_matches(expected)
+                    if engine := game_process(expected):
+                        verified = True
+                        try:
+                            for line in (engine / 'status').read_text().splitlines():
+                                if line.startswith('VmHWM:'):
+                                    peak_rss_kib = max(peak_rss_kib, int(line.split()[1]))
+                                    break
+                        except FileNotFoundError:
+                            pass
                     time.sleep(.25)
                 status = int(done.read_text()) if done.exists() else 124
                 deadline = time.monotonic() + 15
@@ -194,6 +207,7 @@ def play(stage, name, timeout, case):
                 log.touch()
             shutil.copytree(frames, output / 'frames')
     print(json.dumps({'exit_code': status, 'menu_restored': restored, 'engine_verified': verified,
+                      'peak_rss_kib': peak_rss_kib or None,
                       'wall_seconds': round(time.monotonic() - started, 2)} | identity))
 
 

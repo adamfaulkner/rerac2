@@ -103,8 +103,7 @@ fn states(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 ctx.game.show_bolts = Some(0xb4);
                 if let Some(k) = link(w, id, TOLD) { w.mobys[k].timer = 1; }
                 ctx.game.get_item(ITEM);
-                let held = ctx.game.held;
-                ctx.hero.items.ask(held, ITEM);
+                ctx.hero.items.ask(ITEM);
             }
             w.mobys[id].set_state(7, -1);
             talk::hide(w, id);

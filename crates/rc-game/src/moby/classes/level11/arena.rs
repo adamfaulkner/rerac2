@@ -1333,8 +1333,8 @@ fn fight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         }
     }
     match ch {
-        7 => { ctx.hero.items.ask(ctx.game.held, HAND_7); }
-        8 => { ctx.hero.items.ask(ctx.game.held, HAND_8); }
+        7 => { ctx.hero.items.ask(HAND_7); }
+        8 => { ctx.hero.items.ask(HAND_8); }
         _ => {}
     }
     fight_tail(w, id, ctx, true);
