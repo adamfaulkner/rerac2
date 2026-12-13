@@ -1,0 +1,46 @@
+{
+  "ports": {
+    "rerac2.zip": {
+      "attr": {
+        "arch": [
+          "aarch64"
+        ],
+        "desc": "Unofficial native port of Ratchet & Clank: Going Commando.",
+        "exp": true,
+        "genres": [
+          "action",
+          "platformer"
+        ],
+        "image": null,
+        "inst": "Place one North American Going Commando PS2 v2.00 ISO in ports/rerac2-user/disc/ on the Ports card and launch ReRAC2 to extract it.",
+        "min_glibc": "2.38",
+        "porter": [
+          "ReRAC contributors"
+        ],
+        "reqs": [
+          "muOS",
+          "analog_1",
+          "analog_2"
+        ],
+        "rtr": false,
+        "runtime": [
+          "weston_pkg_0.2.squashfs"
+        ],
+        "title": "ReRAC2"
+      },
+      "items": [
+        "ReRAC2.sh",
+        "rerac2"
+      ],
+      "items_opt": [],
+      "name": "rerac2.zip",
+      "source": {
+        "md5": "7c3816c726940624974a136263562f95",
+        "size": 31945185,
+        "url": "https://github.com/adamfaulkner/rerac2/releases/download/handheld-v0.1.6-r1/rerac2.zip"
+      },
+      "version": 4
+    }
+  },
+  "utils": {}
+}

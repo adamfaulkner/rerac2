@@ -1,0 +1,9 @@
+{
+  "prefix": "rerac2",
+  "api": "PortMasterV3",
+  "name": "ReRAC2 Alpha",
+  "url": "https://raw.githubusercontent.com/adamfaulkner/rerac2/refs/heads/handheld/portmaster/ports.json",
+  "last_checked": null,
+  "version": 2,
+  "data": {}
+}

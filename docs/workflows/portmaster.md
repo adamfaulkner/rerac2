@@ -112,7 +112,7 @@ The repository contains the [exact bridge sources](../../vendor/rerac-handheld-b
 and the reviewed [dependency notices](../../packaging/portmaster/release-notices/).
 
 ```sh
-tag=handheld-v0.1.6-r1
+tag=handheld-v0.1.6-r2
 git switch --detach "$tag"
 mkdir -p work/handheld
 curl --fail --location \
@@ -123,7 +123,7 @@ podman run --rm --userns keep-id --security-opt label=disable \
   -v "$PWD:/workspace/rerac2" localhost/rerac2-arm-builder \
   env CARGO_HOME=/workspace/rerac2/target/handheld-cargo \
       CARGO_TARGET_DIR=/workspace/rerac2/target/handheld-public CARGO_BUILD_JOBS=1 \
-  tools/handheld/build-release.sh "$tag" work/handheld/seatd.tar.gz work/handheld/release
+  tools/handheld/build-release.sh "$tag" work/handheld/seatd.tar.gz "work/handheld/$tag"
 ```
 
 The release builder verifies the bridge source and seatd pins, checks the
@@ -155,6 +155,65 @@ and the package includes the corresponding OFL notice.
 
 Run the source-only setup regression tests with
 `python3 -B tools/package/test_disc_setup.py`.
+
+## Publish an alpha and update the feed
+
+The [ReRAC2 source file](../../rerac2.source.json) points to `ports.json` on
+`handheld/portmaster`. The feed uses the release ZIP's embedded metadata and
+the exact size and MD5 of its download. Keep `rerac2.zip` and the managed
+paths `ReRAC2.sh` and `rerac2/` stable. The launcher keeps player state in
+the adjacent `rerac2-user/` directory.
+
+1. Commit the release on `handheld/portmaster` and choose the next unused
+   package revision. The version in the tag must match `Cargo.toml`.
+
+   ```sh
+   tag=handheld-v0.1.6-r2
+   fork=adamfaulkner/rerac2
+   remote="https://github.com/$fork.git"
+   git tag -a "$tag" -m "ReRAC2 ALPHA ${tag#handheld-}"
+   git push "$remote" HEAD:refs/heads/handheld/portmaster "refs/tags/$tag"
+   ```
+
+2. Use that tag in [Build a tagged release](#build-a-tagged-release). Check
+   `SHA256SUMS` in `work/handheld/$tag/portmaster/`. Before publishing when an
+   Andromeda handheld is available, install this ZIP through PortMaster over
+   the previous package, launch it and load an existing save. Keep the
+   ZIP intact and keep `ports/rerac2-user/` in place.
+
+3. Draft the GitHub prerelease, attach the matching files, then publish it.
+   Use an `ALPHA` heading in the release notes and describe the known gameplay
+   and progression issues. GitHub locks the assets once published.
+
+   ```sh
+   artifact="work/handheld/$tag/portmaster"
+   (cd "$artifact" && sha256sum -c SHA256SUMS)
+   gh release create "$tag" --repo "$fork" --verify-tag --draft --prerelease \
+     --title "ReRAC2 ALPHA ${tag#handheld-} for PortMaster" \
+     --notes-file work/handheld/release-notes.md \
+     "$artifact/rerac2.zip" "$artifact/SHA256SUMS" \
+     "$artifact/ZIP-CONTENTS.json" "$artifact/rerac2.cdx.json"
+   gh release edit "$tag" --repo "$fork" --draft=false --prerelease --latest=false
+   ```
+
+4. Once the release download is publicly accessible, regenerate and commit
+   the feed on the default branch. The generator checks the published SHA-256
+   before inspecting the ZIP. `--check` verifies the checked-in catalog
+   without changing files.
+
+   ```sh
+   git switch handheld/portmaster
+   python3 tools/package/portmaster-catalog.py "$tag"
+   python3 tools/package/portmaster-catalog.py --check "$tag"
+   git add ports.json
+   git commit -m "Offer $tag through the PortMaster feed"
+   git push "$remote" HEAD:refs/heads/handheld/portmaster
+   ```
+
+To roll back the feed, repeat step 4 with the previous published tag.
+Keep `rerac2.source.json` and its URL in place. PortMaster compares ZIP
+hashes, so it also offers a reinstall when the feed points to a compatible
+older build. Players apply the change themselves in **Manage Ports**.
 
 ## Update an installed port over SSH
 

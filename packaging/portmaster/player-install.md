@@ -1,22 +1,41 @@
 # ReRAC2 on muOS
 
+**ALPHA. Expect crashes, gameplay bugs, and incomplete campaign progression.**
+Back up saves you want to keep before updating.
+
 The player setup has been tested on the Anbernic RG35XX H and RG40XX H
 with muOS 2606.0 Andromeda.
 You need PortMaster, Westonpack 0.2, and an ISO made from your own North
 American Ratchet & Clank: Going Commando PS2 disc (SCUS-97268, revision 2.00).
 Use a plain ISO file. The package contains the port software.
 
-1. Copy `rerac2.zip` into `ports/autoinstall/` on the card PortMaster uses
-   for Ports and open PortMaster. Keep the ZIP intact.
-2. On that same card, put your ISO in `ports/rerac2-user/disc/`. Create those folders
+## Install over Wi-Fi
+
+1. Download [rerac2.source.json](https://raw.githubusercontent.com/adamfaulkner/rerac2/refs/heads/handheld/portmaster/rerac2.source.json)
+   and save it as `MUOS/PortMaster/config/rerac2.source.json` on the muOS
+   system card. On the handheld this is
+   `/mnt/mmc/MUOS/PortMaster/config/rerac2.source.json`.
+2. Connect to Wi-Fi and reopen PortMaster. In **Options**, enable
+   **Experimental Ports** and select **Update Ports** to fetch the catalog.
+3. Find **ReRAC2** under **All Ports** and choose **Install**. The source is
+   named **ReRAC2 Alpha**.
+
+For an offline install, download `rerac2.zip` from
+[GitHub Releases](https://github.com/adamfaulkner/rerac2/releases), copy it
+intact to `ports/autoinstall/` on the card PortMaster uses for Ports, and
+open PortMaster.
+
+## Add your disc and play
+
+1. On the card PortMaster uses for Ports, put your ISO in `ports/rerac2-user/disc/`. Create those folders
    if needed. Leave only one ISO in the folder. Allow about 9 GiB free
    before copying the ISO, or 5 GiB free once it is on the card.
-3. Open **ReRAC2** from **Ports**. Keep the device on until the launcher
+2. Open **ReRAC2** from **Ports**. Keep the device on until the launcher
    finishes copying and verifying. This took about nine to ten minutes on the
    tested cards. After the game starts, you can remove
    the ISO from the SD card. Keep your original copy in case you need to
    repair the installation.
-4. Press **Menu + Start** to return to Ports. You can also hold
+3. Press **Menu + Start** to return to Ports. You can also hold
    **Start + Select** for two seconds. Wait for saves to finish before
    removing the card.
 
@@ -29,7 +48,13 @@ PortMaster's Runtime Manager. See the [PortMaster runtime guide](https://portmas
 for offline setup. If the game stops unexpectedly, look for `log.txt` in
 `ports/rerac2-user/`.
 
-To update, close the game and install the new ZIP through PortMaster. To
+## Update and keep your saves
+
+Close the game before updating. With Wi-Fi connected, open PortMaster and
+use **Options → Update Ports** to refresh the catalog if needed. When
+**Manage Ports** shows an update for **ReRAC2**, select the port and choose
+**Reinstall** to apply it. The same source file supplies future updates.
+For offline updates, install the new ZIP through `ports/autoinstall/`. To
 back up or move your saves and settings, copy `memcard/` and
 `settings.toml` from `ports/rerac2-user/` with the game closed.
 On muOS, PortMaster manages `ROMS/Ports/ReRAC2.sh` and `ports/rerac2/`.

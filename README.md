@@ -14,6 +14,9 @@
 
 ## Please read first
 
+> [!WARNING]
+> **ALPHA. ReRAC2 is buggy and the campaign is incomplete.** Expect crashes and progression problems. Back up saves you want to keep before updating.
+
 > [!IMPORTANT]
 > The handheld port uses PortMaster. See the [handheld installation guide](packaging/portmaster/player-install.md)
 > for supported devices and setup. Desktop player releases are planned through the
@@ -38,7 +41,9 @@ with muOS 2606.0 Andromeda. Use the card PortMaster uses for Ports. The launcher
 extracts a plain ISO made from your own North American PS2 disc, revision
 2.00, directly on the handheld.
 
-Download `rerac2.zip` from [GitHub Releases](https://github.com/adamfaulkner/rerac2/releases).
+Add the [ReRAC2 PortMaster source](https://raw.githubusercontent.com/adamfaulkner/rerac2/refs/heads/handheld/portmaster/rerac2.source.json)
+for installs and updates over Wi-Fi. You can also download `rerac2.zip` from
+[GitHub Releases](https://github.com/adamfaulkner/rerac2/releases).
 See the [handheld installation guide](packaging/portmaster/player-install.md)
 for setup, controls, and backups, or the [troubleshooting guide](docs/workflows/handheld-troubleshooting.md)
 if setup stops. The [handheld build workflow](docs/workflows/portmaster.md)
@@ -46,7 +51,7 @@ and [release plan](docs/plan/handheld-release.md) cover building and qualificati
 
 ## Status
 
-Early. The game boots to its main menu, and New Game starts on Aranos, the first planet. The other planets are next.
+**Alpha.** The handheld checks reached playable Aranos from New Game. Campaign progression and stability are still in development.
 
 ## Building from source
 

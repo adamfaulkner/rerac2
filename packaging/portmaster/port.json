@@ -5,7 +5,7 @@
   "items_opt": [],
   "attr": {
     "title": "ReRAC2",
-    "desc": "Unofficial native port of Ratchet & Clank: Going Commando.",
+    "desc": "ALPHA. Expect crashes, gameplay bugs, and incomplete campaign progression in this unofficial native port of Ratchet & Clank: Going Commando.",
     "inst": "Extract your own supported NTSC-U Going Commando disc and place the verified output in rerac2/data.",
     "genres": ["action", "platformer"],
     "porter": ["ReRAC contributors"],
