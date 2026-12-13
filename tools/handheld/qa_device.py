@@ -20,6 +20,13 @@ LAUNCHER = Path('/mnt/sdcard/roms/PORTS/ReRAC2.sh')
 FOREGROUND = Path('/opt/muos/config/system/foreground_process')
 
 
+def handoff_paths():
+    runtime = Path('/run/muos')
+    if (runtime / 'action').is_file():
+        return runtime / 'action', runtime / 'application', runtime / 'content', runtime / 'safe_quit'
+    return mux.ACT, mux.APP, mux.ROM, mux.ACK
+
+
 def data_identity():
     build = PORT / 'build.json'
     metadata = json.loads(build.read_text()) if build.is_file() else {}
@@ -115,9 +122,9 @@ def game_process(expected=None):
     return None
 
 
-def idle_menu():
+def idle_menu(app, rom, ack):
     if (FOREGROUND.read_text().strip() != 'muxfrontend'
-            or any(p.exists() or p.is_symlink() for p in (mux.APP, mux.ROM, mux.ACK)) or game_process()):
+            or any(p.exists() or p.is_symlink() for p in (app, rom, ack)) or game_process()):
         raise RuntimeError('MuOS is using the display')
     current = mux.frontends()
     if len(current) != 1 or current[0]['state'] not in ('R', 'S'):
@@ -143,7 +150,8 @@ def play(stage, name, timeout, case):
         raise ValueError('QA case must use disposable settings and saves')
     expected = (candidate_for(stage) / 'rerac2').stat()
     identity = data_identity()
-    old = idle_menu()
+    action, application, content, ack = handoff_paths()
+    old = idle_menu(application, content, ack)
     output = stage / name
     output.mkdir()
     started = time.monotonic()
@@ -169,11 +177,11 @@ def play(stage, name, timeout, case):
             verified = False
             peak_rss_kib = 0
             try:
-                ready = idle_menu()
+                ready = idle_menu(application, content, ack)
                 if any(ready[k] != old[k] for k in ('pid', 'parent', 'start', 'exe', 'argv')):
                     raise RuntimeError('MuOS menu changed while preparing QA')
-                state = mux.queue(app)
-                mux.acknowledge()
+                state = mux.queue(app, act=action, app=application, rom=content)
+                mux.acknowledge(ack)
                 try:
                     os.kill(old['pid'], signal.SIGTERM)
                 except ProcessLookupError:
@@ -202,7 +210,7 @@ def play(stage, name, timeout, case):
                     time.sleep(.25)
             finally:
                 if state is not None:
-                    mux.rollback(state)
+                    mux.rollback(state, act=action, app=application)
             if not log.exists():
                 log.touch()
             shutil.copytree(frames, output / 'frames')
