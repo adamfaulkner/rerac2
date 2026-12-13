@@ -13,9 +13,10 @@
 //!   channel in turn (L, R, L, R, …), each channel one continuous SPU-ADPCM stream (`audioDecBeginPut` 0x31ac00
 //!   takes the header, `sendADPCM` 0x31ae68 de-interleaves by `interleave`).
 
-use crate::buf::{invalid, Result};
+use crate::buf::{invalid, FormatError, Result};
 use crate::vag::{decode_frame, History, Variant, FRAME_BYTES, FRAME_SAMPLES};
 use std::collections::BTreeMap;
+use std::io::Read;
 
 /// Stream ids.
 pub(crate) const PACK: u8 = 0xba;
@@ -165,29 +166,103 @@ pub struct Demuxed {
     pub(crate) trailing: usize,
 }
 
+impl Demuxed {
+    fn push(&mut self, packet: Packet<'_>) -> Result<()> {
+        let stream = match packet.stream {
+            Stream::Video(_) => {
+                if self.first_video_pts.is_none() { self.first_video_pts = packet.pts; }
+                self.video_packets += 1;
+                &mut self.video
+            }
+            Stream::Audio(channel) => {
+                self.audio_packets += 1;
+                self.audio.entry(channel).or_default()
+            }
+            Stream::Other(_) => {
+                self.other_packets += 1;
+                return Ok(());
+            }
+        };
+        stream.try_reserve(packet.payload.len())
+            .map_err(|error| FormatError::Invalid(format!("pss: cannot buffer movie stream: {error}")))?;
+        stream.extend_from_slice(packet.payload);
+        Ok(())
+    }
+}
+
 /// Splits a PSS file into its streams.
 pub fn demux(data: &[u8]) -> Result<Demuxed> {
     let mut out = Demuxed::default();
     let mut dm = Demux::new(data);
-    for p in &mut dm {
-        let p = p?;
-        match p.stream {
-            Stream::Video(_) => {
-                if out.first_video_pts.is_none() { out.first_video_pts = p.pts; }
-                out.video.extend_from_slice(p.payload);
-                out.video_packets += 1;
-            }
-            Stream::Audio(c) => {
-                out.audio.entry(c).or_default().extend_from_slice(p.payload);
-                out.audio_packets += 1;
-            }
-            Stream::Other(_) => out.other_packets += 1,
-        }
-    }
+    for p in &mut dm { out.push(p?)?; }
     out.packs = dm.packs;
     out.ended = dm.ended;
     out.trailing = data.len() - dm.position();
     Ok(out)
+}
+
+/// Splits a known-length PSS without keeping a second copy of the multiplexed movie in RAM.
+pub fn demux_reader(reader: impl Read, bytes: usize) -> Result<Demuxed> {
+    let mut reader = reader.take(bytes as u64);
+    let mut read = |buffer: &mut [u8]| reader.read_exact(buffer)
+        .map_err(|error| FormatError::Invalid(format!("pss: could not read movie packet: {error}")));
+    let mut out = Demuxed::default();
+    let mut packet = vec![0; 6 + u16::MAX as usize];
+    let mut offset = 0;
+    while bytes - offset >= 4 {
+        read(&mut packet[..4])?;
+        if packet[..3] != [0, 0, 1] { return invalid(format!("pss: no start code at {offset:#x}")); }
+        let (header, end) = match packet[3] {
+            PACK => {
+                read(&mut packet[4..14])?;
+                (14, 14 + (packet[13] & 7) as usize)
+            }
+            END => (4, 4),
+            SYSTEM_HEADER..=0xff => {
+                read(&mut packet[4..6])?;
+                (6, 6 + u16::from_be_bytes([packet[4], packet[5]]) as usize)
+            }
+            id => return invalid(format!("pss: unexpected start code {id:#x} at {offset:#x}")),
+        };
+        read(&mut packet[header..end])?;
+        let mut parsed = Demux::new(&packet[..end]);
+        for p in &mut parsed {
+            out.push(p.map_err(|error| FormatError::Invalid(format!("pss packet at {offset:#x}: {error}")))?)?;
+        }
+        offset += end;
+        out.packs += parsed.packs;
+        if parsed.ended {
+            out.ended = true;
+            break;
+        }
+    }
+    out.trailing = bytes - offset;
+    Ok(out)
+}
+
+#[cfg(test)]
+mod reader_tests {
+    use super::*;
+
+    #[test]
+    fn streamed_packets_match_slice_across_file_boundaries() {
+        let movie = [
+            &[0, 0, 1, PACK, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0xff, 0xff][..],
+            &[0, 0, 1, 0xe0, 0, 5, 0x80, 0, 0, 0x12, 0x34],
+            &[0, 0, 1, PRIVATE_1, 0, 8, 0x80, 0, 0, 0xff, 0xa1, 0, 2, 0x56],
+            &[0, 0, 1, END, 0xff, 0xff],
+        ].concat();
+        let slice = demux(&movie).unwrap();
+        let (first, second) = movie.split_at(21);
+        let reader = demux_reader(first.chain(second), movie.len()).unwrap();
+        assert_eq!(reader.video, slice.video);
+        assert_eq!(reader.audio, slice.audio);
+        assert_eq!((reader.packs, reader.video_packets, reader.audio_packets, reader.trailing),
+                   (1, 1, 1, 2));
+        assert!(reader.ended);
+        let private_header = 16 + 11 + 6;
+        assert!(demux_reader(movie.as_slice(), private_header + 1).is_err());
+    }
 }
 
 /// The `SShd` / `SSbd` header at the start of an audio channel.

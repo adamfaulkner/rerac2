@@ -1,5 +1,9 @@
 # Workflow: release packaging
 
+For the PortMaster ZIP, use the [handheld build](portmaster.md#build-the-player-package)
+and [handheld prerelease steps](handheld-release-audit.md#prepare-the-github-prerelease).
+Handheld tags use `handheld-v<version>-r<revision>`.
+
 Tool: `tools/package/package.sh` (README there), run through `cargo xtask package` (`tools/xtask`). Launcher
 contract: `docs/plan/launcher_contract.md`.
 

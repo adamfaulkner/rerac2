@@ -15,13 +15,14 @@
 ## Please read first
 
 > [!IMPORTANT]
-> This repository is for developing ReRAC2, not for playing it. There is no release yet; players will install and
-> run the game through the [ReRAC Launcher](https://github.com/re-rac/rerac-launcher), like the first game.
+> The handheld port uses PortMaster. See the [handheld installation guide](packaging/portmaster/player-install.md)
+> for supported devices and setup. Desktop player releases are planned through the
+> [ReRAC Launcher](https://github.com/re-rac/rerac-launcher).
 
 > [!WARNING]
-> You need your own copy of the game. The repository contains no game assets. ReRAC2 supports the North American
-> release (SCUS-97268 v1.01 and v2.00). ReRAC2 is an unofficial fan project and is not affiliated with or endorsed by Sony Interactive
-> Entertainment or Insomniac Games.
+> You need your own copy of the game. Desktop builds recognize North American discs
+> SCUS-97268 v1.01 and v2.00. The handheld package requires v2.00. ReRAC2 is an
+> unofficial fan project independent of Sony Interactive Entertainment and Insomniac Games.
 
 ## About
 
@@ -32,12 +33,16 @@ first game, and shares its engine.
 
 ## Handheld build
 
-The RG40XX H player setup is being qualified on muOS Jacaranda. The
-[handheld installation guide](packaging/portmaster/player-install.md)
-describes the candidate's PortMaster ZIP and on-device disc setup. See the
-[handheld build workflow](docs/workflows/portmaster.md) for building and
-testing it. The [release plan](docs/plan/handheld-release.md) tracks the
-remaining publication work.
+The PortMaster candidate has been tested on the Anbernic RG35XX H and RG40XX H
+with muOS 2606.0 Andromeda. Use the card PortMaster uses for Ports. The launcher
+extracts a plain ISO made from your own North American PS2 disc, revision
+2.00, directly on the handheld.
+
+Download `rerac2.zip` from [GitHub Releases](https://github.com/adamfaulkner/rerac2/releases).
+See the [handheld installation guide](packaging/portmaster/player-install.md)
+for setup, controls, and backups, or the [troubleshooting guide](docs/workflows/handheld-troubleshooting.md)
+if setup stops. The [handheld build workflow](docs/workflows/portmaster.md)
+and [release plan](docs/plan/handheld-release.md) cover building and qualification.
 
 ## Status
 

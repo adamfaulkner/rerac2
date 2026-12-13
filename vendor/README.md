@@ -49,3 +49,15 @@ and create their own Going Commando programs.
 `WGPU_GLES_CPU_STAGING=1` uses CPU-backed pure upload buffers for native
 GLES. The queue still uses regular GL buffers for resources that the GPU
 reads or writes directly.
+
+
+## Handheld bridge
+
+[`rerac-handheld-bridge/`](rerac-handheld-bridge/) carries the six Python
+helpers and two C shims from first-ReRAC revision
+`de470c622f237cb34f9c48b3fa2e7a0ee1db765f`, together with that project's
+ISC license. The files preserve their upstream layout and their original
+bytes. [The source inventory](../tools/handheld/bridge-sources.sha256)
+pins the exact files used to build the tested bridge. The build also takes
+the pinned seatd source archive described in the
+[handheld build guide](../docs/workflows/portmaster.md#build-the-player-package).

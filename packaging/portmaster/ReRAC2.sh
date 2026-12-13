@@ -9,25 +9,41 @@ show_failure() {
     exit 1
 }
 
-port=$(CDPATH='' cd -- /mnt/sdcard/ports/rerac2 && pwd -P) || show_failure 'Install ReRAC2 on SD2 in PortMaster.'
-case "$port" in /mnt/sdcard/*) ;; *) show_failure 'Install ReRAC2 on SD2 in PortMaster.' ;; esac
-if ! awk '$2 == "/mnt/sdcard" && $4 ~ /(^|,)rw(,|$)/ { found = 1 } END { exit !found }' /proc/mounts; then
-    show_failure 'SD2 is read-only or missing. Check the card and launch ReRAC2 again.'
+launcher=$(realpath "$0") || show_failure 'Install ReRAC2 in PortMaster.'
+case "$launcher" in
+    /mnt/mmc/*) card=/mnt/mmc ;;
+    /mnt/sdcard/*) card=/mnt/sdcard ;;
+    *)
+        # The combined Ports view can pass a launcher path under /mnt/union.
+        card=/mnt/mmc
+        if [ -d /mnt/sdcard/ports/rerac2 ] && {
+            [ ! -d /mnt/mmc/ports/rerac2 ] ||
+            [ ! -f /mnt/mmc/MUOS/PortMaster/config/muos_mmc_master_race.txt ]
+        }; then
+            card=/mnt/sdcard
+        fi
+        ;;
+esac
+if ! awk -v card="$card" '$2 == card && $4 ~ /(^|,)rw(,|$)/ { found = 1 } END { exit !found }' /proc/mounts; then
+    show_failure 'The Ports card is read-only or missing. Check the card and launch ReRAC2 again.'
 fi
+port=$(realpath "$card/ports/rerac2") || show_failure 'Install ReRAC2 in PortMaster.'
+[ "$port" = "$card/ports/rerac2" ] && [ -d "$port" ] || show_failure 'Install ReRAC2 in PortMaster.'
 
 cd "$port"
 . /opt/muos/script/var/func.sh
 # The private bridge supplies the device's controller mapping and EGL/SDL paths.
 SETUP_SDL_ENVIRONMENT() { :; }
-return_action=$(cat /tmp/act_go 2>/dev/null || true)
+action_file=${ACT_GO:-/tmp/act_go}
+return_action=$(cat "$action_file" 2>/dev/null || true)
 case "$return_action" in
     launcher|explore|collection|history|appmenu) ;;
     app) return_action=appmenu ;;
     *) return_action=explore ;;
 esac
-trap 'printf "%s\n" "$return_action" >/tmp/act_go' EXIT
+trap 'printf "%s\n" "$return_action" >"$action_file"' EXIT
 SETUP_APP rerac2-port ""
-printf '%s\n' "$return_action" >/tmp/act_go
+printf '%s\n' "$return_action" >"$action_file"
 trap - EXIT
 unset LD_PRELOAD LD_LIBRARY_PATH PYTHONHOME PYTHONPATH
 exec /usr/bin/python3 -B "$port/runtime/run-port.py"

@@ -164,7 +164,7 @@ struct SliceState {
 
 /// The MPEG-2 decoder over one elementary stream.
 pub struct Decoder {
-    data: Arc<[u8]>,
+    data: Arc<dyn AsRef<[u8]> + Send + Sync>,
     pos: usize,
     seq: Option<Sequence>,
     intra_q: [u8; 64],
@@ -180,7 +180,15 @@ pub struct Decoder {
 
 impl Decoder {
     pub fn new(es: impl Into<Arc<[u8]>>) -> Self {
-        Decoder { data: es.into(), pos: 0, seq: None, intra_q: DEFAULT_INTRA, non_intra_q: [16; 64], refs: [None, None], held: None, out: VecDeque::new(), ended: false, stats: Stats::default() }
+        Self::from_data(Arc::new(es.into()))
+    }
+
+    pub(crate) fn from_vec(es: Vec<u8>) -> Self {
+        Self::from_data(Arc::new(es))
+    }
+
+    fn from_data(data: Arc<dyn AsRef<[u8]> + Send + Sync>) -> Self {
+        Decoder { data, pos: 0, seq: None, intra_q: DEFAULT_INTRA, non_intra_q: [16; 64], refs: [None, None], held: None, out: VecDeque::new(), ended: false, stats: Stats::default() }
     }
 
     /// The first sequence header (parsed on demand).
@@ -190,8 +198,9 @@ impl Decoder {
         }
         // The sequence extension and user data that follow the header.
         while self.seq.is_some() {
-            let Some(sc) = next_start_code(&self.data, self.pos) else { break };
-            if !matches!(self.data[sc + 3], 0xb5 | 0xb2) { break; }
+            let data = self.data.as_ref().as_ref();
+            let Some(sc) = next_start_code(data, self.pos) else { break };
+            if !matches!(data[sc + 3], 0xb5 | 0xb2) { break; }
             self.step()?;
         }
         Ok(self.seq)
@@ -211,8 +220,9 @@ impl Decoder {
 
     /// Handles the next start code; false at the end of the stream.
     fn step(&mut self) -> Result<bool> {
-        let data = Arc::clone(&self.data);
-        let Some(sc) = next_start_code(&data, self.pos) else {
+        let owner = Arc::clone(&self.data);
+        let data = owner.as_ref().as_ref();
+        let Some(sc) = next_start_code(data, self.pos) else {
             if let Some(h) = self.held.take() { self.out.push_back(h); }
             self.ended = true;
             return Ok(false);
@@ -220,15 +230,15 @@ impl Decoder {
         let code = data[sc + 3];
         self.pos = sc + 4;
         match code {
-            0xb3 => self.sequence_header(&data, sc)?,
-            0xb5 => self.extension(&data, sc)?,
+            0xb3 => self.sequence_header(data, sc)?,
+            0xb5 => self.extension(data, sc)?,
             0xb8 => {
-                let mut r = BitReader::new(&data, sc + 4);
+                let mut r = BitReader::new(data, sc + 4);
                 r.skip(25);
                 self.stats.gops += 1;
                 if r.bit() { self.stats.closed_gops += 1; }
             }
-            0x00 => self.pos = self.picture(&data, sc)?,
+            0x00 => self.pos = self.picture(data, sc)?,
             0xb7 => {
                 // sequence_end_code: the held reference frame is displayed.
                 if let Some(h) = self.held.take() { self.out.push_back(h); }

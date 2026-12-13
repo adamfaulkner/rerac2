@@ -19,8 +19,8 @@ ERRORS = {
     11: 'Use a plain PS2 ISO. Compressed images and raw BIN files are unsupported.',
     20: 'This image is not a supported Going Commando disc.',
     21: 'Use the North American Going Commando PS2 disc, revision 2.00.',
-    30: 'Could not write game files. Check that SD2 is writable and has free space.',
-    31: 'SD2 ran out of space. Free more space and launch ReRAC2 again.',
+    30: 'Could not write game files. Check that the Ports card is writable and has free space.',
+    31: 'The Ports card ran out of space. Free more space and launch ReRAC2 again.',
     40: 'The game files failed verification. Copy or dump your disc again and retry.',
 }
 
@@ -34,7 +34,7 @@ def require_kind(path, kind):
         raise RuntimeError(f'Expected {path.name} to be a regular player file or folder.')
 
 
-def verify_package(port, state, files):
+def verify_package(port, state, files, notify=None):
     cache = state / '.verified-package.json'
     if not isinstance(files, dict) or not {'engine/rerac2', 'engine/rerac2-extract',
                                            'runtime/disc_setup.py', 'runtime/run-port.py'} <= files.keys():
@@ -59,6 +59,8 @@ def verify_package(port, state, files):
             return
     except (ValueError, OSError):
         pass
+    if notify is not None:
+        notify('Checking the ReRAC2 installation')
     for name, entry in files.items():
         path = port / name
         with path.open('rb') as stream:
@@ -202,7 +204,7 @@ def select_iso(inbox):
     matches = sorted(path for path in inbox.iterdir() if path.suffix.lower() == '.iso')
     if len(matches) != 1:
         action = 'Copy your ISO to' if not matches else 'Leave only one ISO in'
-        raise RuntimeError(f'{action} SD2:/ports/rerac2-user/disc/, then launch ReRAC2 again.')
+        raise RuntimeError(f'{action} ports/rerac2-user/disc/ on the Ports card, then launch ReRAC2 again.')
     require_kind(matches[0], 'is_file')
     return matches[0]
 
@@ -235,7 +237,7 @@ def prepare_data(port, state, notify, lock_fd):
             validate_data(legacy)
             check_tree(legacy)
         except (OSError, ValueError, RuntimeError) as error:
-            raise RuntimeError('The old game data is incomplete. Copy your ISO to SD2:/ports/rerac2-user/disc/ and retry.') from error
+            raise RuntimeError('The old game data is incomplete. Copy your ISO to ports/rerac2-user/disc/ on the Ports card and retry.') from error
     else:
         iso = select_iso(inbox)
         notify('Checking disc')
@@ -247,7 +249,7 @@ def prepare_data(port, state, notify, lock_fd):
         planned = sum(path.stat().st_size for path in legacy.rglob('*') if path.is_file()) if import_legacy else DATA_BYTES
         free = shutil.disk_usage(state).free
         if free < planned + HEADROOM:
-            raise RuntimeError(f'Free at least {(planned + HEADROOM - free + 2**20 - 1) // 2**20} MiB more on SD2 and retry.')
+            raise RuntimeError(f'Free at least {(planned + HEADROOM - free + 2**20 - 1) // 2**20} MiB more on the Ports card and retry.')
         pending = staging / 'data'
         if import_legacy:
             notify('Copying existing game data\nKeep the handheld on.')
@@ -261,7 +263,7 @@ def prepare_data(port, state, notify, lock_fd):
         except (OSError, ValueError, RuntimeError) as error:
             if not import_legacy:
                 raise
-            raise RuntimeError('The old game data failed verification. Copy your ISO to SD2:/ports/rerac2-user/disc/ and retry.') from error
+            raise RuntimeError('The old game data failed verification. Copy your ISO to ports/rerac2-user/disc/ on the Ports card and retry.') from error
         if exists(data):
             data.rename(previous)
             flush_card(state)

@@ -158,23 +158,21 @@ impl Data {
 }
 
 /// Movie `id`'s bytes: its row's range across [`MOVIE_FILES`] taken as one file.
-fn movie_bytes(root: &Path, sizes: &[u64], m: toc::Movie) -> Result<Vec<u8>> {
-    use std::io::{Read, Seek, SeekFrom};
+fn open_movie(root: &Path, sizes: &[u64], m: toc::Movie) -> Result<rc_video::Movie> {
+    use std::io::{BufReader, Read, Seek, SeekFrom};
     let (mut at, mut left) = (m.sector as u64 * 2048, m.bytes as u64);
-    let mut out = Vec::with_capacity(left as usize);
+    let mut reader: Box<dyn Read> = Box::new(std::io::empty());
     for (f, &size) in MOVIE_FILES.iter().zip(sizes) {
         if left == 0 { break; }
         if at >= size { at -= size; continue; }
         let n = left.min(size - at);
         let mut file = std::fs::File::open(root.join(f)).with_context(|| f.to_string())?;
         file.seek(SeekFrom::Start(at))?;
-        let start = out.len();
-        out.resize(start + n as usize, 0);
-        file.read_exact(&mut out[start..])?;
+        reader = Box::new(reader.chain(file.take(n)));
         (at, left) = (0, left - n);
     }
     if left > 0 { anyhow::bail!("the movie runs {left} bytes past {}", MOVIE_FILES[2]); }
-    Ok(out)
+    Ok(rc_video::Movie::open_reader(BufReader::with_capacity(64 * 1024, reader), m.bytes as usize, 0)?)
 }
 
 enum Msg { Opened(f64, Option<Vec<[i16; 2]>>), Picture(Vec<u8>), End, Failed(String) }
@@ -192,12 +190,7 @@ pub(crate) struct Playing {
     audio: Option<Vec<[i16; 2]>>,
 }
 
-fn decode(bytes: Vec<u8>, tx: SyncSender<Msg>) {
-    let mut m = match rc_video::Movie::open(&bytes, 0) {
-        Ok(m) => m,
-        Err(e) => { let _ = tx.send(Msg::Failed(e.to_string())); return; }
-    };
-    drop(bytes);
+fn decode(mut m: rc_video::Movie, tx: SyncSender<Msg>) {
     let audio = m.audio.take();
     if tx.send(Msg::Opened(m.fps(), audio)).is_err() { return; }
     loop {
@@ -218,7 +211,7 @@ impl Playing {
     fn start(data: &Data, id: u32) -> Playing {
         let m = toc::movie_row(id).and_then(|r| data.movies.get(r).copied().flatten());
         let (root, sizes) = (data.root.clone(), data.movie_files.clone());
-        Self::spawn(id, move || movie_bytes(&root, &sizes, m.with_context(|| format!("no movie {id:#x}"))?))
+        Self::spawn(id, move || open_movie(&root, &sizes, m.with_context(|| format!("no movie {id:#x}"))?))
     }
 
     /// An in-level movie (`0x371bd8`): `RC2.HDR`'s movie row `row` (crate::play; the front end's rows by id
@@ -230,14 +223,14 @@ impl Playing {
             let t = Toc::parse(&hdr).context("RC2.HDR")?;
             let m = t.movie(row)?.with_context(|| format!("no movie row {row}"))?;
             let sizes = MOVIE_FILES.iter().map(|f| std::fs::metadata(root.join(f)).map(|m| m.len()).with_context(|| format!("{f} in {}", root.display()))).collect::<Result<Vec<_>>>()?;
-            movie_bytes(&root, &sizes, m)
+            open_movie(&root, &sizes, m)
         })
     }
 
-    fn spawn(id: u32, read: impl FnOnce() -> Result<Vec<u8>> + Send + 'static) -> Playing {
+    fn spawn(id: u32, open: impl FnOnce() -> Result<rc_video::Movie> + Send + 'static) -> Playing {
         let (tx, rx) = sync_channel(4);
-        std::thread::spawn(move || match read() {
-            Ok(bytes) => decode(bytes, tx),
+        std::thread::spawn(move || match open() {
+            Ok(movie) => decode(movie, tx),
             Err(e) => { let _ = tx.send(Msg::Failed(format!("{e:#}"))); }
         });
         Playing { id, rx: Mutex::new(rx), fps: None, frame: 0, received: 0, ended: false, audio: None }

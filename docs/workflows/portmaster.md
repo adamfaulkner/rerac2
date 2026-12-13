@@ -1,11 +1,14 @@
-# ReRAC2 PortMaster build for RG40XX H
+# ReRAC2 PortMaster workflow
 
-The port targets AArch64 on muOS 2601.0 Jacaranda. It uses the same
-Westonpack, private seatd, X11/EGL handoff and muOS controller mapping as the
-first ReRAC port. The RG40XX H build draws into a fixed 640×480 frame and
-opens fullscreen on the 640×480 panel. The launcher sets the graphics preset
-and enables audio. The handheld's pause and title menus omit Port Options.
-ReRAC2 keeps its game data, memory card and settings on SD2.
+The player package targets AArch64 on muOS 2606.0 Andromeda and uses the
+card PortMaster uses for Ports. See [the player guide](../../packaging/portmaster/player-install.md)
+for installation and [the player build](#build-the-player-package) for the
+source recipe. The port uses the same Westonpack, private seatd, X11/EGL
+handoff and muOS controller mapping as the first ReRAC port. It draws into
+a fixed 640×480 frame with the handheld graphics preset and audio enabled.
+
+The device check, private packaging and SSH examples below document the
+legacy development setup on muOS 2601.0 Jacaranda.
 
 ## Install the device check
 
@@ -63,7 +66,7 @@ Before installing, run `tools/handheld/check-arm.sh` on the `arm/` directory
 with the pinned muOS rootfs and the verified NTSC-U v2.00 data. The command and
 runtime inputs are in the [ARM validation workflow](h700-local.md#arm-candidate-and-qemu).
 
-## Install on SD2
+## Install the legacy developer package
 
 Set the Ports install location to SD2 and install the ZIP from SD2's
 `ports/autoinstall/` directory.
@@ -74,7 +77,7 @@ The package README also records the controls and session log locations.
 Device runs verify the native Mali presentation and menu return.
 [PortMaster installation](https://portmaster.games/installation/installing-ports/)
 
-## Build a first-launch test package
+## Build the player package
 
 Pass `--player-setup` before the bridge and output arguments to
 `tools/handheld/build-portmaster.sh`. For packaging an existing frozen ARM
@@ -85,11 +88,10 @@ the [handheld release plan](../plan/handheld-release.md) pass.
 
 A separate engine build recipe is available for Linux builders. It uses a
 pinned Rust image and Debian's cross compiler and snapshot sysroot. It
-produces the two ARM binaries and ELF reports, and requires no disc or
-firmware image. A clean container build produced both ARM binaries with
-the existing Cortex-A53 and ThinLTO flags. The resulting binaries passed
-the ABI and command-line checks under pinned muOS userspace in QEMU.
-Physical display, controls and performance still need a clean-card test.
+produces the two ARM binaries and ELF reports with the existing Cortex-A53
+and ThinLTO flags. It requires no disc or firmware image. The binaries
+passed ABI and command-line checks under pinned muOS userspace in QEMU.
+See the [handheld test results](../plan/handheld-release.md#6-handheld-qualification).
 
 ```sh
 podman build --platform linux/amd64 -t localhost/rerac2-arm-builder \
@@ -102,20 +104,43 @@ podman run --rm --userns keep-id --security-opt label=disable \
   tools/handheld/build-arm.sh work/handheld/public-arm
 ```
 
-Build the bridge from its exact reviewed source files and the pinned
-[seatd source archive](https://codeload.github.com/kennylevinsen/seatd/tar.gz/3e9ef69f14f630a719dd464f3c90a7932f1c8296)
-with `tools/handheld/build-bridge.sh RERAC_SOURCE SEATD_TARBALL BRIDGE_OUT`
-inside the same ARM builder. The script verifies the source content before
-compiling the two shims and seatd. ZIP assembly can also use an existing
-private bridge candidate during local testing. The documented private bridge
-candidate's frozen source is from first-ReRAC revision
-`de470c622f237cb34f9c48b3fa2e7a0ee1db765f`, with source archive SHA-256
-`004a45e4674c314f1dcffc20247e96460287aea04ea34ed74ba79e8f7ea9701d`.
-The six shipped Python helpers and both C shim sources matched the archived
-source manifest during inspection. The archived bridge also records seatd
-0.8.0 at upstream commit `3e9ef69f14f630a719dd464f3c90a7932f1c8296`,
-with the MIT notice. Clearance and public availability of the exact ReRAC
-bridge sources are still required. [seatd source](https://github.com/kennylevinsen/seatd/tree/3e9ef69f14f630a719dd464f3c90a7932f1c8296)
+### Build a tagged release
+
+Check out the release tag in a clean clone. Keep `rerac2.zip` as the
+PortMaster filename and use the tag to distinguish release revisions.
+The repository contains the [exact bridge sources](../../vendor/rerac-handheld-bridge/)
+and the reviewed [dependency notices](../../packaging/portmaster/release-notices/).
+
+```sh
+tag=handheld-v0.1.6-r1
+git switch --detach "$tag"
+mkdir -p work/handheld
+curl --fail --location \
+  https://codeload.github.com/kennylevinsen/seatd/tar.gz/3e9ef69f14f630a719dd464f3c90a7932f1c8296 \
+  --output work/handheld/seatd.tar.gz
+podman build --platform linux/amd64 -t localhost/rerac2-arm-builder .devcontainer/handheld
+podman run --rm --userns keep-id --security-opt label=disable \
+  -v "$PWD:/workspace/rerac2" localhost/rerac2-arm-builder \
+  env CARGO_HOME=/workspace/rerac2/target/handheld-cargo \
+      CARGO_TARGET_DIR=/workspace/rerac2/target/handheld-public CARGO_BUILD_JOBS=1 \
+  tools/handheld/build-release.sh "$tag" work/handheld/seatd.tar.gz work/handheld/release
+```
+
+The release builder verifies the bridge source and seatd pins, checks the
+tag and clean source tree, and matches the notice bundle to the lockfile
+and Rust toolchain. The `portmaster/` output contains `rerac2.zip`,
+`SHA256SUMS`, `ZIP-CONTENTS.json`, and the CycloneDX SBOM
+`rerac2.cdx.json`. Keep symbols and logs in `arm/` for development.
+
+For an independent rebuild, mount a fresh clone of the same tag at
+`/workspace/rerac2` with a fresh Cargo target directory. Compare the
+archive checksums, per-member receipts and SBOM. The
+[Handheld build verification workflow](../../.github/workflows/handheld-check.yml)
+can build and retain the package for a selected tag.
+
+For a local player candidate, use `build-portmaster.sh --player-setup
+--bridge-source RERAC_SOURCE SEATD_TARBALL OUT` or reuse a frozen bridge
+candidate. `build-bridge.sh` also supports a bridge-only build.
 
 For dependency review, run `cargo tree --locked --target
 aarch64-unknown-linux-gnu -p rc-engine -p rc-extract --features
