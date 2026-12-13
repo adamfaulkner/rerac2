@@ -102,6 +102,10 @@ pub const ZAPPER: i32 = crate::moby::classes::zapper::ITEM;
 /// The Hypnomatic: item 0x37, class 0x950 (L18 row `0x26eca0`; crate::moby::classes::hypnomatic).
 pub const HYPNOMATIC: i32 = crate::moby::classes::hypnomatic::ITEM;
 
+/// The Walloper's base row and hand class.
+pub const WALLOPER: i32 = 0x35;
+pub const WALLOPER_CLASS: i16 = 0xb4;
+
 /// An item record (`0x262500 + 0xe0·row`, row `0x139568[item]`: crate::upgrades): the fields the port reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ItemRow {
@@ -129,14 +133,20 @@ pub struct ItemRow {
     pub start_ammo: i32,
 }
 
+const BASE_WRENCH_ROW: ItemRow = ItemRow { item: WRENCH, attach: 0, class: WRENCH_CLASS, stance: 0, icon: 0, use_seq: 0, keep: false, fire_seq: [0, 0], speed: 0.0, rate: 0.0, damage: 1.0, ammo: false, max_ammo: 0, start_ammo: 0 };
+
 /// The rows the port has (L00 `0x262dc0`, `0x263f40`, `0x2649c0`; the Dynamo's from Oozla's live table; the
 /// Electrolyzer's and the Spiderbot Glove's from L02's; the Swingshot's from L03's; the Chopper's L00 `0x263840`; the
 /// Blitz Gun's L00 `0x263bc0`; the Pulse Rifle's L00 `0x263920`; the Mini-Turret Glove's L00 `0x2648e0`; the
 /// Synthenoids' L00 `0x264020`; the Lava Gun's L00 `0x263e60`; the Seeker Gun's L00 `0x263a00`; the Bouncer's L00 `0x264560`;
 /// the Minirocket Tube's L00 `0x263ca0`; the Plasma Coil's L00 `0x263d80`; the Hoverbomb Gun's L00 `0x263ae0`; the Shield Charger's L00 `0x264c60`; the Zodiac's L00 `0x264aa0`; the RYNO II's L00 `0x264b80`; the Sheepinator's L00 `0x263300`; the Thermanator's L00 `0x264720`; the Hypnomatic's L18 `0x26eca0`).
-pub const ROWS: [ItemRow; 27] = [
-    ItemRow { item: WRENCH, attach: 0, class: WRENCH_CLASS, stance: 0, icon: 0, use_seq: 0, keep: false, fire_seq: [0, 0], speed: 0.0, rate: 0.0, damage: 1.0, ammo: false, max_ammo: 0, start_ammo: 0 },
+pub const ROWS: [ItemRow; 31] = [
+    BASE_WRENCH_ROW,
     ItemRow { item: BOMB_GLOVE, attach: 6, class: crate::moby::classes::bomb_glove::HAND, stance: 0, icon: 0xea79, use_seq: 0x2c, keep: false, fire_seq: [0x42, 0x2c], speed: 0.0, rate: 0.0, damage: 2.0, ammo: true, max_ammo: 40, start_ammo: 10 },
+    ItemRow { item: crate::moby::classes::decoy_glove::ITEM, attach: 6, class: crate::moby::classes::decoy_glove::HAND, stance: 0, icon: 0xea7b, use_seq: 0x2c, keep: false, fire_seq: [0x42, 0x2c], speed: 0.0, rate: 0.0, damage: 0.0, ammo: true, max_ammo: 20, start_ammo: 10 },
+    ItemRow { item: crate::moby::classes::tesla_claw::ITEM, attach: 0, class: crate::moby::classes::tesla_claw::HAND, stance: 1, icon: 0xea7a, use_seq: 0x33, keep: true, fire_seq: [-1, -1], speed: 0.0, rate: 0.0, damage: 2.0, ammo: true, max_ammo: 300, start_ammo: 300 },
+    ItemRow { item: WALLOPER, attach: 1, class: WALLOPER_CLASS, stance: 0, icon: 0xea7c, use_seq: 0, keep: false, fire_seq: [0, 0], speed: 0.0, rate: 0.0, damage: 3.0, ammo: false, max_ammo: 0, start_ammo: 0 },
+    ItemRow { item: crate::moby::classes::visibomb::ITEM, attach: 0, class: crate::moby::classes::visibomb::HAND, stance: 2, icon: 0xea7d, use_seq: 0, keep: false, fire_seq: [0, 0], speed: 0.0, rate: 0.0, damage: 6.0, ammo: true, max_ammo: 20, start_ammo: 10 },
     ItemRow { item: LANCER, attach: 0, class: LANCER_CLASS, stance: 1, icon: 0xea64, use_seq: 0x38, keep: true, fire_seq: [-1, 0x3e], speed: 60.0, rate: 7.0, damage: 0.5, ammo: true, max_ammo: 200, start_ammo: 200 },
     ItemRow { item: DYNAMO, attach: 1, class: DYNAMO_CLASS, stance: 1, icon: 0xea7f, use_seq: 0x8d, keep: false, fire_seq: [0x8e, 0x8d], speed: 0.0, rate: 0.0, damage: 0.0, ammo: false, max_ammo: 0, start_ammo: 0 },
     ItemRow { item: GRAVITY_BOMB, attach: 0, class: GRAVITY_BOMB_CLASS, stance: 2, icon: 0xea65, use_seq: 0x36, keep: false, fire_seq: [-1, 0x46], speed: 0.0, rate: 0.5, damage: 0.0, ammo: true, max_ammo: 8, start_ammo: 8 },
@@ -173,14 +183,24 @@ pub const ROWS: [ItemRow; 27] = [
 /// 0x61, 0x62 (0x25: L00 `0x266780`, `0x2679e0`, `0x267ac0`), the Megarocket Cannon 0x45, 0x63, 0x64 (0x1b: L00
 /// `0x266160`, `0x267ba0`, `0x267c80`), the Tetrabomb Gun 0x46, 0x67, 0x68 (0x19: L00 `0x266240`, `0x267f20`, `0x268000`),
 /// the Sheepinator's challenge-mode Mega row 0x6d (0x10: L00 `0x268460`, the base hand 0xa5d; its 0x48 "Black
-/// Sheepinator" and 0x6e, the hand 0xead `0x406cf8`, are not ported), the Plasma Storm 0x3e, 0x65, 0x66 (0x1c: L00
+/// Sheepinator" and 0x6e use hand 0xead `0x406cf8`), the Plasma Storm 0x3e, 0x65, 0x66 (0x1c: L00
 /// `0x265b40`, `0x267d60`, `0x267e40`), the upgraded Synthenoids 0x3d, 0x5d, 0x5e (0x1f: L00 `0x265a60`, `0x267660`,
 /// `0x267740`; their class the drone's, crate::moby::classes::synthenoid), the upgraded Shield Charger 0x4d, 0x6b, 0x6c
 /// (0x2d: L00 `0x266860`, `0x2682a0`, `0x268380`; their class the shield's, crate::moby::classes::shield).
 /// Each names its own hand class (`+0x04`).
-pub const UPGRADE_ROWS: [ItemRow; 50] = [
+pub const UPGRADE_ROWS: [ItemRow; 59] = [
+    // The two story upgrades and the three challenge-mode rows share class 0x47.
+    ItemRow { item: 0x4a, damage: 4.0, ..BASE_WRENCH_ROW },
+    ItemRow { item: 0x4b, damage: 8.0, ..BASE_WRENCH_ROW },
+    ItemRow { item: 0x6f, damage: 8.0, ..BASE_WRENCH_ROW },
+    ItemRow { item: 0x70, damage: 12.0, ..BASE_WRENCH_ROW },
+    ItemRow { item: 0x71, damage: 18.0, ..BASE_WRENCH_ROW },
     // Mega Bomb Glove. Both rows use the same hand class.
     ItemRow { item: 0x73, attach: 6, class: crate::moby::classes::bomb_glove::HAND, stance: 0, icon: 0xea79, use_seq: 0x2c, keep: false, fire_seq: [0x42, 0x2c], speed: 0.0, rate: 0.0, damage: 20.0, ammo: true, max_ammo: 60, start_ammo: 10 },
+    ItemRow { item: 0x76, attach: 6, class: crate::moby::classes::decoy_glove::HAND, stance: 0, icon: 0xea7b, use_seq: 0x2c, keep: false, fire_seq: [0x42, 0x2c], speed: 0.0, rate: 0.0, damage: 60.0, ammo: true, max_ammo: 30, start_ammo: 10 },
+    ItemRow { item: 0x72, attach: 0, class: crate::moby::classes::tesla_claw::HAND, stance: 1, icon: 0xea7a, use_seq: 0x33, keep: true, fire_seq: [-1, -1], speed: 0.0, rate: 0.0, damage: 20.0, ammo: true, max_ammo: 400, start_ammo: 300 },
+    ItemRow { item: 0x74, attach: 1, class: WALLOPER_CLASS, stance: 0, icon: 0xea7c, use_seq: 0, keep: false, fire_seq: [0, 0], speed: 0.0, rate: 0.0, damage: 30.0, ammo: false, max_ammo: 0, start_ammo: 0 },
+    ItemRow { item: 0x75, attach: 0, class: crate::moby::classes::visibomb::HAND, stance: 2, icon: 0xea7d, use_seq: 0, keep: false, fire_seq: [0, 0], speed: 0.0, rate: 0.0, damage: 60.0, ammo: true, max_ammo: 30, start_ammo: 10 },
     ItemRow { item: 0x3c, attach: 0, class: 0xc05, stance: 2, icon: 0xea64, use_seq: 0x33, keep: true, fire_seq: [-1, -1], speed: 80.0, rate: 10.0, damage: 0.67, ammo: true, max_ammo: 300, start_ammo: 300 },
     ItemRow { item: 0x4f, attach: 0, class: 0xc05, stance: 2, icon: 0xea64, use_seq: 0x33, keep: true, fire_seq: [-1, -1], speed: 80.0, rate: 10.0, damage: 4.0, ammo: true, max_ammo: 400, start_ammo: 300 },
     ItemRow { item: 0x50, attach: 0, class: 0xc05, stance: 2, icon: 0xea64, use_seq: 0x33, keep: true, fire_seq: [-1, -1], speed: 80.0, rate: 10.0, damage: 8.0, ammo: true, max_ammo: 500, start_ammo: 300 },
@@ -752,7 +772,7 @@ fn hand_pass(world: &mut MobyWorld, ctx: &mut Ctx) {
 ///
 /// The Sheepinator (0x10) pulses `0xff00bfef` .. `0xff104080` and sheds a sprite at (0.16, −0.41, 0).
 ///
-/// Not ported: the other items' cases (0xe, 0x12: their weapons are not ported).
+/// The Visibomb Gun and the Tesla Claw have separate firing effects in their class updates.
 fn hand_glow(world: &mut MobyWorld, ctx: &mut Ctx, id: usize) {
     let it = &mut ctx.hero.items;
     if ctx.hero.state == 0x61 || world.mobys[id].mode & 1 != 0 || it.item_ticks < 0x17 { return; }
@@ -1286,4 +1306,41 @@ fn view_model(world: &mut MobyWorld, ctx: &mut Ctx) {
         if let Some(f) = world.mobys[id].update { f(world, id, ctx); }
     }
     ctx.hero.rows = rows;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rc_formats::disc::{
+        boot::{BootElf, BootRevision},
+        level::{LevelWad, Lump},
+        menu_tables::{Grid, MenuTables},
+    };
+
+    #[test]
+    fn every_ntsc_v200_weapon_row_has_runtime_data() {
+        let root = rc_formats::test_data::root();
+        let Ok(elf) = std::fs::read(root.join("SCUS_972.68")) else { return };
+        let revision = BootElf::parse(&elf).unwrap().revision;
+        if revision != BootRevision::Us200 { return; }
+
+        let level = std::fs::read(root.join("G/LEVEL0.WAD")).unwrap();
+        let wad = LevelWad::parse(&level).unwrap();
+        let overlay = wad.lump(Lump::Overlay).unwrap().unwrap();
+        let menus = MenuTables::read(overlay, overlay, revision).unwrap();
+        let mut covered = std::collections::BTreeSet::new();
+        let weapons = menus.grid(Grid::Weapons).iter().map(|cell| cell.item).chain([WRENCH as i16]);
+        for mut id in weapons {
+            while id > 0 {
+                assert!(covered.insert(id), "duplicate weapon row {id:#x}");
+                let authored = &menus.items[id as usize];
+                let runtime = row_at(id as usize).unwrap_or_else(|| panic!("weapon row {id:#x} is missing"));
+                assert_eq!(i32::from(runtime.class), authored.classes[0], "weapon row {id:#x}");
+                assert_eq!(runtime.ammo, authored.uses_ammo, "weapon row {id:#x}");
+                assert_eq!(runtime.max_ammo, i32::from(authored.max_ammo), "weapon row {id:#x}");
+                id = authored.next;
+            }
+        }
+        assert_eq!(covered.len(), 84);
+    }
 }

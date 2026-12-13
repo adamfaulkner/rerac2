@@ -73,7 +73,8 @@ enum Condition {
     Playable(i32),
     Item(usize),
     Hand { item: i32, class: i16 },
-    Ammo { item: usize, count: i32 },
+    Ammo { item: usize, count: i32, at_most: bool },
+    HeroState(i32),
     Crystals(u16),
     Moonstones(i32),
     Planet(usize),
@@ -115,7 +116,10 @@ impl Condition {
             ["playable", level] => Self::Playable(level.parse()?),
             ["item", item] => Self::Item(item.parse()?),
             ["hand", item, class] => Self::Hand { item: item.parse()?, class: i16::from_str_radix(class, 16)? },
-            ["ammo", item, count] => Self::Ammo { item: item.parse()?, count: count.parse()? },
+            [kind @ ("ammo" | "ammo-at-most"), item, count] => {
+                Self::Ammo { item: item.parse()?, count: count.parse()?, at_most: kind == "ammo-at-most" }
+            }
+            ["hero-state", state] => Self::HeroState(state.parse()?),
             ["crystals", count] => Self::Crystals(count.parse()?),
             ["moonstones", count] => Self::Moonstones(count.parse()?),
             ["planet", planet] => Self::Planet(planet.parse()?),
@@ -225,7 +229,9 @@ impl Condition {
             Self::Hand { item, class } => traversing && play.hero.items.item == item
                 && play.hero.items.hand.and_then(|id| play.mobys.as_ref()?.world.mobys.get(id))
                     .is_some_and(|moby| moby.o_class == class && moby.state < 0xfd),
-            Self::Ammo { item, count } => game.ammo.get(item) == Some(&count),
+            Self::Ammo { item, count, at_most } => game.ammo.get(item)
+                .is_some_and(|&remaining| if at_most { remaining <= count } else { remaining == count }),
+            Self::HeroState(state) => traversing && play.hero.state == state && play.hero.hp > 0,
             Self::Crystals(count) => game.crystals >= count,
             Self::Moonstones(count) => game.moonstones >= count,
             Self::Planet(planet) => game.planets.get(planet).is_some_and(|&value| value != 0),
@@ -1207,6 +1213,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn weapon_witnesses_support_bursts_and_hero_actions() {
+        let route = Route::parse("wait burst 40 ammo-at-most 18 298;wait punch 40 hero-state 31").unwrap();
+        assert!(matches!(route.steps[0], Step::Wait {
+            condition: Condition::Ammo { item: 18, count: 298, at_most: true }, ..
+        }));
+        assert!(matches!(route.steps[1], Step::Wait { condition: Condition::HeroState(31), .. }));
+    }
+
+    #[test]
     fn route_witnesses_require_a_bounded_wait() {
         let route = Route::parse(
             "wait landing 180 location 450 420 120 0.8; engage arrive 16000 playable 2; menu 10:press CROSS",
@@ -1238,7 +1253,9 @@ mod tests {
         assert!(matches!(crystals.steps[0], Step::Wait { condition: Condition::Crystals(1), .. }));
         assert!(Route::parse("electrolyze bridge-ready 4000 flag 3").is_ok());
         let fight = Route::parse("fight arena-win 10000 09ca+0b22 item 38").unwrap();
-        assert!(matches!(&fight.steps[0], Step::Wait { input: WaitInput::Fight(classes), condition: Condition::Item(38), .. }
+        assert!(matches!(&fight.steps[0], Step::Wait {
+            input: WaitInput::Fight { classes, close_only: false }, condition: Condition::Item(38), ..
+        }
             if classes == &[0x09ca, 0x0b22]));
         assert!(Route::parse("fight arena-win 10000 09ca+xyz item 38").is_err());
         let shooting = Route::parse("shoot gunship-down 9000 0c8a 487 1.5 30 flag 11").unwrap();

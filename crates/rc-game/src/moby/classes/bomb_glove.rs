@@ -2,7 +2,7 @@
 //! projectile is in each level's class table.
 
 use super::gravity_bomb::launch_with;
-use crate::hero::items::{row, BOMB_GLOVE};
+use crate::hero::items::BOMB_GLOVE;
 use crate::hero::physics::{add, add_rot, len, scale, sub};
 use crate::moby::{aim, blast, mode, Ctx, MobyWorld};
 
@@ -27,12 +27,24 @@ const AIM: aim::Cone = aim::Cone {
 };
 
 pub fn update_hand(world: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
-    let Some(row) = row(ctx.game, BOMB_GLOVE) else { return };
+    if let Some(damage) = crate::hero::items::row(ctx.game, BOMB_GLOVE).map(|row| row.damage) {
+        update_throw(world, id, ctx, BOMB, |world, id, ctx| throw(world, id, ctx, damage));
+    }
+}
+
+/// Tick the draw and release shared by the Bomb Glove and the Decoy Glove.
+pub(super) fn update_throw(
+    world: &mut MobyWorld,
+    id: usize,
+    ctx: &mut Ctx,
+    projectile: i16,
+    release: impl FnOnce(&mut MobyWorld, usize, &mut Ctx),
+) {
     let timer = world.mobys[id].pv_i(THROW_TIMER);
     if timer > 0 {
         world.mobys[id].set_pv_i(THROW_TIMER, timer - 1);
         if timer == 1 {
-            throw(world, id, ctx, row.damage);
+            release(world, id, ctx);
         }
     }
     if ctx.hero.items.use_ticks >= 37 {
@@ -43,7 +55,7 @@ pub fn update_hand(world: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     if timer > 0 || it.using || it.no_use != 0 || it.item_ticks < 3 || it.pressed & it.trigger == 0 {
         return;
     }
-    if world.class(BOMB).is_some() && ctx.hero.items.has_ammo(ctx.game) {
+    if world.class(projectile).is_some() && ctx.hero.items.has_ammo(ctx.game) {
         ctx.hero.items.use_start(ctx.hero.group);
         world.mobys[id].set_pv_i(THROW_TIMER, THROW_DELAY);
     }

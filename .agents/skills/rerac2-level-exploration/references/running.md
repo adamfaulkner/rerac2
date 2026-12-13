@@ -122,6 +122,8 @@ route file. The case records the expanded route.
 | `wait LABEL TICKS item ID`, `planet ID`, `flag ID`, `scene ID`, or `travel-menu` | Observe the outcome in game state. Integer IDs here are decimal. |
 | `wait LABEL TICKS hand ITEM HEX_CLASS` | Require the requested item and its live model in Ratchet's hand during gameplay. |
 | `wait LABEL TICKS ammo ITEM COUNT` | Require the expected ammo count after a purchase, shot or level change. |
+| `wait LABEL TICKS ammo-at-most ITEM COUNT` | Check that ammo decreased when a continuous or burst weapon can consume several rounds. |
+| `wait LABEL TICKS hero-state STATE` | Observe a live hero action by its decimal state ID. |
 | `wait LABEL TICKS crystals COUNT` | Observe at least that many unspent crystals in Ratchet's inventory. |
 | `wait LABEL TICKS flag-bit INDEX BIT` | Observe one bit of a shared progress byte. Bit numbers run from 0 to 7. |
 | `wait LABEL TICKS actor HEX_CLASS PVAR_INDEX STATE` | Observe one authored actor when no mission flag covers the gate. Use the placement's parameter index. |

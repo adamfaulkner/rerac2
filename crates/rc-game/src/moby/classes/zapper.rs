@@ -497,8 +497,8 @@ pub fn draw(w: &mut MobyWorld, id: usize, cam: V3, out: &mut Vec<crate::fx::FxQu
 /// `w2` across over every segment, its ends pushed to the farther one's distance from the camera and each stretched
 /// `ext` of its length both ways, in `c2` (α2), fading in over the first and out over the last.
 #[allow(clippy::too_many_arguments)]
-fn strip(p: &[V3; POINTS], w1: f32, w2: f32, ext: f32, a1: u32, a2: u32, c1: u32, c2: u32, cam: V3, out: &mut Vec<crate::fx::FxQuad>) {
-    let n = POINTS;
+pub(super) fn strip(p: &[V3], w1: f32, w2: f32, ext: f32, a1: u32, a2: u32, c1: u32, c2: u32, cam: V3, out: &mut Vec<crate::fx::FxQuad>) {
+    let n = p.len();
     let st = [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]];
     let full1 = c1 | a1 << 24;
     let across = |a: V3, b: V3, w: f32| {

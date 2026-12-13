@@ -16,6 +16,7 @@
 //! and wall hit (`0x2e14b0` with flag 0x10), the comet aim `0x41fe58`'s own search (`0x3257a0`: the plain aim is
 //! used) and 0x4d (the swim family).
 
+use super::items::WALLOPER;
 use super::physics::*;
 use super::states::Entry;
 use super::Hero;
@@ -160,7 +161,10 @@ impl Hero {
             }
             0x1f => {
                 // The glove's punch (the item 0x35 in hand): the aim (11, 0.873), sequence 0x60.
-                if self.items.hand.is_some() && play { self.set_anim(anim, -1.0, 0x60, 4); }
+                if self.items.hand.is_some() && play {
+                    self.set_anim(anim, -1.0, 0x60, 4);
+                    self.items.hand_anim = Some((3, 4, 0));
+                }
                 self.aim_search(env, 11.0, 0.872_664_6, -1.0);
             }
             0x6d => {
@@ -200,13 +204,14 @@ impl Hero {
             if 10 < self.timer { self.speed_step(0.052_777_78, 0.025); }
             if self.melee.aim == 0 { self.set_planar_vel(f32::MAX) } else { self.set_planar_vel(self.melee.aim_yaw) }
         }
-        if 10 < self.timer && self.timer < 0x16 && self.items.hand.is_some() {
+        if 10 < self.timer && self.timer < 0x16 && self.items.hand.is_some() && self.items.item == WALLOPER {
+            let damage = self.items.held_row().map_or(3.0, |row| row.damage);
             let (s, c) = self.rot[2].sin_cos();
             let dir = [c * 2.0, s * 2.0, 1.3];
             for d in [0.0, -0.872_664_6, 0.872_664_6] {
                 let (s, c) = add_rot(self.rot[2], d).sin_cos();
                 let centre = add(self.pos, [c * 0.8, s * 0.8, 0.55]);
-                self.hits_out.push(super::HeroHit { centre, r: 0.8, damage: 3.0, flags: 0x30000, dir, joints: None });
+                self.hits_out.push(super::HeroHit { centre, r: 0.8, damage, flags: 0x30000, dir, joints: None });
             }
         }
         if 10 < self.timer { self.edge_brake(env, 3.7, 0.0); }
@@ -409,7 +414,9 @@ impl Hero {
         let held_r1 = env.pad.held & button::R1 != 0;
         match self.state {
             0x1f => {
-                if self.items.hand.is_some() && !v.blending() && 20.0 < frame { self.set_state(anim, env, 0, false); }
+                if self.items.item != WALLOPER || !v.blending() && 20.0 < frame {
+                    self.set_state(anim, env, 0, false);
+                }
                 return None;
             }
             0x6d => return ((sw[IDLE_AFTER] as f32) < frame).then_some(0),
@@ -532,8 +539,15 @@ impl Hero {
         let it = &self.items;
         // `0x18c0dc` (states that keep the item away; the wrench still with `0x18a168` = 1, not tracked here).
         if it.no_use != 0 { return false; }
-        if it.item != 10 || it.hand.is_none() || it.thrown != 0 || it.ready != 2 { return false; }
+        if it.hand.is_none() || it.thrown != 0 || it.ready != 2 { return false; }
         let mask = it.trigger;
+        if it.item == WALLOPER {
+            let grounded = self.group <= 1 || self.group == 4 && self.jump.landed != 0;
+            return grounded && self.state != 1 && it.item_ticks > 0
+                && env.pad.pressed_within(mask, 10.min(it.item_ticks)).is_some()
+                && self.set_state(anim, env, 0x1f, true);
+        }
+        if it.item != 10 { return false; }
         let pressed = |n: i32| env.pad.pressed_within(mask, n).is_some();
         let held_r1 = env.pad.held & button::R1 != 0;
         let crouched_throw = held_r1 && self.state == 4;

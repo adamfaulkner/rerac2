@@ -2907,6 +2907,19 @@ fn draw_hud(
         }
     } else if p.game.scenes.mode == rc_game::scene::MOVIE {
         rc_game::gui::picture(&mut quads, rc_game::gui::Picture::Movie);
+    } else if p.game.cameras.visibomb.is_some() && p.game.scenes.mode == rc_game::scene::PLAY {
+        // Aim through the missile's view without the on-foot HUD and prompts.
+        let x = rc_game::gui::SCREEN_W * 0.5;
+        let y = rc_game::gui::SCREEN_H * 0.5;
+        for [left, top, right, bottom] in [
+            [-16.0, -1.0, -6.0, 1.0], [6.0, -1.0, 16.0, 1.0],
+            [-1.0, -16.0, 1.0, -6.0], [-1.0, 6.0, 1.0, 16.0],
+        ] {
+            quads.push(rc_game::gui::Quad {
+                pos: [[x + left, y + top], [x + right, y + top], [x + left, y + bottom], [x + right, y + bottom]],
+                uv: [[0.0; 2]; 4], tex: rc_game::gui::Tex::None, rgba: [188, 244, 194, 192],
+            });
+        }
     } else if p.game.scenes.mode != rc_game::scene::SCENE && p.game.travel.phase != rc_game::travel::Phase::FlyAway && p.leaving.is_none() {
         // In a scene, in the ship mode's fly-away and through the level change (its flight, story scenes and movies:
         // mode 6's frame `0x364260`, also between them) the HUD and the help are not drawn (`0x2e6d88`, `0x3658e0`).

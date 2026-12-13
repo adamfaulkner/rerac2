@@ -29,6 +29,9 @@ pub mod beast;
 pub mod blitz;
 pub mod blitz_mega;
 pub mod bomb_glove;
+pub mod decoy_glove;
+pub mod tesla_claw;
+pub mod visibomb;
 pub mod bouncer;
 pub mod bolt;
 pub mod button;
@@ -221,6 +224,11 @@ pub fn update_for(o_class: i16) -> Option<UpdateFn> {
         lancer::HEAVY_CLASS => Some(lancer::update),
         bomb_glove::HAND => Some(bomb_glove::update_hand),
         bomb_glove::BOMB => Some(bomb_glove::update_bomb),
+        decoy_glove::HAND => Some(decoy_glove::update_hand),
+        decoy_glove::DECOY => Some(decoy_glove::update_decoy),
+        tesla_claw::HAND => Some(tesla_claw::update),
+        visibomb::HAND => Some(visibomb::update_hand),
+        visibomb::MISSILE => Some(visibomb::update_missile),
         gravity_bomb::MINI_HAND => Some(gravity_bomb::update),
         gravity_bomb::MINI_BOMB => Some(gravity_bomb::update_bomb),
         gravity_bomb::MINI_BLAST => Some(gravity_bomb::update_mini_blast),

@@ -527,7 +527,7 @@ pub fn ship_update(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     }
     if w.mobys[id].mode & 1 != 0 { near = false; }
     w.mobys[id].set_pv_s(0xc, near as i16);
-    if !near { return; }
+    if !near || ctx.game.cameras.visibomb.is_some() { return; }
     // `0x327a28(2, 0x12ea, 1)`: the prompt's lease; △ (`0x138324 & 0x10`) with it: the hatch spot, the lease
     // released (`0x327b60(2)`), the take-off asked for.
     let lease = ctx.game.prompt.request(PROMPT_OWNER, PROMPT_TEXT, 1);
@@ -666,24 +666,20 @@ impl Backdrop {
     }
 }
 
-/// The map's rows: the planets in the order they were unlocked (`0x139948`, the first 20 slots).
-pub fn map_rows(g: &GameState) -> Vec<i32> { g.quick_select.iter().take(20).copied().take_while(|&l| l != 0).collect() }
-
-/// `0x307148(level)`: the level's row in the list; none for a level not in it, nor for level 0 away from it.
-fn row_of(g: &GameState, level: i32) -> Option<usize> {
-    let rows = map_rows(g);
-    let k = rows.iter().position(|&l| l == level)?;
-    if level == 0 && g.level != 0 { return None; }
-    Some(k)
+/// The map's rows in unlock order (`0x139948`). The Ship Shack has a row in addition to the 20 regular destinations.
+pub fn map_rows(g: &GameState) -> Vec<i32> {
+    g.quick_select.iter().copied().filter(|&level| level > 0 && on_map(level)).collect()
 }
 
 /// `0x3448a8` kind 4 / `0x344498`: the map opens on the current planet, fading in over 6 frames; its planet
 /// picture's set-up `0x306bf8` ends with the level's sound 0x11 (`0x360750(0x11, 0, 0)` at `0x306d98`).
 pub fn open_menu(g: &mut GameState) {
     let level = g.level;
-    let row = row_of(g, level).unwrap_or(0);
+    let rows = map_rows(g);
+    let row = rows.iter().position(|&destination| destination == level).unwrap_or(0);
+    let selected = rows.get(row).copied().unwrap_or(level);
     let missions = std::mem::take(&mut g.travel.menu.missions);
-    g.travel.menu = Menu { page: Page::Map, row, selected: level, reticle: [56.0, -50.0], fade_frames: 6, fade: 0, scroll: 0, frame: 0, missions, mission_row: vec![0; LEVELS], mission_scroll: 0, backdrop: Backdrop::new() };
+    g.travel.menu = Menu { page: Page::Map, row, selected, reticle: [56.0, -50.0], fade_frames: 6, fade: 0, scroll: 0, frame: 0, missions, mission_row: vec![0; LEVELS], mission_scroll: 0, backdrop: Backdrop::new() };
     g.travel.phase = Phase::Menu;
     g.level_sounds.push(0x11);
 }
@@ -697,8 +693,6 @@ pub fn menu_tick(g: &mut GameState, pad: &PadState) -> Vec<MenuOut> {
     // goes to the fight first (`0x34fe48`).
     let wupash = g.visited.get(WUPASH as usize).is_some_and(|&v| v != 0);
     let rows = map_rows(g);
-    let unlocked: Vec<bool> = (0..LEVELS as i32).map(|l| g.planets.get(l as usize).is_some_and(|&b| b != 0)).collect();
-    let in_list = |l: i32| rows.contains(&l) && !(l == 0 && level != 0);
     let flags = missions::Flags { planets: &g.planets, items: &g.items, visited: &g.visited, scenes_seen: &g.scenes_seen,
         story: &g.flags, platinum: &g.platinum, talk: &g.talk_records, challenge: g.challenge };
     let m = &mut g.travel.menu;
@@ -741,22 +735,19 @@ pub fn menu_tick(g: &mut GameState, pad: &PadState) -> Vec<MenuOut> {
                 out.push(MenuOut::Travel(level));
                 return out;
             }
-            // `0x351b90`: R1 / L1 to the next / previous unlocked planet (the current one stops the walk), when it is
-            // on the map's list.
-            let before = m.selected;
-            for (bit, step) in [(button::R1, 1i32), (button::L1, -1)] {
-                if pressed & bit == 0 { continue; }
-                let mut l = m.selected;
-                loop {
-                    l += step;
-                    if !(0..0x1c).contains(&l) { break; }
-                    if unlocked[l as usize] || l == level {
-                        if in_list(l) { m.selected = l; }
-                        break;
-                    }
-                }
+            // `0x351b90`: R1 / L1 to the next / previous destination by planet ID.
+            let indexed = rows.iter().copied().enumerate();
+            let next = if pressed & button::R1 != 0 {
+                indexed.filter(|&(_, planet)| planet > m.selected).min_by_key(|&(_, planet)| planet)
+            } else if pressed & button::L1 != 0 {
+                indexed.filter(|&(_, planet)| planet < m.selected).max_by_key(|&(_, planet)| planet)
+            } else {
+                None
+            };
+            if let Some((row, planet)) = next {
+                (m.row, m.selected) = (row, planet);
+                out.push(MenuOut::Sound(3));
             }
-            if m.selected != before { out.push(MenuOut::Sound(3)); }
             // `0x351b90`: Up / Down walk the missions list's rows (wrapping), sound 3.
             let n = usize::try_from(m.selected).ok().and_then(|l| m.missions.get(l)).map_or(0, |t| missions::rows(&flags, m.selected, t).len());
             if 0 < n {
@@ -1348,6 +1339,34 @@ impl Flight {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_map_row_is_selectable_when_the_origin_has_no_row() {
+        let mut game = GameState { level: WUPASH, ..Default::default() };
+        game.unlock_planet(1);
+        game.unlock_planet(MAKTAR);
+        open_menu(&mut game);
+        game.travel.menu.fade = game.travel.menu.fade_frames;
+        let cross = PadState { pressed: button::CROSS, ..Default::default() };
+        menu_tick(&mut game, &cross);
+        assert!(menu_tick(&mut game, &cross).iter().any(|out| matches!(out, MenuOut::Leave(1))));
+    }
+
+    #[test]
+    fn the_ship_shack_remains_selectable_after_all_regular_destinations() {
+        let mut game = GameState { level: 20, ..Default::default() };
+        for planet in 1..=24 {
+            game.unlock_planet(planet);
+        }
+        assert_eq!(map_rows(&game), (1..=20).chain([24]).collect::<Vec<_>>());
+        open_menu(&mut game);
+        game.travel.menu.fade = game.travel.menu.fade_frames;
+        let cross = PadState { pressed: button::CROSS, ..Default::default() };
+        menu_tick(&mut game, &cross);
+        menu_tick(&mut game, &PadState { pressed: button::R1, ..Default::default() });
+        assert_eq!((game.travel.menu.row, game.travel.menu.selected), (20, 24));
+        assert!(menu_tick(&mut game, &cross).iter().any(|out| matches!(out, MenuOut::Travel(24))));
+    }
 
     #[test]
     fn ten_line_mission_stops_scrolling_with_all_lines_visible() {

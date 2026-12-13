@@ -16,15 +16,26 @@
 //! (`0x2e7920`), the gravity frames, the floor skim of the throw (`0x31ce20`), the jump attack's floor strike
 //! (`0x2b3aa0`: its sound 2 and sparks).
 
-use crate::hero::items::Throw;
+use crate::hero::items::{Throw, WRENCH};
 use crate::hero::melee::{HIT_FROM, HIT_TO, SWINGS};
 use crate::hero::physics::{add, atan2, dist, len, rot_dist, scale, sub, V3};
 use crate::moby::hits::HitTemplate;
 use crate::moby::{Ctx, Moby, MobyWorld};
 
-/// The wrench's damage (row +0x60) and the jump attack's (+0x64).
-const DAMAGE: f32 = 1.0;
-const DAMAGE_JUMP: f32 = 2.0;
+/// The authored jump damage of the active wrench row (+0x64).
+fn jump_damage(game: &crate::game::GameState) -> f32 {
+    match game.item_row(WRENCH) {
+        0x4a => 8.0,
+        0x4b | 0x6f => 16.0,
+        0x70 => 20.0,
+        0x71 => 24.0,
+        _ => 2.0,
+    }
+}
+
+fn swing_damage(game: &crate::game::GameState) -> f32 {
+    crate::hero::items::row(game, WRENCH).map_or(1.0, |row| row.damage)
+}
 /// `t[3]` of the wrench's templates.
 const NO_KNOCK_LIMIT: f32 = 5627.987;
 /// The look-stance marker at the center of the view.
@@ -166,14 +177,14 @@ fn in_hand(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
                 ctx.hero.melee.wall_hit = 1;
                 ctx.host.play_sound(&w.mobys[id], 2, 0);
                 if let Some(m) = o.moby {
-                    let t = HitTemplate::new(1.0, Some(id), 0x10000, [yaw.cos(), yaw.sin(), 0.0, 0.0]);
+                    let t = HitTemplate::new(swing_damage(ctx.game), Some(id), 0x10000, [yaw.cos(), yaw.sin(), 0.0, 0.0]);
                     w.deliver_hit_any(m, &t, [o.point[0], o.point[1], o.point[2], 1.0]);
                 }
             }
         }
     }
     if !window { return; }
-    let (damage, k) = if h.state == 0x14 { (DAMAGE_JUMP, 1.55) } else { (DAMAGE, 1.0) };
+    let (damage, k) = if h.state == 0x14 { (jump_damage(ctx.game), 1.55) } else { (swing_damage(ctx.game), 1.0) };
     let mut t = HitTemplate::new(damage, Some(id), 0x10000, [yaw.cos() * k, yaw.sin() * k, 1.0 * k, NO_KNOCK_LIMIT]);
     t.dir[2] = 1.0;
     t.dir[3] = NO_KNOCK_LIMIT;
@@ -292,7 +303,7 @@ fn flight(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     }
     let dir = pv_v(&w.mobys[id], 0x40);
     let k = if w.mobys[id].state == 11 { -0.37 } else { 1.2 };
-    let mut t = HitTemplate::new(DAMAGE, Some(id), 0x10000, [dir[0] * k, dir[1] * k, 1.0, NO_KNOCK_LIMIT]);
+    let mut t = HitTemplate::new(swing_damage(ctx.game), Some(id), 0x10000, [dir[0] * k, dir[1] * k, 1.0, NO_KNOCK_LIMIT]);
     t.kind = ((ctx.hero.melee.throw_toggle + 1) << 16) | 0x100;
     let at = ctx.host.joint(&w.mobys[id], 1).unwrap_or(pos);
     let mut n = w.sphere_hit(ctx.scene, at, 0.4, 0, ctx.hero_moby, Some(&t));

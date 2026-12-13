@@ -158,6 +158,8 @@ pub struct Cameras {
     pub reset_pending: bool,
     /// The Spiderbot's camera (class 0x1b; crate::moby::classes::spiderbot, which switches it in and runs it).
     pub bot: crate::moby::classes::spiderbot::BotCamera,
+    /// The Visibomb takes the view while Ratchet pilots its missile.
+    pub visibomb: Option<(V3, [V3; 3])>,
     /// The first-person camera (class 4) and the switch blend (`0x1b8e90`, crate::first_person).
     pub fp: crate::first_person::FirstPerson,
     pub blend: crate::first_person::Blend,
@@ -427,6 +429,11 @@ impl Cameras {
         let mut out = Out::default();
         out.follow_reset = std::mem::take(&mut self.reset_pending);
         self.shown = self.last_view;
+        if let Some(view) = self.visibomb {
+            self.last_view = view;
+            out.view = Some(view);
+            return out;
+        }
         // `0x2d85d0`: the current camera's release hook (the first-person camera's `0x4285d0`).
         if let Some(i) = self.current.filter(|&i| self.slots[i].class == crate::first_person::CLASS) {
             if let Some(r) = self.fp.release(hero, fp.up, &mut self.blend) { self.slots[i].release = r; }

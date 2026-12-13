@@ -595,41 +595,41 @@ BRANCHES = {
     }, {8}),
     'tabora-first-swingshot': (8, {
         'RC_SCENES': '0', 'RC_HERO_AT': '540.8,174.85,69.98,1.65',
-        'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:74',
         'RC_QA_TICKS': '1300', 'RC_QA_CAPTURE_EVERY': '10', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-first-swingshot.txt'),
     }, {8}),
     'tabora-native-tunnel-exit': (8, {
-        'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:74',
         'RC_QA_TICKS': '4200', 'RC_QA_CAPTURE_EVERY': '14', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-native-tunnel-exit.txt'),
     }, {8}),
     'tabora-first-hook-to-mystic': (8, {
-        'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:74',
         'RC_QA_TICKS': '7600', 'RC_QA_CAPTURE_EVERY': '22', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-first-hook-to-mystic.txt'),
     }, {8}),
     'tabora-desert-crystal': (8, {
-        'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_HERO_AT': '540.8,174.85,69.98,1.65', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:74',
         'RC_QA_TICKS': '6600', 'RC_QA_CAPTURE_EVERY': '35', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_MOBY_TRACE': '096a', 'RC_MOBY_TRACE_EVERY': '12',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-desert-crystal.txt'),
     }, {8}),
     'tabora-crystal-pickup': (8, {
-        'RC_HERO_AT': '573.51,247.17,47.0,1.9', 'RC_GIVE_ITEMS': '2,30', 'RC_ITEM_ROWS': '10:56',
+        'RC_HERO_AT': '573.51,247.17,47.0,1.9', 'RC_GIVE_ITEMS': '2,30', 'RC_ITEM_ROWS': '10:74',
         'RC_QA_TICKS': '9000', 'RC_QA_CAPTURE_EVERY': '28', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_MOBY_TRACE': '096a,08c4', 'RC_MOBY_TRACE_EVERY': '12', 'RC_MOBY_PV': '20,24',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-crystal-pickup.txt'),
     }, {8}),
     'tabora-crystal-trade-bridge': (8, {
         'RC_HERO_AT': '573.51,247.17,47.0,1.9', 'RC_GIVE_ITEMS': '2,30,37',
-        'RC_ITEM_ROWS': '10:56,37:76', 'RC_QA_TICKS': '33000', 'RC_QA_CAPTURE_EVERY': '85',
+        'RC_ITEM_ROWS': '10:74,37:76', 'RC_QA_TICKS': '33000', 'RC_QA_CAPTURE_EVERY': '85',
         'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
         'RC_QA_ROUTE': read_route(HERE / 'qa_routes' / 'tabora-crystal-trade-bridge.txt'),
     }, {8}),
     'tabora-lava-glide': (8, {
         # The wrench upgrade puts the mission director on the upper chunk.
-        'RC_HERO_AT': '402.32202,227.3003,170.5766,2.60', 'RC_GIVE_ITEMS': '2', 'RC_ITEM_ROWS': '10:56',
+        'RC_HERO_AT': '402.32202,227.3003,170.5766,2.60', 'RC_GIVE_ITEMS': '2', 'RC_ITEM_ROWS': '10:74',
         'RC_QA_TICKS': '900', 'RC_QA_CAPTURE_EVERY': '30', 'RC_QA_JOURNEY': '1',
         'RC_QA_ROUTE': (
             'wait tabora-lava-overlook 120 location 402.32 227.30 170.58 0.8;'
@@ -639,7 +639,7 @@ BRANCHES = {
         ),
     }, {8}),
     'tabora-glider-pickup': (8, {
-        'RC_HERO_AT': '382.76,265.85,161.5625,1.56', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:56',
+        'RC_HERO_AT': '382.76,265.85,161.5625,1.56', 'RC_GIVE_ITEMS': '2,30,13', 'RC_ITEM_ROWS': '10:74',
         # The tunnel exit unlocks Dobbo and opens Explore the Area.
         'RC_QA_STARTING_PROGRESS': 'planet=9',
         'RC_QA_TICKS': '8500', 'RC_QA_CAPTURE_EVERY': '12', 'RC_QA_JOURNEY': '1', 'RC_QA_OBJECTIVES': '1',
@@ -2706,7 +2706,7 @@ def cases(selection, branches, gameplay_only=False, checkpoints_from=None, stati
                 # The v2.00 disc places these Tabora checkpoints in the desert.
                 # The first wrench upgrade lets the mission controller keep that chunk.
                 if level == 8 and index in {157, 158, 159}:
-                    extra['RC_ITEM_ROWS'] = '10:56'
+                    extra['RC_ITEM_ROWS'] = '10:74'
                 yield f'level-{level:02d}-checkpoint-{index}', level, extra, {level}
         return
     for level in sorted(levels):
