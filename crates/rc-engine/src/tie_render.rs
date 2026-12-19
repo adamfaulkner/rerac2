@@ -90,6 +90,39 @@ fn strip_triangle(triangle: &tie::TieTriangle) -> bool {
     triangle.a != triangle.b && triangle.b != triangle.c && triangle.c != triangle.a
 }
 
+fn grelbin_spire(level: u32, class: i32) -> bool {
+    matches!((level, class), (19, 3718..=3720))
+}
+
+/// The last mesh cuts away part of the playable surface or covers the path.
+/// Let these classes switch to their distant meshes at the authored distances.
+fn needs_near_mesh(level: u32, class: i32) -> bool {
+    grelbin_spire(level, class) || matches!((level, class),
+        (1, 2570..=2572 | 2574 | 2817) // Oozla trees and layered cliffs
+        | (4 | 6, 2239) // Barlow and Notak ledges
+        | (4, 2318) // Barlow platform rim
+        | (7, 2935) // Siberius snow shelf
+        | (8, 4076) // Tabora lava crossing
+        | (9, 3187) // Dobbo cliff top
+        | (18, 3679) // Damosel waterside walkway
+        | (19, 3688) // Grelbin snow ridges
+    )
+}
+
+// The spires use a dark ice texture at the base. On the handheld the shaded
+// side loses the ice grain and the outline of Ratchet's boots. Mix in half
+// the instance's sunlit colour once at load, before building any LOD.
+fn fill_ice_shadows(colours: &mut [[u8; 4]]) {
+    let Some((_self_lit, slots)) = colours.split_last_mut() else { return };
+    let mut sun = [0; 3];
+    for slot in slots.iter() {
+        for i in 0..3 { sun[i] = sun[i].max(slot[i]); }
+    }
+    for slot in slots {
+        for i in 0..3 { slot[i] = slot[i].midpoint(sun[i]); }
+    }
+}
+
 fn coarse_lod(level: u32, class: &LevelTieClass) -> Option<usize> {
     static COARSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !*COARSE.get_or_init(|| std::env::var("RC_COARSE_TIES").as_deref() == Ok("1")) {
@@ -97,10 +130,7 @@ fn coarse_lod(level: u32, class: &LevelTieClass) -> Option<usize> {
     }
     // Keep the full rung geometry on Aranos's first ladder.
     if aranos_ladder(level, class) { return Some(0); }
-    // Oozla's main trees and layered cliffs need the authored high-detail
-    // silhouettes near the route. Use their coarse meshes in the distance.
-    if cfg!(feature = "rg40xxh") && level == 1
-        && matches!(class.o_class, 2570..=2572 | 2574 | 2817) { return None; }
+    if cfg!(feature = "rg40xxh") && needs_near_mesh(level, class.o_class) { return None; }
     class.class.lods.iter().rposition(|packets| packets.iter().any(|packet|
         tie::tie_triangles(packet).iter().any(|triangle|
             strip_triangle(triangle) && class.texture_table_index(triangle.ad_gif).is_some())))
@@ -152,7 +182,13 @@ pub fn load_ties(index: u32, core: &LevelCore, core_data: &[u8], gs_ram: &[u8], 
         .map(|((inst, ci), sc)| {
             let Some(c) = ci.map(|ci| &classes[ci].class) else { return Vec::new() };
             match lights {
-                Some(l) => rc_formats::tie_light::light_instance(c, inst, sc.as_ref(), &l.bank, &l.table),
+                Some(l) => {
+                    let mut lit = rc_formats::tie_light::light_instance(c, inst, sc.as_ref(), &l.bank, &l.table);
+                    if cfg!(feature = "rg40xxh") && grelbin_spire(index, inst.o_class) {
+                        fill_ice_shadows(&mut lit);
+                    }
+                    lit
+                }
                 None => {
                     let mut v = vec![[0x80; 4]; c.colours.slots as usize];
                     v.push(c.colours.self_lit.unwrap_or([0; 4]));
@@ -777,4 +813,26 @@ fn spawn_ties_on(
     st.blended_materials = mats.keys().filter(|k| k.3 != GsPass::Opaque).count();
     st.build = t0.elapsed();
     st
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grelbin_keeps_near_meshes_for_all_three_ice_spires() {
+        for class in [3718, 3719, 3720] {
+            assert!(needs_near_mesh(19, class));
+            assert!(!needs_near_mesh(18, class));
+        }
+        assert!(!grelbin_spire(19, 3688)); // snow ridge, no ice lighting
+        assert!(!needs_near_mesh(19, 3721));
+    }
+
+    #[test]
+    fn ice_fill_preserves_highlights_alpha_and_self_lit_slot() {
+        let mut slots = [[10, 27, 47, 128], [80, 149, 171, 128], [255; 4]];
+        fill_ice_shadows(&mut slots);
+        assert_eq!(slots, [[45, 88, 109, 128], [80, 149, 171, 128], [255; 4]]);
+    }
 }

@@ -26,8 +26,7 @@
 //! * **5** (Ratchet sinking): nothing.
 //! * **Every tick after**: surface 0 steps the shared samples ([`waves`], `0x3918e8`); its heights ([`heights`],
 //!   `0x3917b8`); the sink ([`sink`], `0x390a90`); the motes ([`motes`], `0x391e18`); its draw ([`draw`]) on the
-//!   world's list (`0x2ef160` = L00 `0x2e77e0`, run by `0x2e7830` after the tfrags and ties, before the shrubs: the
-//!   port's first list stands in).
+//!   world's list (`0x2ef160` = L00 `0x2e77e0`, run by `0x2e7830` after the tfrags and ties, before the shrubs).
 
 use crate::fx::FxQuad;
 use crate::hero::physics::V3;
@@ -379,7 +378,7 @@ fn wobble(s: &[Sample; 64], c: i32, r: i32) -> f32 {
 /// `0x390d60` (module docs): the 7 × 7 cells as quads (`0x391428` per corner: column c, row r), FX `+0x48` + 0x3f,
 /// ALPHA 0x88 (`Cs·As`); each corner at its point, coloured `(0x80, g, g, 0x80)` with `g = shade·48 + 80` (unless
 /// flag 0x40), its `s` `c·tiling + wobble·(n(c, r) + n(c+1, r) + n(c−1, r) + n(c, r+1) + n(c, r−1))` and `t` the
-/// same about (c+4, r+4) on rows (unless 0x20). Here the normal blend at alpha 0x80.
+/// same about (c+4, r+4) on rows (unless 0x20). Both FX textures (L14 65, L19 73) are fully opaque.
 pub fn draw(w: &MobyWorld, id: usize, out: &mut Vec<FxQuad>) {
     let m = &w.mobys[id];
     let (flags, surface) = (m.pv_i(FLAGS), m.pv_i(SURFACE));
@@ -405,5 +404,29 @@ pub fn draw(w: &MobyWorld, id: usize, out: &mut Vec<FxQuad>) {
             }
             out.push(FxQuad { fx, additive: false, corners, st, rgba });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pit_surface_precedes_translucent_floors() {
+        struct Host;
+        impl crate::moby::MobyHost for Host {}
+
+        let mut w = MobyWorld::new(Vec::new());
+        let id = w.create(CLASS);
+        w.mobys[id].set_pv_i(TEX, 2);
+        w.register_draw_first(id);
+        let mut game = crate::game::GameState { level: 14, ..Default::default() };
+        let view = crate::particles::BSphereView::from_camera(
+            [0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], 0.63, 0.49,
+        );
+        let lists = crate::fx::callbacks(&mut w, &Host, &mut game, 0, &view, [0.0; 3]);
+        assert_eq!(lists.world.len(), 7 * 7);
+        assert!(lists.world.iter().all(|q| q.fx == 65 && !q.additive && q.rgba.iter().all(|c| c >> 24 == 0x80)));
+        assert!(!lists.first.iter().chain(&lists.second).any(|q| q.fx == 65));
     }
 }

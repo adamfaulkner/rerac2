@@ -569,9 +569,8 @@ impl MatCache {
                 self.images.entry(part.texture).or_insert_with(|| moby_image(level, part.texture, images)).clone()
             };
             let mut passes = blend.passes(texel, part.mult_alpha);
-            if fast_actors() && matches!(blend, MobyBlend::Plain | MobyBlend::Fading) && !self.ordered && !part.glow
-                && passes.iter().any(|pass| matches!(pass, GsPass::OpaqueTested { .. })) {
-                passes.retain(|pass| !matches!(pass, GsPass::ColorOnlyLowAlpha { .. }));
+            if fast_actors() && matches!(blend, MobyBlend::Plain | MobyBlend::Fading) && !self.ordered && !part.glow {
+                gs_state::apply_cutout(&mut passes, texel);
             }
             for base in passes {
                 if self.ordered {

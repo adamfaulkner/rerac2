@@ -262,15 +262,11 @@ pub(crate) struct Play {
     trace: bool,
     /// The level's objects spawned once (later spawns are respawns).
     loaded: bool,
-    /// The level's scene file (`G/SCENEn.WAD`) and its table, read at the first scene.
-    /// This tick's draw-callback quads (rc_game::fx), drawn by [`draw_shots`].
-    fx_quads: Vec<rc_game::fx::FxQuad>,
-    /// The first list's callbacks' quads (`0x2e7718`, drawn before the particles; rc_game::fx::Lists).
-    fx_quads_first: Vec<rc_game::fx::FxQuad>,
-    /// The callbacks' quads of the frame's own image (rc_game::fx::FrameQuad; crate::frame_copy).
-    frame_quads: Vec<rc_game::fx::FrameQuad>,
+    /// This tick's draw callbacks, kept in their render lists for [`draw_shots`].
+    fx: rc_game::fx::Lists,
     /// The ship's exhaust and smoke (rc_game::exhaust).
     exhaust: rc_game::exhaust::Exhaust,
+    /// The level's scene file (`G/SCENEn.WAD`) and its table, read at the first scene.
     scene_wad: Option<(Vec<u8>, rc_formats::disc::scene::SceneWad)>,
     /// `G/SPACE.WAD` and the story scenes' table between the levels (rc_formats::disc::scene::is_shared).
     shared_scenes: Option<(Vec<u8>, rc_formats::disc::scene::SceneWad)>,
@@ -1177,8 +1173,7 @@ fn tick(
         // The view shown: the first-person camera's (or a blend's) when it is that one.
         let (eye, [fwd, left, up]) = p.game.cameras.hero_view().unwrap_or((p.camera.pos, p.camera.rows));
         let view = rc_game::particles::BSphereView::from_camera(eye, fwd, left, up, tx, ty);
-        let lists = rc_game::fx::callbacks(&mut mobys.world, &host, &mut p.game, p.hero.state, &view, eye);
-        (p.fx_quads_first, p.fx_quads, p.frame_quads) = (lists.first, lists.second, lists.frame);
+        p.fx = rc_game::fx::callbacks(&mut mobys.world, &host, &mut p.game, p.hero.state, &view, eye);
     }
     // The point lights the mobys merge (crate::moby_render).
     if let Some(l) = lights.as_deref_mut() {
@@ -1303,10 +1298,10 @@ fn tick(
             cam.view = Some((f.pos, f.rows));
             // The ship's flame (its draw callback `0x411c78`) on the ship as this tick left it, its shield's bubble and the
             // dust streaming past; the bolts' panel's ticks.
-            if let Some(s) = f.ship { rc_game::ship::draw_flame(&mobys.world, s, f.pos, &mut p.game.rng, &mut p.fx_quads); }
-            f.draw_shield(&mobys.world, f.pos, &mut p.fx_quads);
-            f.draw_dust(&mobys.world, f.pos, &mut p.game.rng, &mut p.fx_quads);
-            f.draw_scrape(f.pos, &mut p.game.rng, &mut p.fx_quads);
+            if let Some(s) = f.ship { rc_game::ship::draw_flame(&mobys.world, s, f.pos, &mut p.game.rng, &mut p.fx.second); }
+            f.draw_shield(&mobys.world, f.pos, &mut p.fx.second);
+            f.draw_dust(&mobys.world, f.pos, &mut p.game.rng, &mut p.fx.second);
+            f.draw_scrape(f.pos, &mut p.game.rng, &mut p.fx.second);
             if 0 < p.game.space_bolts_shown { p.game.space_bolts_shown -= 1; }
             // `0x2c63f0`: the ship's death starts the fight again; `0x307bf0(2, 1)`: the fight won, Maktar Nebula.
             if f.restart && p.game.next_level.is_none() {
@@ -1618,7 +1613,7 @@ fn puzzle_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option<
     let class = &lv.mobys.anim[p.class];
     let hero_view = rc_game::hero::anim::AnimCtl::view(&p.anim.ctl(class));
     let Some(mobys) = p.mobys.as_mut() else { return };
-    (p.fx_quads_first, p.fx_quads, p.frame_quads) = (Vec::new(), Vec::new(), Vec::new());
+    p.fx = Default::default();
     if let Some(s) = parts.as_deref_mut() {
         let aux = rc_game::particles::PartAux { cam_yaw: p.camera.yaw(), water_z: p.hero.surf.water_z, hero_speed: p.hero.eff_len, coll: Some(coll), rain: mobys.world.weather.aux(&mobys.level, &p.game), frames: rc_game::gravity::Frames::of(&p.hero) };
         rc_game::particles::update_parts(s, &mobys.world, p.camera.pos, p.hero.pos, &mut p.game.rng, &aux);
@@ -1647,7 +1642,7 @@ fn puzzle_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option<
         drop(ctx);
         drop(host);
         // The Hacker's arcs (rc_game::hacker, the frame's second list).
-        p.fx_quads.append(&mut p.game.hacker.quads);
+        p.fx.second.append(&mut p.game.hacker.quads);
         // Not left for the next play frame's moby loop (which reads the hero tick's pad of the tick before).
         (p.hero.items.pressed, p.hero.items.held) = (0, 0);
         if mobys.world.changed {
@@ -1697,7 +1692,7 @@ fn upgrade_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option
     let class = &lv.mobys.anim[p.class];
     let hero_view = rc_game::hero::anim::AnimCtl::view(&p.anim.ctl(class));
     let mobys = p.mobys.as_mut()?;
-    (p.fx_quads_first, p.fx_quads, p.frame_quads) = (Vec::new(), Vec::new(), Vec::new());
+    p.fx = Default::default();
     if let Some(s) = parts.as_deref_mut() {
         let aux = rc_game::particles::PartAux { cam_yaw: p.camera.yaw(), water_z: p.hero.surf.water_z, hero_speed: p.hero.eff_len, coll: Some(coll), rain: mobys.world.weather.aux(&mobys.level, &p.game), frames: rc_game::gravity::Frames::of(&p.hero) };
         rc_game::particles::update_parts(s, &mobys.world, rc_game::menus::upgrade::EYE, p.hero.pos, &mut p.game.rng, &aux);
@@ -1719,8 +1714,7 @@ fn upgrade_frame(p: &mut Play, lv: &crate::level_load::LoadedLevel, occl: Option
     if let Some((eye, rows, _)) = view {
         let (tx, ty) = crate::game_camera::projection_tans(None);
         let bview = rc_game::particles::BSphereView::from_camera(eye, rows[0], rows[1], rows[2], tx, ty);
-        let lists = rc_game::fx::callbacks(&mut mobys.world, &host, &mut p.game, p.hero.state, &bview, eye);
-        (p.fx_quads_first, p.fx_quads, p.frame_quads) = (lists.first, lists.second, lists.frame);
+        p.fx = rc_game::fx::callbacks(&mut mobys.world, &host, &mut p.game, p.hero.state, &bview, eye);
     }
     drop(host);
     if done { p.upgrade = None; }
@@ -2554,8 +2548,7 @@ fn scene_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: &
         let (tx, ty) = crate::game_camera::projection_tans(None);
         let [fwd, left, up] = frame.camera.rows;
         let view = rc_game::particles::BSphereView::from_camera(frame.camera.eye, fwd, left, up, tx, ty);
-        let lists = rc_game::fx::callbacks(&mut mobys.world, &host, &mut p.game, p.hero.state, &view, frame.camera.eye);
-        (p.fx_quads_first, p.fx_quads, p.frame_quads) = (lists.first, lists.second, lists.frame);
+        p.fx = rc_game::fx::callbacks(&mut mobys.world, &host, &mut p.game, p.hero.state, &view, frame.camera.eye);
         // The flight's draw (`0x363ba0`): on the variant's first actor, the ship without the trip's own moby (kind 0),
         // at `+0x95` past 0x10 (0xe8, fading with the arrival), its exhaust (`0x362ac8`) and its smoke (`0x3684b0`).
         use rc_game::moby::MobyHost;
@@ -2567,8 +2560,8 @@ fn scene_tick(p: &mut Play, lv: &mut crate::level_load::LoadedLevel, commands: &
             if let Some(m) = mobys.world.mobys.get(id).filter(|m| m.o_class == 0xd54 && 0x10 < strength) {
                 let rows = host.bone_matrix(m, 0).map_or(m.rows, |(r, _)| r.map(|v| rc_game::hero::physics::set_len(v, 1.0)));
                 let ship = rc_game::exhaust::Ship { id, pos: m.pos, rows, strength, three: false };
-                p.exhaust.nozzles(&ship, true, false, tick, &mut p.game.rng, frame.camera.eye, &mut p.fx_quads);
-                p.exhaust.draw(frame.camera.eye, &mut p.fx_quads);
+                p.exhaust.nozzles(&ship, true, false, tick, &mut p.game.rng, frame.camera.eye, &mut p.fx.second);
+                p.exhaust.draw(frame.camera.eye, &mut p.fx.second);
             }
         }
     }
@@ -3359,13 +3352,15 @@ fn draw_canopy(
     let fog = fog.map(|f| f.uniform).unwrap_or_else(|| crate::game_camera::TfragFog::new(&level.0.fog));
     let tex = level.0.particles.textures.as_ref().map(|t| t.fx_textures.as_slice());
     let mut a = crate::fx_draw::FxAssets { meshes: &mut meshes, images: &mut images, materials: &mut materials, fx: tex, fog };
-    draw.slots.show(&mut commands, &mut vis, &mut a, groups, crate::fx_draw::LIST1_BIAS, "ship canopy");
+    draw.slots.show(&mut commands, &mut vis, &mut a, groups, crate::fx_draw::FxPass::First, "ship canopy");
 }
 
 /// The mobys' draw callbacks through crate::fx_draw: the quads the tick's callbacks made (rc_game::fx: the shots'
 /// trails, 0x0b0a's glows), one group per texture and blend.
 #[derive(Resource, Default)]
 struct ShotDraw {
+    /// Opaque world surfaces, before the other lists and translucent actors.
+    world: crate::fx_draw::FxSlots,
     /// The second list's (after the particles) and the first list's (before them).
     slots: crate::fx_draw::FxSlots,
     first: crate::fx_draw::FxSlots,
@@ -3396,14 +3391,15 @@ fn draw_shots(
         }
         keyed.into_iter().filter(|(_, p)| !p.is_empty()).map(|((fx, additive), prims)| crate::fx_draw::FxGroup { fx, additive, subtract: false, prims }).collect::<Vec<_>>()
     };
-    let (first, second) = play.as_ref().map_or((Vec::new(), Vec::new()), |p| (group(&p.fx_quads_first), group(&p.fx_quads)));
+    let (world, first, second) = play.as_ref().map(|p| (group(&p.fx.world), group(&p.fx.first), group(&p.fx.second))).unwrap_or_default();
     let fog = fog.map(|f| f.uniform).unwrap_or_else(|| crate::game_camera::TfragFog::new(&level.0.fog));
     let tex = level.0.particles.textures.as_ref().map(|t| t.fx_textures.as_slice());
     let mut a = crate::fx_draw::FxAssets { meshes: &mut meshes, images: &mut images, materials: &mut materials, fx: tex, fog };
-    draw.first.show(&mut commands, &mut vis, &mut a, first, crate::fx_draw::LIST1_BIAS, "draw list 1");
-    draw.slots.show(&mut commands, &mut vis, &mut a, second, crate::fx_draw::LIST2_BIAS, "draw list 2");
+    draw.world.show(&mut commands, &mut vis, &mut a, world, crate::fx_draw::FxPass::World, "world surfaces");
+    draw.first.show(&mut commands, &mut vis, &mut a, first, crate::fx_draw::FxPass::First, "draw list 1");
+    draw.slots.show(&mut commands, &mut vis, &mut a, second, crate::fx_draw::FxPass::Second, "draw list 2");
     if let Some(f) = frames {
-        let quads = play.as_ref().map_or(&[][..], |p| &p.frame_quads[..]);
+        let quads = play.as_ref().map_or(&[][..], |p| &p.fx.frame[..]);
         draw.frame.show_frame(&mut commands, &mut vis, &mut a, quads, &f, crate::fx_draw::FRAME_BIAS, "frame image");
     }
 }
@@ -3499,7 +3495,7 @@ fn start(lv: &crate::level_load::LoadedLevel) -> Option<Play> {
     Some(Play {
         anim: RatchetAnim { curves: &rc_game::hero::CURVES, ..RatchetAnim::new(&m.anim[class]) },
         hero, class, instance, scale, pad: PadState::default(), camera, ship: None, chain: false, mobys: None, placed_pending: false, worn_pending: false, game: Default::default(), hud: rc_game::hud::Hud::new(rc_game::game::GameState::default().max_health), ticks: 0, loaded: false,
-        fx_quads: Vec::new(), fx_quads_first: Vec::new(), frame_quads: Vec::new(), exhaust: Default::default(), scene_wad: None, shared_scenes: None, scene_slots: Vec::new(), movie: None, movie_picture: None, leaving: None, scene_listener: None, movie_started: false, hero_loops: [-1; 9], pause: None, pause_opened: false, local_map: None, array_overview: None, death_fade: None, qs: Default::default(), qs_paused: false, vendor: Default::default(), upgrade: None, upgrade_fills: Vec::new(), space_scene: None, flight: None, flight_cam: None, flight_quads: Vec::new(), body: None,
+        fx: Default::default(), exhaust: Default::default(), scene_wad: None, shared_scenes: None, scene_slots: Vec::new(), movie: None, movie_picture: None, leaving: None, scene_listener: None, movie_started: false, hero_loops: [-1; 9], pause: None, pause_opened: false, local_map: None, array_overview: None, death_fade: None, qs: Default::default(), qs_paused: false, vendor: Default::default(), upgrade: None, upgrade_fills: Vec::new(), space_scene: None, flight: None, flight_cam: None, flight_quads: Vec::new(), body: None,
         help: Default::default(), boxes: Default::default(), glyphs: None, texts: rc_formats::strings::parse_strings(&lv.gameplay, rc_formats::strings::lang::ENGLISH).map_err(|e| eprintln!("play: no help texts ({e:#})")).unwrap_or_default(),
         trace: std::env::var("RC_PLAY_TRACE").is_ok_and(|v| v.trim() == "1"),
     })

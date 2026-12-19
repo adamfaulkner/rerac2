@@ -1041,8 +1041,8 @@ pub fn dark_puffs(ctx: &mut Ctx, spread: f32, k: f32, grow: f32, pos: V3, vel: V
 
 /// 0x0944 (`0x3c75f8`, five placed; no Ghidra function): an energy field. Its pvars: `+0x00` its size, `+0x04` /
 /// `+0x10` two phases, `+0x08` / `+0x0c` two turns, `+0x14` its strength, `+0x18` its looped sound. **0**: its model
-/// hidden (mode | 1, `+0x31` 0), its strength 1, 1 (its sphere's radius `+0x2c` the class's `+0x24` × its size: the
-/// port's rebuild keeps its own). **1**: the phases turn 240° and 720° a second, the turns 87° and −120° (`$gp+0x1020..`
+/// hidden (mode | 1, `+0x31` 0), its strength 1, its collision scale `+0x2c` the class's `+0x24` × its size.
+/// **1**: the phases turn 240° and 720° a second, the turns 87° and −120° (`$gp+0x1020..`
 /// on L03); its draw ([`draw_0944`]) on the frame's first list (`0x2e8310`); hooked (`0x32bf38`), its strength fades by
 /// 1/30 a tick, and at 0 it goes off without collision (`+0x98` 0), 2. Its class sound 0 loops while in 1 and stops
 /// otherwise.
@@ -1050,7 +1050,10 @@ pub fn update_0944(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     let k = 0.000_290_888_25;
     match w.mobys[id].state {
         0 => {
+            let class_scale = w.class(0x0944).map_or(1.0, |c| c.scale);
             let m = &mut w.mobys[id];
+            // 0x3c7640: the large gate on the crane route has placement scale 1 but field size 1.619.
+            m.scale = class_scale * m.pv_f(0);
             m.set_state(1, -1);
             m.mode |= 1;
             m.drawn = 0;
@@ -1088,7 +1091,7 @@ pub fn update_0944(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
     }
 }
 
-/// `0x3c7810`: 0x0944's field, in its frame (its rows × its scale × its size, at its place), additive (ALPHA
+/// `0x3c7810`: 0x0944's field, in its frame (its rows × its size, at its place), additive (ALPHA
 /// `Cs·As + Cd`), every colour's alpha × its strength. The quads go round its x axis, a pair of corners stepping on
 /// alternately (`0x2ec4f0` each): **1** (FX 5) a disc from 1 to 4.5 out, 32 quads of π/16, the colours between
 /// `0x60800000` / `0x60806000` and `0x60806010` / `0x60800010` by the first phase; **2** (FX 5) two arcs 4.5 out and
@@ -1098,9 +1101,10 @@ pub fn update_0944(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
 pub fn draw_0944(w: &MobyWorld, id: usize, out: &mut Vec<crate::fx::FxQuad>) {
     use crate::hero::physics::euler_rows;
     let m = &w.mobys[id];
+    // 0x3c7860..0x3c7888 copies the rotation and scales it by the field size. The quad radii
+    // are already in world units. Applying the packed mesh scale here hides the field inside the hub.
     let size = m.pv_f(0);
-    let s = m.scale * if size != 1.0 { size } else { 1.0 };
-    let (rows, pos) = (m.rows.map(|r| scale(r, s)), m.pos);
+    let (rows, pos) = (m.rows.map(|r| scale(r, size)), m.pos);
     let world = |v: V3| add(pos, add(add(scale(rows[0], v[0]), scale(rows[1], v[1])), scale(rows[2], v[2])));
     let turn = |v: V3, r: &[V3; 3]| -> V3 { std::array::from_fn(|j| v[0] * r[0][j] + v[1] * r[1][j] + v[2] * r[2][j]) };
     let mul = |a: &[V3; 3], b: &[V3; 3]| -> [V3; 3] { std::array::from_fn(|i| turn(a[i], b)) };
@@ -1153,5 +1157,41 @@ pub fn draw_0944(w: &MobyWorld, id: usize, out: &mut Vec<crate::fx::FxQuad>) {
         let r = euler_rows([turned, 0.0, 0.0]);
         let mut v = [a, b, a, b].map(|z| turn([0.0, 0.0, z], &r));
         ring(out, &mut v, 0.157_079_64, 20, false, 0xf, &st3, &c3);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::moby::{ClassInfo, MobyHost};
+
+    struct Host;
+    impl MobyHost for Host {}
+
+    #[test]
+    fn endako_field_uses_its_size_once_for_both_collision_and_light() {
+        // L03 class 0x0944 and the (placement scale, field size) pairs at its five gates.
+        let class = ClassInfo { o_class: 0x0944, scale: 0.208_333_33, has_collision: true, ..Default::default() };
+        let mut world = MobyWorld::new(vec![class]);
+        let mut ctx = Ctx {
+            host: &mut Host, hero: &mut crate::hero::Hero::new(), game: &mut Default::default(),
+            coll: None, scene: None, hero_moby: None, hero_view: Default::default(),
+            level: &Default::default(), parts: None, view: None,
+        };
+        for (placement, size) in [(1.0, 1.0), (1.0, 1.619), (0.45, 0.45)] {
+            let id = world.create(0x0944);
+            let m = &mut world.mobys[id];
+            m.scale *= placement;
+            m.set_pv_f(0, size);
+            update_0944(&mut world, id, &mut ctx);
+            // The outer collision vertices are 24575 packed units from the centre.
+            let collision_radius = world.mobys[id].scale * 24575.0 / 1024.0;
+            assert!((collision_radius - 5.0 * size).abs() < 0.001);
+
+            let mut quads = Vec::new();
+            draw_0944(&world, id, &mut quads);
+            let radius = quads.iter().flat_map(|q| q.corners).map(crate::hero::physics::len).fold(0.0, f32::max);
+            assert!((radius - 4.5 * size).abs() < 0.001, "size {size}, field radius {radius}");
+        }
     }
 }

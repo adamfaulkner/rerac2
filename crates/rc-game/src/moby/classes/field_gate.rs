@@ -16,7 +16,7 @@
 //! The engine functions: `0x320c98` = crate::collision::coll_sphere_mobys (flags 0x10), `0x35d838` a hit on a moby
 //! (crate::moby::MobyWorld::deliver_hit_any), `0x32ec90` = crate::hero::physics::euler_rows.
 //!
-//! Not ported: on level 0xd its first row cut to half its length each tick (`0x32e710`).
+//! Boldan's narrower doorway uses a half-length first row for the gate mesh (L13 `0x3a9cc4`).
 
 use crate::hero::physics::{add, dot, euler_rows, scale, V3};
 use crate::moby::{countdown, Ctx, MobyWorld};
@@ -81,6 +81,11 @@ pub fn update_031a(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
             m.state = 1;
             m.mode |= 0x100;
             m.scale = m.pv_f(0).max(m.pv_f(4)) * s;
+            if ctx.game.level == 13 {
+                // L13 0x3a9cd0 sets the width axis to length 0.5. Mode 0x100 keeps
+                // the rows, so setting it once also keeps the collision inside the arch.
+                m.rows[0] = crate::hero::physics::set_len(m.rows[0], 0.5);
+            }
             w.changed = true;
             return;
         }
@@ -144,6 +149,47 @@ fn field(w: &mut MobyWorld, id: usize, ctx: &mut Ctx) {
         let p = add(through(l), pos);
         if crate::collision::coll_sphere_mobys(sc, p, reach, crate::collision::QueryFlags(0x10), Some(id)).contains(&t) {
             w.deliver_hit_any(t, &hit, [p[0], p[1], p[2], 1.0]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hero::physics::len;
+    use crate::moby::{ClassInfo, MobyHost};
+
+    struct Host;
+    impl MobyHost for Host {}
+
+    #[test]
+    fn boldan_gate_fits_its_arch_without_shortening_other_fields() {
+        let class = ClassInfo { o_class: CLASS, scale: 0.041_685_06, has_collision: true, ..Default::default() };
+        let mut w = MobyWorld::new(vec![class]);
+        let mut ctx = Ctx {
+            host: &mut Host, hero: &mut crate::hero::Hero::new(), game: &mut Default::default(),
+            coll: None, scene: None, hero_moby: None, hero_view: Default::default(),
+            level: &Default::default(), parts: None, view: None,
+        };
+        for (level, width, height, axis) in [(6, 4.0, 6.0, 1.0), (13, 2.0, 6.0, 0.5), (17, 8.0, 10.0, 1.0)] {
+            ctx.game.level = level;
+            let id = w.create(CLASS);
+            let gate = &mut w.mobys[id];
+            gate.rot[2] = -std::f32::consts::FRAC_PI_2;
+            gate.set_pv_f(0, width);
+            gate.set_pv_f(4, height);
+            gate.set_pv_i(0x10, -1);
+            w.rebuild(id, ctx.host);
+            update_031a(&mut w, id, &mut ctx);
+            w.rebuild(id, ctx.host);
+            let m = &w.mobys[id];
+            assert!((len(m.rows[0]) - axis).abs() < 1e-5);
+            assert_eq!(m.rows[2], [0.0, 0.0, 1.0]);
+            if level == 13 {
+                // The collision vertices at ±21687 must fit within the 5.6-unit strand curtain.
+                let span = 2.0 * 21687.0 * m.scale * len(m.rows[0]) / 1024.0;
+                assert!((5.29..5.31).contains(&span), "gate spans {span}");
+            }
         }
     }
 }

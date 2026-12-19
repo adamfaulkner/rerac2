@@ -346,13 +346,24 @@ pub fn draws(aref: u8, texel: AlphaRange, vertex: AlphaRange) -> Vec<GsPass> {
     out
 }
 
+/// Drop the soft edge of a handheld cutout, but keep continuous translucency.
+/// Aranos's glass floor, for example, has no holes (At = 41..128). Most of the
+/// pane is below AREF, and filtering can put the entire pane below it.
+pub fn apply_cutout(passes: &mut Vec<GsPass>, texel: AlphaRange) {
+    if let [GsPass::OpaqueTested { aref }, GsPass::ColorOnlyLowAlpha { .. }] = passes.as_slice() {
+        if texel.min == 0 || texel.min >= *aref {
+            passes.truncate(1);
+        }
+    }
+}
+
 /// Keep the depth-tested cutout on world materials that also have a faint colour-only pass.
 pub fn world_draws(texel: AlphaRange, vertex: AlphaRange) -> Vec<GsPass> {
     static CUTOUTS: OnceLock<bool> = OnceLock::new();
     let mut passes = draws(AREF_WORLD, texel, vertex);
     if cfg!(feature = "rg40xxh") && passes.len() == 2
         && *CUTOUTS.get_or_init(|| std::env::var("RC_WORLD_CUTOUTS").as_deref() == Ok("1")) {
-        passes.truncate(1);
+        apply_cutout(&mut passes, texel);
     }
     passes
 }
@@ -392,6 +403,24 @@ mod tests {
         assert_eq!((t.ate, t.atst, t.aref, t.afail, t.ztst), (true, 5, 0x80, 1, 1));
         // HUD: A ≥ 0x80 writes Z, else RGB only; ZTST GEQUAL.
         assert_eq!(Test1::z_write_aref(test_1::HUD), 0x80);
+    }
+
+    #[test]
+    fn handheld_cutouts_keep_glass_and_colour_only_surfaces() {
+        let fast = |texel, vertex| {
+            let mut passes = draws(AREF_WORLD, texel, vertex);
+            apply_cutout(&mut passes, texel);
+            passes
+        };
+        let opaque = AlphaRange::OPAQUE;
+        let depth = GsPass::OpaqueTested { aref: AREF_WORLD };
+        let colour = GsPass::ColorOnlyLowAlpha { aref: AREF_WORLD };
+        for min in [32, 39, 41, 55] { // Aranos and Yeedil floor textures
+            assert_eq!(fast(AlphaRange { min, max: 128 }, opaque), vec![depth, colour]);
+        }
+        assert_eq!(fast(AlphaRange { min: 0, max: 128 }, opaque), vec![depth]);
+        assert_eq!(fast(AlphaRange { min: 0, max: 64 }, opaque), vec![colour]);
+        assert_eq!(fast(opaque, opaque), vec![GsPass::Opaque]);
     }
 
     #[test]

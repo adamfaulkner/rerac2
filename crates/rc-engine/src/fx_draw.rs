@@ -16,10 +16,11 @@ use bevy::render::render_resource::{AsBindGroup, Extent3d, RenderPipelineDescrip
 use bevy::shader::ShaderRef;
 
 const SHADER_PATH: &str = "shaders/fx_prim.wgsl";
-/// Transparent3d sort bias of the list-1 callback draws: after the mobys, before the particles (1e6).
-pub const LIST1_BIAS: f32 = 9.0e5;
-/// The second list's (`0x2e7920`): after the particles (1e6).
-pub const LIST2_BIAS: f32 = 1.1e6;
+/// Each list owns its slots. World surfaces write depth before the glass above
+/// them. The two effect lists bracket the particles (sort bias 1e6).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FxPass { World, First, Second }
+
 /// The callbacks' frame quads (rc_game::fx::FrameQuad): after the second list's draws.
 pub const FRAME_BIAS: f32 = 1.15e6;
 
@@ -37,6 +38,8 @@ pub struct FxPrimParams {
 }
 
 impl FxPrimParams {
+    pub fn opaque() -> Self { FxPrimParams { misc: Vec4::W, frame: Vec4::ZERO } }
+
     pub fn blend(additive: bool) -> Self { FxPrimParams { misc: Vec4::new(additive as u32 as f32, 0.0, 0.0, 0.0), frame: Vec4::ZERO } }
 
     /// ALPHA 0x62 (`(0 − Cs)·FIX + Cd`) with As = FIX through the vertex alpha: the colour taken off the frame.
@@ -64,7 +67,7 @@ impl From<&FxPrimMaterial> for FxPrimKey {
 }
 
 /// One draw group of a callback: an FX texture, the fog, one of the two ALPHA equations, its Transparent3d order.
-/// Drawn by crate::display_blend's effect pass (the entity carries `DisplayEffect`).
+/// Only the two effect lists carry `DisplayEffect` for crate::display_blend.
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 #[bind_group_data(FxPrimKey)]
 pub struct FxPrimMaterial {
@@ -256,8 +259,9 @@ impl FxSlots {
         self.fx[i].clone()
     }
 
-    /// Shows `groups` in slots 0.. (bias `band + slot`) and hides the rest.
-    pub fn show(&mut self, commands: &mut Commands, vis: &mut Query<&mut Visibility>, a: &mut FxAssets, groups: Vec<FxGroup>, band: f32, name: &str) {
+    /// Shows `groups` in slots 0.. of this list and hides the rest.
+    pub fn show(&mut self, commands: &mut Commands, vis: &mut Query<&mut Visibility>, a: &mut FxAssets, groups: Vec<FxGroup>, pass: FxPass, name: &str) {
+        let band = match pass { FxPass::World => 0.0, FxPass::First => 9.0e5, FxPass::Second => 1.1e6 };
         let n = groups.len();
         for (k, g) in groups.into_iter().enumerate() {
             let img = self.image(a, g.fx);
@@ -265,7 +269,8 @@ impl FxSlots {
             let show = !g.prims.is_empty() && img.is_some();
             if show {
                 let img = img.expect("checked");
-                let params = if g.subtract { FxPrimParams::subtract() } else { FxPrimParams::blend(g.additive) };
+                let params = if pass == FxPass::World { FxPrimParams::opaque() }
+                    else if g.subtract { FxPrimParams::subtract() } else { FxPrimParams::blend(g.additive) };
                 match &mut self.slots[k] {
                     Some((_, mesh, mat, _)) => {
                         g.prims.update(a.meshes, mesh);
@@ -290,10 +295,10 @@ impl FxSlots {
                                 Transform::IDENTITY,
                                 NoFrustumCulling,
                                 Visibility::Inherited,
-                                crate::display_blend::DisplayEffect,
                                 Name::new(format!("{name} draw {k}")),
                             ))
                             .id();
+                        if pass != FxPass::World { commands.entity(e).insert(crate::display_blend::DisplayEffect); }
                         if let Some(l) = &self.layer { commands.entity(e).insert(l.clone()); }
                         self.slots[k] = Some((e, mesh, mat, true));
                         continue;

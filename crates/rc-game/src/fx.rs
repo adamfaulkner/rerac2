@@ -73,7 +73,7 @@
 //! | `0x4080c0` (first list) / `0x409040` (L04) | Barlow's ripple water 0x0b37 / 0x0b54 | its two strips twice ([`crate::water::ripple::draw`]) |
 //! | `0x3c5430` (L04; L19 `0x39d640`) | the quad fountain 0x02f8 | its quads, drops and cap ([`fountain::draw`]) |
 //! | `0x384b38` (L21, first list) | the museum's pool 0x1198 | its grid's refraction and reflection layers (crate::moby::classes::level21::ripples::draw) |
-//! | `0x390d60` (L14; L19 `0x383a18`; the world's list `0x2e77e0`, here the first) | the sinking pit 0x135f | its 7 × 7 waving cells (crate::moby::classes::sinking_pit::draw) |
+//! | `0x390d60` (L14; L19 `0x383a18`; the world's list `0x2e77e0`) | the sinking pit 0x135f | its 7 × 7 waving cells (crate::moby::classes::sinking_pit::draw) |
 //! | `0x432150` (L14) | the energy field 0x1164 | its halo, rings, core and rays (crate::moby::classes::level14::energy::draw) |
 //! | `0x41e3b8` (L16, first list) | the sweeping laser 0x1162 | its beam (crate::moby::classes::level16::laser::draw) |
 //! | `0x3e0cf8` (L26, first list) | the veil 0x0c91 | its 64 quads in two layers (crate::moby::classes::level26::veil::draw) |
@@ -335,21 +335,23 @@ fn draw_0b0b(w: &MobyWorld, host: &dyn crate::moby::MobyHost, id: usize, rng: &m
     glow(out, rng, 0.15, c, GLOW_0B0B[1], 0x10, 0x30, cam);
 }
 
-/// The frame's callbacks after the tick, by list: the first (`0x2e7718`'s, drawn before the particles) and the second
-/// (`0x2e7920`'s, after them; the blob shadows and the ship's shadow first), each in the order the mobys registered
-/// ([`MobyWorld::draws_first`] / [`MobyWorld::draws`]), the first list's run first. `hero_state`: Ratchet's
-/// (`0x18c0b4`). `view`: the frame's camera for the callbacks' sphere checks (`0x2f0080`).
+/// The frame's callbacks after the tick, grouped by when they draw.
 #[derive(Clone, Debug, Default)]
 pub struct Lists {
+    /// The world's callbacks (`0x2e77e0`), drawn before transparent mobys.
+    pub world: Vec<FxQuad>,
+    /// First effect list (`0x2e7718`), before particles.
     pub first: Vec<FxQuad>,
+    /// Second effect list (`0x2e7920`), after particles.
     pub second: Vec<FxQuad>,
     /// The quads of either list that sample the frame's own image (module docs, [`FrameQuad`]), in call order.
     pub frame: Vec<FrameQuad>,
 }
 
+/// Run callbacks in registration order within each list. `hero_state` is Ratchet's state
+/// (`0x18c0b4`). `view` supplies the camera for the callbacks' sphere checks (`0x2f0080`).
 pub fn callbacks(w: &mut MobyWorld, host: &dyn crate::moby::MobyHost, game: &mut crate::game::GameState, hero_state: i32, view: &crate::particles::BSphereView, cam: V3) -> Lists {
-    let mut first = Vec::new();
-    let mut frame = Vec::new();
+    let mut lists = Lists::default();
     w.screen_fills.clear();
     w.screen_tints.clear();
     // The handheld swamp forms the background for transparent pickups and the other world effects.
@@ -358,29 +360,30 @@ pub fn callbacks(w: &mut MobyWorld, host: &dyn crate::moby::MobyHost, game: &mut
     } else {
         None
     };
-    if let Some(id) = swamp { one(w, host, game, hero_state, view, cam, id, true, &mut first, &mut frame); }
+    if let Some(id) = swamp { one(w, host, game, hero_state, view, cam, id, true, &mut lists); }
     // The ship's shadow (`0x361af8`, a first-list callback; crate::travel).
-    crate::travel::draw_ship_shadow(game, view, &mut first);
+    crate::travel::draw_ship_shadow(game, view, &mut lists.first);
     // Ratchet's hand-item glows (`0x2a7ac8`, a first-list callback of his).
-    for g in &w.hero_glows { sprite(&mut first, g.size, g.push, 0.0, g.point, cam, 0xb, g.rgba, true); }
+    for g in &w.hero_glows { sprite(&mut lists.first, g.size, g.push, 0.0, g.point, cam, 0xb, g.rgba, true); }
     for id in w.draws_first.clone().into_iter().filter(|&id| Some(id) != swamp) {
-        one(w, host, game, hero_state, view, cam, id, true, &mut first, &mut frame);
+        one(w, host, game, hero_state, view, cam, id, true, &mut lists);
     }
-    let mut out = Vec::new();
     // The blob shadows first (`0x2e7ab0` runs before the callbacks' list, `0x2e7970`).
-    crate::shadows::draw(&w.shadows, &mut out);
-    out.append(&mut w.update_quads);
-    for id in w.draws.clone() { one(w, host, game, hero_state, view, cam, id, false, &mut out, &mut frame); }
+    crate::shadows::draw(&w.shadows, &mut lists.second);
+    lists.second.append(&mut w.update_quads);
+    for id in w.draws.clone() { one(w, host, game, hero_state, view, cam, id, false, &mut lists); }
     // The Shock manager's callback (`0x412cb8`, crate::moby::weapon_mods: no moby of its own here).
-    crate::moby::weapon_mods::draw(w, &mut game.rng, cam, &mut out);
-    Lists { first, second: out, frame }
+    crate::moby::weapon_mods::draw(w, &mut game.rng, cam, &mut lists.second);
+    lists
 }
 
 /// One registered callback (the class's).
 #[allow(clippy::too_many_arguments)]
-fn one(w: &mut MobyWorld, host: &dyn crate::moby::MobyHost, game: &mut crate::game::GameState, hero_state: i32, view: &crate::particles::BSphereView, cam: V3, id: usize, first: bool, out: &mut Vec<FxQuad>, frame: &mut Vec<FrameQuad>) {
+fn one(w: &mut MobyWorld, host: &dyn crate::moby::MobyHost, game: &mut crate::game::GameState, hero_state: i32, view: &crate::particles::BSphereView, cam: V3, id: usize, first: bool, lists: &mut Lists) {
     use crate::moby::classes::tie_lights;
     if w.mobys.get(id).is_none_or(|m| 0x80 <= m.state) { return; }
+    let out = if first { &mut lists.first } else { &mut lists.second };
+    let frame = &mut lists.frame;
     match w.mobys[id].o_class {
         crate::moby::classes::spiderbot::BOT_CLASS => crate::moby::classes::spiderbot::draw_blast(w, id, cam, host.camera_rows(), frame),
         crate::moby::classes::spiderbot::PLUS_BOT => {
@@ -398,7 +401,7 @@ fn one(w: &mut MobyWorld, host: &dyn crate::moby::MobyHost, game: &mut crate::ga
         crate::moby::classes::fireball::SHOT => crate::moby::classes::fireball::draw_0b7f(w, id, &mut game.rng, cam, out),
         crate::moby::classes::launcher::CARRIER => crate::moby::classes::launcher::draw(w, id, game, cam, out),
         crate::moby::classes::gunship_bolt::CLASS if first => crate::moby::classes::gunship_bolt::draw(w, id, &mut game.rng, cam, out),
-        crate::moby::classes::sinking_pit::CLASS => crate::moby::classes::sinking_pit::draw(w, id, out),
+        crate::moby::classes::sinking_pit::CLASS => crate::moby::classes::sinking_pit::draw(w, id, &mut lists.world),
         crate::moby::classes::lobber::SHOT => crate::moby::classes::lobber::draw_0ea5(w, id, &mut game.rng, cam, out),
         crate::moby::classes::electric_fence::CLASS => crate::moby::classes::electric_fence::draw(w, id, cam, out),
         crate::moby::classes::level07::laser::CLASS => crate::moby::classes::level07::laser::draw(w, id, cam, out),
